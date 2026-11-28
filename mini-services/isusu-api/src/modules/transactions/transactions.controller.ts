@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { DataStoreService } from '../../data/data-store.service';
+import { AuditService } from '../../data/audit.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TransferDto } from './dto/transfer.dto';
@@ -10,7 +11,10 @@ import { TransferDto } from './dto/transfer.dto';
 @UseGuards(JwtAuthGuard)
 @Controller('transactions')
 export class TransactionsController {
-  constructor(private readonly store: DataStoreService) {}
+  constructor(
+    private readonly store: DataStoreService,
+    private readonly audit: AuditService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List transactions of the authenticated user' })
@@ -21,21 +25,18 @@ export class TransactionsController {
     @Query('type') type?: string,
     @Query('limit') limit?: string,
   ) {
-    let txns = this.store.transactions.filter((t) => t.userId === userId);
-    if (type) txns = txns.filter((t) => t.type === type);
-    const max = limit ? parseInt(limit, 10) : 50;
-    return txns.slice(0, Math.min(Math.max(max, 1), 100));
+    return this.store.listTransactions(userId, type, limit ? parseInt(limit, 10) : 50);
   }
 
   @Post('transfer')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Transfer funds from the main wallet to a recipient phone' })
-  transfer(@CurrentUser('sub') userId: string, @CurrentUser('name') senderName: string, @Body() dto: TransferDto) {
-    const recipient = this.store.findUserByPhone(
+  async transfer(@CurrentUser() user: { sub: string; name: string; role: string }, @Body() dto: TransferDto) {
+    const recipient = await this.store.findUserByPhone(
       dto.recipientPhone.startsWith('0') ? dto.recipientPhone : `0${dto.recipientPhone.replace(/\D/g, '')}`,
     );
 
-    const txn = this.store.debit(userId, dto.amount, {
+    const txn = await this.store.debit(user.sub, dto.amount, {
       type: 'transfer',
       description: `Transfer to ${recipient?.name ?? dto.recipientPhone}${dto.note ? ` - ${dto.note}` : ''}`,
       reference: this.store.generateReference(),
@@ -44,12 +45,15 @@ export class TransactionsController {
     });
 
     if (recipient) {
-      this.store.credit(recipient.id, dto.amount, {
+      await this.store.credit(recipient.id, dto.amount, {
         type: 'deposit',
-        description: `Transfer from ${senderName}`,
+        description: `Transfer from ${user.name}`,
         reference: txn.reference,
         category: 'Transfer',
-        counterpartName: senderName,
+        counterpartName: user.name,
+      });
+      await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'txn.transfer', 'user', recipient.id, {
+        amount: dto.amount, reference: txn.reference,
       });
     }
 

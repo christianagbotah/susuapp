@@ -1,83 +1,78 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { DataStoreService } from '../../data/data-store.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { ApplyLoanDto, ReviewLoanDto } from './dto/loan.dto';
+import { LoansService } from './loans.service';
+import {
+  AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto,
+} from './dto/loan.dto';
 
 @ApiTags('Loans')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('loans')
 export class LoansController {
-  constructor(private readonly store: DataStoreService) {}
+  constructor(private readonly loans: LoansService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List loans (customers see their own, admins see all)' })
+  @ApiOperation({ summary: 'List loans (customers see their own; admin/accountant/compliance see all)' })
   list(@CurrentUser() user: { sub: string; role: string }) {
-    if (user.role === 'admin') return this.store.loans;
-    return this.store.loans.filter((l) => l.applicantId === user.sub);
+    return this.loans.listFor(user as never);
+  }
+
+  @Get('pipeline')
+  @Roles('loan_officer', 'branch_manager', 'admin')
+  @ApiOperation({ summary: 'Officer pipeline — applications, appraisals and BM decisions' })
+  pipeline() {
+    return this.loans.pipeline();
   }
 
   @Post('apply')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Apply for a loan' })
-  apply(@CurrentUser() user: { sub: string; name: string; phone: string }, @Body() dto: ApplyLoanDto) {
-    const interestRate = dto.type === 'susu-backed' ? 5 : dto.type === 'education' ? 6 : 8;
-    const monthlyPayment = Math.round((dto.amount * (1 + interestRate / 100)) / dto.termMonths * 100) / 100;
-    const applicant = this.store.findUserById(user.sub);
-    const creditScore = 55 + Math.min(Math.round((applicant?.kycLevel === 'full' ? 20 : 8)), 25);
-
-    const loan = {
-      id: this.store.nextId('ln'),
-      applicantId: user.sub,
-      applicantName: user.name,
-      applicantPhone: user.phone,
-      type: dto.type as any,
-      amount: dto.amount,
-      interestRate,
-      term: dto.termMonths,
-      termUnit: 'months' as const,
-      status: 'pending' as const,
-      monthlyPayment,
-      remainingBalance: dto.amount,
-      totalPaid: 0,
-      nextPaymentDate: '',
-      startDate: '',
-      endDate: '',
-      purpose: dto.purpose,
-      creditScore,
-      branch: applicant?.branch || 'Accra Central',
-      disbursementMethod: 'momo' as const,
-    };
-    this.store.loans.unshift(loan);
-    return loan;
+  @ApiOperation({ summary: 'Apply for a loan (instant products disburse immediately)' })
+  apply(@CurrentUser() user: { sub: string; name: string; phone: string; role: string }, @Body() dto: ApplyLoanDto) {
+    return this.loans.apply(user as never, dto);
   }
 
   @Post(':id/review')
   @HttpCode(HttpStatus.OK)
   @Roles('admin')
   @ApiOperation({ summary: 'Approve or reject a loan (admin only)' })
-  review(@Param('id') id: string, @Body() dto: ReviewLoanDto) {
-    const loan = this.store.loans.find((l) => l.id === id);
-    if (!loan) return { error: 'Loan not found' };
-    if (loan.status !== 'pending') return { error: `Loan is already ${loan.status}` };
+  review(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: ReviewLoanDto) {
+    return this.loans.review(id, user as never, dto);
+  }
 
-    if (dto.action === 'approve') {
-      loan.status = 'active';
-      loan.startDate = new Date().toISOString().slice(0, 10);
-      const end = new Date();
-      end.setMonth(end.getMonth() + loan.term);
-      loan.endDate = end.toISOString().slice(0, 10);
-      const next = new Date();
-      next.setMonth(next.getMonth() + 1);
-      loan.nextPaymentDate = next.toISOString().slice(0, 10);
-    } else {
-      loan.status = 'rejected';
-      loan.rejectionReason = dto.reason || 'Did not meet lending criteria';
-    }
-    return loan;
+  @Post(':id/disburse')
+  @HttpCode(HttpStatus.OK)
+  @Roles('admin')
+  @ApiOperation({ summary: 'Disburse an approved loan — credits the wallet, posts the journal, writes audit' })
+  disburse(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: DisburseLoanDto) {
+    return this.loans.disburse(id, user as never, dto);
+  }
+
+  @Post(':id/advance')
+  @HttpCode(HttpStatus.OK)
+  @Roles('loan_officer')
+  @ApiOperation({ summary: 'Advance the pipeline stage (officer only)' })
+  advance(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: AdvanceLoanDto) {
+    return this.loans.advance(id, user as never, dto.stage);
+  }
+
+  @Post(':id/appraise')
+  @HttpCode(HttpStatus.OK)
+  @Roles('loan_officer')
+  @ApiOperation({ summary: 'Record the 5C appraisal (officer only)' })
+  appraise(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: AppraiseLoanDto) {
+    return this.loans.appraise(id, user as never, dto);
+  }
+
+  @Post(':id/bm-decision')
+  @HttpCode(HttpStatus.OK)
+  @Roles('branch_manager')
+  @ApiOperation({ summary: 'Branch-manager decision on the approval request' })
+  bmDecision(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: BmDecisionDto) {
+    return this.loans.bmDecision(id, user as never, dto);
   }
 }

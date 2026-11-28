@@ -13,9 +13,10 @@ export class UsersController {
   constructor(private readonly store: DataStoreService) {}
 
   @Get()
-  @Roles('admin')
-  @ApiOperation({ summary: 'List all users (admin only)' })
-  list() {
-    return this.store.users.map((u) => this.store.sanitizeUser(u));
+  @Roles('admin', 'accountant', 'compliance_officer')
+  @ApiOperation({ summary: 'List all users (admin/accountant/compliance only)' })
+  async list() {
+    const users = await this.store.listUsers();
+    return users.map((u) => this.store.sanitizeUser(u));
   }
 }

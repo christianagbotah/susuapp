@@ -7,6 +7,7 @@
 'use client';
 
 import { create } from 'zustand';
+import { apiFetch } from '@/lib/api-client';
 import { persist } from 'zustand/middleware';
 import {
   mockStaff, mockLoanApprovals, mockBranchTargets,
@@ -66,7 +67,25 @@ export const useBranchManagerStore = create<BranchManagerState>()(
       targets: mockBranchTargets,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      decideApproval: (id, decision) => {
+      decideApproval: async (id, decision) => {
+        // Server-first for API-created applications: the decision is recorded
+        // in the audit trail server-side. Demo requests 404 → local only.
+        const req0 = get().approvals.find((a) => a.id === id);
+        if (req0?.loanId) {
+          try {
+            await apiFetch(`/api/v1/loans/${req0.loanId}/bm-decision`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ decision: decision === 'approved' ? 'approve' : 'reject' }),
+            });
+          } catch (err) {
+            const status = (err as { status?: number }).status;
+            if (status && status !== 404) {
+              // Server rejected the decision (already decided / no request)
+              return;
+            }
+          }
+        }
         set((s) => ({
           approvals: s.approvals.map((a) => (a.id === id ? { ...a, status: decision } : a)),
         }));
@@ -123,7 +142,26 @@ export const useLoanOfficerStore = create<LoanOfficerState>()(
       portfolio: mockPortfolio,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      advanceStage: (id, stage) => {
+      advanceStage: async (id, stage) => {
+        const app0 = get().applications.find((a) => a.id === id);
+        // Server-first: the pipeline state machine (stage order, BM handoff
+        // at 'recommended') is enforced server-side for API applications.
+        if (app0?.loanId) {
+          try {
+            await apiFetch(`/api/v1/loans/${app0.loanId}/advance`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ stage }),
+            });
+          } catch (err) {
+            const status = (err as { status?: number }).status;
+            if (status && status !== 404) {
+              // Server refused the transition (order violation / terminal) —
+              // keep the local pipeline in step with the server and stop.
+              return;
+            }
+          }
+        }
         set((s) => ({
           applications: s.applications.map((a) => (a.id === id ? { ...a, stage } : a)),
         }));
@@ -167,14 +205,39 @@ export const useLoanOfficerStore = create<LoanOfficerState>()(
       receiveApplication: (app) => set((s) => ({
         applications: [app, ...s.applications],
       })),
-      saveAppraisal: (appraisal) => set((s) => {
-        const exists = s.appraisals.some((a) => a.id === appraisal.id);
-        return {
-          appraisals: exists
-            ? s.appraisals.map((a) => (a.id === appraisal.id ? appraisal : a))
-            : [appraisal, ...s.appraisals],
-        };
-      }),
+      saveAppraisal: async (appraisal) => {
+        const app = get().applications.find((a) => a.id === appraisal.applicationId);
+        if (app?.loanId) {
+          try {
+            await apiFetch(`/api/v1/loans/${app.loanId}/appraise`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                character: appraisal.character, capacity: appraisal.capacity,
+                capital: appraisal.capital, collateral: appraisal.collateral,
+                conditions: appraisal.conditions,
+                fieldVisitDate: appraisal.fieldVisitDate,
+                businessLocation: appraisal.businessLocation,
+                notes: appraisal.notes,
+                recommendation: appraisal.recommendation,
+                recommendedAmount: appraisal.recommendedAmount,
+                aiRationale: appraisal.aiRationale,
+                aiFlags: appraisal.aiFlags ? JSON.stringify(appraisal.aiFlags) : undefined,
+              }),
+            });
+          } catch {
+            /* demo application or offline — local save below */
+          }
+        }
+        set((s) => {
+          const exists = s.appraisals.some((a) => a.id === appraisal.id);
+          return {
+            appraisals: exists
+              ? s.appraisals.map((a) => (a.id === appraisal.id ? appraisal : a))
+              : [appraisal, ...s.appraisals],
+          };
+        });
+      },
       recordFollowUp: (id, arrearsDays) => set((s) => ({
         portfolio: s.portfolio.map((p) =>
           p.id === id

@@ -20,6 +20,7 @@ import type {
   AirtimeProduct, AirtimeTransaction, TelcoProvider,
   Biller, BillPayment,
   Budget, Expense,
+  LoanApplication,
 } from '@/lib/types';
 import {
   currentUser, currentAgent, currentTreasurer, currentAdmin,
@@ -31,6 +32,7 @@ import {
   loanProducts,
 } from '@/lib/mock-data';
 import { generateReference, calculateCreditScoreFromProfile } from '@/lib/formatters';
+import { apiFetch } from '@/lib/api-client';
 import {
   useBranchManagerStore,
   useLoanOfficerStore,
@@ -58,6 +60,10 @@ export const useNavigationStore = create<NavigationState>((set) => ({
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   logout: () => {
+    // Clear the API session so the next login re-authenticates cleanly.
+    if (typeof window !== 'undefined') {
+      try { localStorage.removeItem('isusupro-api-token'); } catch { /* private mode */ }
+    }
     // 1) Reset volatile per-portal session state in memory (seeded demo
     //    entities are intentionally kept so demo data survives re-login).
     useCustomerStore.setState({ activePage: 'dashboard' });
@@ -437,7 +443,56 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
     }));
   },
 
-  applyForLoan: (application) => {
+  applyForLoan: async (application) => {
+    // ---- Production path first: when the NestJS API is reachable, the
+    // server is authoritative — it validates against the product catalog,
+    // generates the ids, opens the officer pipeline entry, and for instant
+    // products moves the money atomically (wallet + journal + audit).
+    // Any failure (offline, demo-only loan) falls through to the local path.
+    let serverLoan: Loan | null = null;
+    let serverApplication: LoanApplication | null = null;
+    const apiPayload = {
+      type: 'personal',
+      productId: application.productId,
+      amount: application.amount,
+      termMonths: application.term,
+      purpose: application.purpose,
+      disbursementMethod: application.disbursementMethod || 'momo',
+      disbursementPhone: application.disbursementNumber,
+    };
+    try {
+      const res = await apiFetch<{ loan: Record<string, unknown>; application?: Record<string, unknown>; walletBalance?: number }>(
+        '/api/v1/loans/apply',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(apiPayload),
+        },
+      );
+      const l = res.loan;
+      const productForFee = loanProducts.find(pp => pp.id === application.productId);
+      const numAmount0 = application.amount || 0;
+      const processingFee0 = productForFee?.processingFeePercent ? Math.round(numAmount0 * productForFee.processingFeePercent / 100 * 100) / 100 : 0;
+      const totalInterest0 = productForFee?.interestType === 'flat' ? Math.round(numAmount0 * (productForFee.interestRate / 100) * 100) / 100 : 0;
+      serverLoan = {
+        ...(l as unknown as Loan),
+        productId: application.productId,
+        applicationDate: new Date().toISOString(),
+        disbursementNumber: application.disbursementNumber,
+        processingFee: processingFee0,
+        totalInterest: totalInterest0,
+        repaymentFrequency: productForFee?.repaymentFrequency || 'monthly',
+        interestType: productForFee?.interestType || 'flat',
+      };
+      if (res.application) {
+        serverApplication = res.application as unknown as LoanApplication;
+      }
+    } catch (err) {
+      // Surface why the production path fell back — silent fallbacks hide
+      // server-side regressions (a 400 here means the API rejected us).
+      console.warn('[applyForLoan] API apply failed, using demo path:', String(err), 'payload:', JSON.stringify(apiPayload));
+    }
+
     const product = loanProducts.find(p => p.id === application.productId);
     const numAmount = application.amount || 0;
     const processingFee = product?.processingFeePercent ? Math.round(numAmount * product.processingFeePercent / 100 * 100) / 100 : 0;
@@ -453,9 +508,9 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
     // Collision-proof id: a rapid double-submit lands two calls in the same
     // millisecond, which used to produce identical `ln-<ts>` keys (React
     // duplicate-key error) — the random suffix makes that impossible.
-    const loanId = `ln-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const loanId = serverLoan?.id ?? `ln-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-    const newLoan: Loan = {
+    const newLoan: Loan = serverLoan ?? {
       id: loanId,
       applicantId: 'usr-001',
       applicantName: get().user?.name || 'Ama Mensah',
@@ -500,7 +555,10 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
       // products pay out immediately, reviewed applications wait for the
       // admin's disbursement — crediting the wallet at application time
       // let customers spend money that hadn't been disbursed.
-      wallets: product?.autoApprove
+      // When the server path succeeded the REAL wallet was credited
+      // server-side (and hydrated at login), so skip the local credit to
+      // avoid counting the money twice.
+      wallets: product?.autoApprove && !serverLoan
         ? s.wallets.map(w => w.type === 'main' ? { ...w, balance: w.balance + numAmount } : w)
         : s.wallets,
     }));
@@ -543,7 +601,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
         : application.termUnit === 'weeks'
           ? Math.max(1, Math.round(term / 4))
           : Math.max(1, Math.round(term / 30));
-      useLoanOfficerStore.getState().receiveApplication({
+      useLoanOfficerStore.getState().receiveApplication(serverApplication ?? {
         id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         loanId: newLoan.id,
         applicantName: newLoan.applicantName,
@@ -856,7 +914,18 @@ export const useAdminStore = create<AdminState>((set) => ({
   /** Customer-channel intake: a newly submitted application joins the loan book. */
   receiveLoan: (loan) => set((s) => ({ allLoans: [loan, ...s.allLoans] })),
 
-  approveLoan: (loanId) => {
+  approveLoan: async (loanId) => {
+    // Server-first for loans created through the API (server cuid ids);
+    // demo-seeded loans 404 and fall through to the local mirror below.
+    try {
+      await apiFetch(`/api/v1/loans/${loanId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'approve' }),
+      });
+    } catch {
+      /* demo loan or offline — local state continues */
+    }
     const stamp = new Date().toISOString();
     set((s) => ({
       allLoans: s.allLoans.map(l =>
@@ -879,7 +948,16 @@ export const useAdminStore = create<AdminState>((set) => ({
     }));
   },
 
-  rejectLoan: (loanId, reason) => {
+  rejectLoan: async (loanId, reason) => {
+    try {
+      await apiFetch(`/api/v1/loans/${loanId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reject', reason }),
+      });
+    } catch {
+      /* demo loan or offline — local state continues */
+    }
     const stamp = new Date().toISOString();
     set((s) => ({
       allLoans: s.allLoans.map(l =>
@@ -907,7 +985,20 @@ export const useAdminStore = create<AdminState>((set) => ({
     }));
   },
 
-  disburseLoan: (loanId, method, number) => {
+  disburseLoan: async (loanId, method, number) => {
+    // Server-first: the real disbursement (wallet credit + journal + audit)
+    // is atomic server-side. The server returns the authoritative balance.
+    let serverBalance: number | null = null;
+    try {
+      const res = await apiFetch<{ walletBalance: number }>(`/api/v1/loans/${loanId}/disburse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ method, number }),
+      });
+      serverBalance = res.walletBalance;
+    } catch {
+      /* demo loan or offline — local mirror below */
+    }
     set((s) => {
       const loan = s.allLoans.find(l => l.id === loanId);
       if (!loan) return s;
@@ -988,13 +1079,16 @@ export const useAdminStore = create<AdminState>((set) => ({
         };
         useCustomerStore.setState((cs) => {
           const mainId = cs.wallets.find(w => w.type === 'main')?.id;
+          // Server-authoritative balance when the API handled the payout;
+          // demo math (+amount) only for demo-only loans.
+          const serverCredit = (balance: number) => (serverBalance != null ? serverBalance : balance + loan.amount);
           return {
             myLoans: cs.myLoans.map(l => (l.id === loanId ? updated : l)),
             wallets: cs.wallets.map(w =>
-              w.type === 'main' && w.id === mainId ? { ...w, balance: w.balance + loan.amount } : w
+              w.type === 'main' && w.id === mainId ? { ...w, balance: serverCredit(w.balance) } : w
             ),
             transactions: [
-              { ...payTransaction, balanceAfter: (cs.wallets.find(w => w.type === 'main')?.balance ?? 0) + loan.amount },
+              { ...payTransaction, balanceAfter: serverCredit(cs.wallets.find(w => w.type === 'main')?.balance ?? 0) },
               ...cs.transactions,
             ],
           };

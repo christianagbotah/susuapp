@@ -78,3 +78,5 @@ android/app/src/main/assets/capacitor-cordova-android-plugins/*/build/
 # Tauri — Rust build artifacts (src-tauri/target & gen have their own .gitignore too)
 src-tauri/target/
 src-tauri/gen/
+db/
+*.db

@@ -14,23 +14,21 @@ export class NotificationsController {
   @Get()
   @ApiOperation({ summary: 'List notifications of the authenticated user' })
   list(@CurrentUser('sub') userId: string) {
-    return this.store.notifications.filter((n) => n.userId === userId);
+    return this.store.listNotifications(userId);
   }
 
   @Post(':id/read')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark a notification as read' })
-  markRead(@CurrentUser('sub') userId: string, @Param('id') id: string) {
-    const n = this.store.notifications.find((x) => x.id === id && x.userId === userId);
-    if (n) n.read = true;
-    return { ok: !!n };
+  async markRead(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    return { ok: await this.store.markRead(userId, id) };
   }
 
   @Post('read-all')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Mark all notifications as read' })
-  markAllRead(@CurrentUser('sub') userId: string) {
-    this.store.notifications.filter((n) => n.userId === userId).forEach((n) => (n.read = true));
+  async markAllRead(@CurrentUser('sub') userId: string) {
+    await this.store.markAllRead(userId);
     return { ok: true };
   }
 }

@@ -17,7 +17,8 @@ import { Switch } from '@/components/ui/switch';
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { useNavigationStore } from '@/store/app-store';
+import { useNavigationStore, useCustomerStore } from '@/store/app-store';
+import { setApiToken } from '@/lib/api-client';
 import {
   useBranchManagerStore,
   useLoanOfficerStore,
@@ -53,13 +54,13 @@ const demoAccounts: DemoAccount[] = [
   { id: 'kwame', name: 'Kwame Asante', role: 'Customer', portal: 'customer', phone: '0209876543', icon: Wallet, live: true },
   { id: 'patricia', name: 'Patricia Ampah', role: 'Group Treasurer', portal: 'treasurer', phone: '0246677889', icon: PiggyBank, live: true },
   { id: 'emmanuel', name: 'Emmanuel Osei', role: 'Susu Agent', portal: 'agent', phone: '0265566778', icon: Building2, live: true },
-  // Branch & head office — staff portals backed by frontend demo data
-  { id: 'nana', name: 'Nana Ampofo', role: 'Branch Manager', portal: 'branch-manager', phone: '0201110001', icon: UserCog },
-  { id: 'efua', name: 'Efua Sarpong', role: 'Loan Officer', portal: 'loan-officer', phone: '0201110002', icon: ClipboardCheck },
-  { id: 'yaw', name: 'Yaw Antwi', role: 'Teller / Cashier', portal: 'teller', phone: '0201110003', icon: Scale },
-  { id: 'abena', name: 'Abena Frimpong', role: 'Field Supervisor', portal: 'field-supervisor', phone: '0201110004', icon: Radio },
-  { id: 'kwesi', name: 'Kwesi Nyarko', role: 'Accountant', portal: 'accountant', phone: '0201110005', icon: BookOpen },
-  { id: 'gifty', name: 'Gifty Owusu', role: 'Compliance Officer', portal: 'compliance-officer', phone: '0201110006', icon: FileWarning },
+  // Branch & head office — all staff accounts exist in the API seed too
+  { id: 'nana', name: 'Nana Ampofo', role: 'Branch Manager', portal: 'branch-manager', phone: '0201110001', icon: UserCog, live: true },
+  { id: 'efua', name: 'Efua Sarpong', role: 'Loan Officer', portal: 'loan-officer', phone: '0201110002', icon: ClipboardCheck, live: true },
+  { id: 'yaw', name: 'Yaw Antwi', role: 'Teller / Cashier', portal: 'teller', phone: '0201110003', icon: Scale, live: true },
+  { id: 'abena', name: 'Abena Frimpong', role: 'Field Supervisor', portal: 'field-supervisor', phone: '0201110004', icon: Radio, live: true },
+  { id: 'kwesi', name: 'Kwesi Nyarko', role: 'Accountant', portal: 'accountant', phone: '0201110005', icon: BookOpen, live: true },
+  { id: 'gifty', name: 'Gifty Owusu', role: 'Compliance Officer', portal: 'compliance-officer', phone: '0201110006', icon: FileWarning, live: true },
   { id: 'daniel', name: 'Daniel Tetteh', role: 'System Admin', portal: 'admin', phone: '0278899001', icon: LayoutDashboard, live: true },
 ];
 
@@ -168,17 +169,45 @@ export function LoginPage() {
       if (offline) toast.info('Signed in to demo mode — NestJS API not reachable in this session.');
     };
 
-    const routePortal = (role?: string): PortalId =>
-      PORTAL_IDS.includes(role as PortalId) ? (role as PortalId) : targetPortal;
+    // API roles use snake_case ('loan_officer'); portal ids use kebab-case
+    const apiRoleToPortal = (role?: string): PortalId | undefined => {
+      if (!role) return undefined;
+      const portal = role.replace(/_/g, '-') as PortalId;
+      return PORTAL_IDS.includes(portal) ? portal : undefined;
+    };
+    const routePortal = (role?: string): PortalId => apiRoleToPortal(role) ?? targetPortal;
 
     try {
       // 1) Try the NestJS backend directly
-      const data = await apiFetch<{ accessToken: string; user: { name: string; role?: string } }>('/api/v1/auth/login', {
+      const data = await apiFetch<{ accessToken: string; user: { name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: normalizedPhone, pin }),
       });
       setPortal(routePortal(data.user.role));
+      setApiToken(data.accessToken);
+      if (routePortal(data.user.role) === 'customer') {
+        // Server-authoritative wallet: the API is the books of record now.
+        try {
+          const wallets = await apiFetch<Array<{ id: string; userId: string; type: string; balance: number; currency: string }>>(
+            '/api/v1/wallets',
+            { headers: { Authorization: `Bearer ${data.accessToken}` } },
+          );
+          if (Array.isArray(wallets) && wallets.length) {
+            useCustomerStore.setState((cs) => ({
+              // Adopt the authenticated identity too — the seed user (Ama)
+              // must not show when Kwame is the one logged in.
+              user: { ...cs.user, name: data.user.name, phone: data.user.phone ?? cs.user.phone },
+              wallets: cs.wallets.map((w) => {
+                const server = wallets.find((sw) => sw.type === w.type);
+                return server ? { ...w, balance: server.balance } : w;
+              }),
+            }));
+          }
+        } catch {
+          /* wallet hydration is best-effort — demo balances remain */
+        }
+      }
       setIsLoading(false);
       toast.success(`Welcome back, ${data.user.name}! · Authenticated via iSusuPro API`);
     } catch (err: unknown) {
@@ -205,12 +234,13 @@ export function LoginPage() {
       try {
         const started = await ensureBackendStarted();
         if (started) {
-          const data = await apiFetch<{ accessToken: string; user: { name: string; role?: string } }>('/api/v1/auth/login', {
+          const data = await apiFetch<{ accessToken: string; user: { name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ phone: normalizedPhone, pin }),
           });
           setPortal(routePortal(data.user.role));
+          setApiToken(data.accessToken);
           setIsLoading(false);
           toast.success(`Welcome back, ${data.user.name}! · Authenticated via iSusuPro API`);
           return;

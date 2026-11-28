@@ -2,7 +2,7 @@
 // iSusuPro Ghana API — Domain Types
 // ============================================
 
-export type Role = 'customer' | 'agent' | 'treasurer' | 'admin';
+export type Role = 'customer' | 'agent' | 'treasurer' | 'admin' | 'loan_officer' | 'branch_manager' | 'accountant' | 'teller' | 'field_supervisor' | 'compliance_officer';
 export type KycLevel = 'none' | 'basic' | 'full';
 
 export interface ApiUser {
@@ -29,7 +29,7 @@ export interface Wallet {
 export interface Txn {
   id: string;
   userId: string;
-  type: 'deposit' | 'withdrawal' | 'transfer' | 'susu_contribution' | 'susu_payout' | 'loan_repayment' | 'fee' | 'airtime' | 'bill';
+  type: 'deposit' | 'withdrawal' | 'transfer' | 'susu_contribution' | 'susu_payout' | 'loan_repayment' | 'loan_disbursement' | 'fee' | 'airtime' | 'bill';
   amount: number;
   currency: 'GHS';
   status: 'completed' | 'pending' | 'failed';
@@ -79,7 +79,7 @@ export interface Loan {
   amount: number;
   interestRate: number;
   term: number;
-  termUnit: 'months';
+  termUnit: 'months' | 'weeks' | 'days';
   status: LoanStatus;
   monthlyPayment: number;
   remainingBalance: number;
@@ -90,8 +90,11 @@ export interface Loan {
   purpose: string;
   creditScore: number;
   branch: string;
-  disbursementMethod: 'momo' | 'bank';
+  disbursementMethod: 'momo' | 'mtn' | 'telecel' | 'at' | 'bank';
   rejectionReason?: string;
+  reviewedBy?: string;
+  reviewDate?: string;
+  disbursedAt?: string;
 }
 
 export interface ApiNotification {
@@ -111,3 +114,67 @@ export interface JwtPayload {
   role: Role;
   name: string;
 }
+
+// ---- Loan workflow (officer pipeline / BM desk / admin book) ----
+export type PipelineStage = 'new' | 'documents_pending' | 'field_visit' | 'appraisal' | 'recommended' | 'approved' | 'rejected' | 'disbursed';
+
+export interface PipelineApplication {
+  id: string;
+  loanId: string;
+  applicantId: string;
+  applicantName: string;
+  phone: string;
+  productName: string;
+  amount: number; // GHS
+  tenorMonths: number;
+  purpose: string;
+  stage: PipelineStage;
+  submittedDate: string;
+  branch?: string;
+  dailyRate?: number;
+  officerName?: string;
+  appraisal?: PipelineAppraisal;
+  bmDecision?: { status: string; appraisalScore: number; creditGrade: string; officerRecommendation: string; decisionDate: string };
+}
+
+export interface PipelineAppraisal {
+  character: number; capacity: number; capital: number; collateral: number; conditions: number;
+  fieldVisitDate?: string; businessLocation?: string; notes?: string;
+  recommendation: 'approve' | 'reject' | 'reduce_amount';
+  recommendedAmount?: number;
+  officerName: string;
+  aiRationale?: string;
+  aiFlags?: string[];
+  aiAssistedAt?: string;
+}
+
+export interface JournalLineDto {
+  account: string;
+  debit?: number; // GHS
+  credit?: number; // GHS
+  memo?: string;
+}
+
+export interface JournalEntryDto {
+  id: string;
+  entryNo: string;
+  date: string;
+  memo: string;
+  postedBy: string;
+  source?: string;
+  lines: JournalLineDto[];
+}
+
+export interface AuditEntryDto {
+  id: string;
+  actorId: string;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  detail?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export type DurationString = `${number}s` | `${number}m` | `${number}h` | `${number}d`;

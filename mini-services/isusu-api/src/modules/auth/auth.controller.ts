@@ -23,8 +23,8 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get the authenticated user profile' })
-  me(@CurrentUser() user: JwtPayload) {
-    const full = this.authService['store'].findUserById(user.sub);
+  async me(@CurrentUser() user: JwtPayload) {
+    const full = await this.authService['store'].findUserById(user.sub);
     return full ? this.authService['store'].sanitizeUser(full) : user;
   }
 }

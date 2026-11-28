@@ -1,0 +1,286 @@
+// ============================================================
+// iSusuPro Ghana API — Domain Schema
+// Dev: SQLite (file DB). Production: swap provider to postgresql
+// and point DATABASE_URL at the cluster — no model changes needed.
+//
+// Money rule: every monetary column is an INTEGER in pesewas
+// (GHS 1.00 = 100p). Conversion to GHS happens only at the API
+// boundary (data/persistence.ts helpers) — never store cash as float.
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String   @unique
+  role         String // customer | agent | treasurer | admin | loan_officer | branch_manager | accountant | teller | field_supervisor | compliance_officer
+  kycLevel     String   @default("basic") // none | basic | full
+  memberSince  String
+  location     String?
+  branch       String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  wallets    Wallet[]
+  txns       Txn[]
+  loans      Loan[]
+  auditLogs  AuditLog[]
+  journalIn  JournalEntry[] @relation("JournalPoster")
+}
+
+model Wallet {
+  id         String  @id @default(cuid())
+  userId     String
+  type       String // main | savings
+  balanceP   Int     @default(0) // pesewas
+  currency   String  @default("GHS")
+  isDefault  Boolean @default(false)
+  status     String  @default("active")
+  provider   String?
+  accountRef String?
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model Txn {
+  id            String   @id @default(cuid())
+  userId        String
+  type          String // deposit | withdrawal | transfer | susu_contribution | susu_payout | loan_repayment | loan_disbursement | fee | airtime | bill
+  amountP       Int // pesewas
+  currency      String   @default("GHS")
+  status        String   @default("completed")
+  date          DateTime @default(now())
+  description   String
+  reference     String   @unique
+  category      String
+  balanceAfterP Int // pesewas
+  counterpartName String?
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, date])
+}
+
+model SusuGroup {
+  id                    String  @id @default(cuid())
+  name                  String
+  description           String
+  contributionFrequency String // daily | weekly
+  contributionAmountP   Int
+  memberCount           Int
+  currentRound          Int
+  totalRounds           Int
+  nextPayoutDate        String?
+  myRole                String  @default("member")
+  status                String  @default("active")
+}
+
+model Contribution {
+  id              String   @id @default(cuid())
+  groupId         String
+  groupName       String
+  memberId        String
+  memberName      String
+  amountP         Int
+  date            DateTime @default(now())
+  status          String   @default("paid")
+  collectedByName String
+  round           Int
+
+  @@index([memberId])
+  @@index([groupId])
+}
+
+model Loan {
+  id              String   @id @default(cuid())
+  applicantId     String
+  applicantName   String
+  applicantPhone  String
+  type            String
+  amountP         Int
+  interestRate    Float
+  term            Int
+  termUnit        String   @default("months")
+  status          String   @default("pending") // pending | approved | active | repaid | rejected | defaulted
+  monthlyPaymentP Int
+  remainingBalanceP Int
+  totalPaidP      Int      @default(0)
+  nextPaymentDate String?
+  startDate       String?
+  endDate         String?
+  purpose         String
+  creditScore     Int      @default(0)
+  branch          String?
+  disbursementMethod String @default("momo")
+  rejectionReason String?
+  reviewedBy      String?
+  reviewDate      String?
+  disbursedAt     DateTime?
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [applicantId], references: [id])
+
+  @@index([applicantId])
+  @@index([status])
+}
+
+// Loan officer pipeline — one row per application under review
+model LoanApplication {
+  id            String   @id @default(cuid())
+  loanId        String   @unique
+  applicantId   String
+  applicantName String
+  phone         String
+  productName   String
+  amountP       Int
+  tenorMonths   Int
+  purpose       String
+  stage         String   @default("new") // new | documents_pending | field_visit | appraisal | recommended | approved | rejected | disbursed
+  submittedDate DateTime @default(now())
+  branch        String?
+  dailyRate     Float?
+  officerName   String?
+
+  appraisals LoanAppraisal[]
+  approval   LoanApprovalRequest?
+
+  @@index([stage])
+}
+
+// 5C credit appraisal recorded by the loan officer
+model LoanAppraisal {
+  id                String   @id @default(cuid())
+  applicationId     String
+  character         Int      @default(3)
+  capacity          Int      @default(3)
+  capital           Int      @default(3)
+  collateral        Int      @default(3)
+  conditions        Int      @default(3)
+  fieldVisitDate    String?
+  businessLocation  String?
+  notes             String?
+  recommendation    String   @default("approve") // approve | reject | reduce_amount
+  recommendedAmountP Int?
+  officerName       String
+  aiRationale       String?
+  aiFlags           String? // JSON array
+  aiAssistedAt      String?
+  createdAt         DateTime @default(now())
+
+  application LoanApplication @relation(fields: [applicationId], references: [id])
+}
+
+// Branch manager high-value approval desk
+model LoanApprovalRequest {
+  id                    String   @id @default(cuid())
+  applicationId         String   @unique
+  loanId                String
+  applicantName         String
+  applicantId           String
+  productName           String
+  amountP               Int
+  tenorMonths           Int
+  interestRate          Float
+  officerRecommendation String // approve | reject | review
+  officerName           String
+  appraisalScore        Int
+  creditGrade           String // A-E
+  status                String   @default("pending_bm") // pending_bm | approved | rejected | disbursed
+  requestDate           DateTime @default(now())
+  purpose               String
+  monthlyDeductionP     Int
+
+  application LoanApplication @relation(fields: [applicationId], references: [id])
+
+  @@index([status])
+}
+
+// Double-entry ledger — the accountant's source of truth
+model JournalEntry {
+  id       String   @id @default(cuid())
+  entryNo  String   @unique // JV-1001
+  date     DateTime @default(now())
+  memo     String
+  postedBy String
+  source   String? // loan_disbursement | loan_application | susu | adjustment
+
+  lines JournalLine[]
+  user  User?         @relation("JournalPoster", fields: [postedByUserId], references: [id])
+  postedByUserId String?
+
+  @@index([date])
+}
+
+model JournalLine {
+  id       String @id @default(cuid())
+  entryId  String
+  account  String // 1020 MoMo Float | 1030 GCB Bank | 1040 Loan Portfolio | 4020 Interest Income | ...
+  debitP   Int    @default(0)
+  creditP  Int    @default(0)
+  memo     String?
+
+  entry JournalEntry @relation(fields: [entryId], references: [id])
+
+  @@index([entryId])
+  @@index([account])
+}
+
+// Immutable audit trail — who did what, to what, when
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actorName  String
+  actorRole  String
+  action     String // loan.apply | loan.approve | loan.reject | loan.disburse | wallet.credit | wallet.debit | ...
+  entityType String
+  entityId   String
+  detail     String? // JSON snapshot
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// Loan products available for application
+model LoanProduct {
+  id                   String  @id @default(cuid())
+  code                 String  @unique
+  name                 String
+  description          String
+  minAmountP           Int
+  maxAmountP           Int
+  interestRate         Float
+  minTerm              Int
+  maxTerm              Int
+  termUnit             String  @default("months")
+  processingFeePercent Float   @default(0)
+  autoApprove          Boolean @default(false)
+  repaymentFrequency   String  @default("monthly")
+  isActive             Boolean @default(true)
+}
+
+model ApiNotification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("info") // info | success | warning | error
+  date      DateTime @default(now())
+  read      Boolean  @default(false)
+  category  String
+
+  @@index([userId])
+}

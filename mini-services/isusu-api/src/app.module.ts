@@ -11,6 +11,8 @@ import { TransactionsModule } from './modules/transactions/transactions.module';
 import { SusuModule } from './modules/susu/susu.module';
 import { LoansModule } from './modules/loans/loans.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { JournalModule } from './modules/journal/journal.module';
+import { AuditModule } from './modules/audit/audit.module';
 
 @Module({
   imports: [
@@ -24,6 +26,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     SusuModule,
     LoansModule,
     NotificationsModule,
+  JournalModule,
+  AuditModule,
   ],
   controllers: [HealthController],
 })

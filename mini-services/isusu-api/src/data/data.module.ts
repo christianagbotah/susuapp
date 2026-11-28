@@ -1,13 +1,15 @@
 import { Global, Module } from '@nestjs/common';
 import { DataStoreService } from './data-store.service';
+import { JournalService } from './journal.service';
+import { AuditService } from './audit.service';
 
 /**
- * Global data module — makes the in-memory DataStoreService
- * available to every feature module without re-importing.
+ * Global data module — Prisma-backed store, journal and audit
+ * services available to every feature module without re-importing.
  */
 @Global()
 @Module({
-  providers: [DataStoreService],
-  exports: [DataStoreService],
+  providers: [DataStoreService, JournalService, AuditService],
+  exports: [DataStoreService, JournalService, AuditService],
 })
 export class DataModule {}

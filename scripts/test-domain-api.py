@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""
+iSusuPro Domain API test — proves the production money loop end-to-end
+against the Prisma-backed NestJS API (http://localhost:4000/api/v1).
+
+Flow: auth (bcrypt PIN + JWT) -> role guards -> customer applies (reviewed
+product) -> officer pipeline advance x4 + 5C appraisal -> BM approval ->
+admin approve -> admin disburse (wallet credit + double-entry journal +
+audit) -> accountant reads balanced books -> instant loan disburses on
+apply. Every step asserts server state.
+"""
+import json
+import sys
+import urllib.request
+
+BASE = 'http://localhost:4000/api/v1'
+passed = failed = 0
+
+
+def call(method, path, token=None, body=None, expect=200):
+    req = urllib.request.Request(BASE + path, method=method)
+    req.add_header('Content-Type', 'application/json')
+    if token:
+        req.add_header('Authorization', f'Bearer {token}')
+    data = json.dumps(body).encode() if body is not None else None
+    try:
+        with urllib.request.urlopen(req, data, timeout=15) as r:
+            return r.status, json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        payload = e.read().decode()
+        try:
+            payload = json.loads(payload)
+        except Exception:
+            pass
+        return e.code, payload
+
+
+def check(name, ok, extra=''):
+    global passed, failed
+    mark = 'OK' if ok else 'FAIL'
+    passed += 1 if ok else 0
+    failed += 0 if ok else 1
+    print(f'{name}: {mark}' + (f'  {extra}' if extra and ok else (f'  {extra}' if extra else '')))
+
+
+def login(phone, pin='123456'):
+    status, body = call('POST', '/auth/login', body={'phone': phone, 'pin': pin})
+    return status, body
+
+
+# 1 AUTH
+s, ama = login('0241234567')
+check('1 CUSTOMER-LOGIN', s == 200 and ama.get('accessToken') and ama['user']['role'] == 'customer', f"{ama['user']['name']}")
+ama_token = ama['accessToken']
+s, body = login('0241234567', pin='999999')
+check('1b WRONG-PIN-401', s == 401, str(s))
+s, efua = login('0201110002')
+check('1c OFFICER-LOGIN', s == 200 and efua['user']['role'] == 'loan_officer', efua['user']['name'])
+efua_token = efua['accessToken']
+s, nana = login('0201110001')
+check('1d BM-LOGIN', s == 200 and nana['user']['role'] == 'branch_manager', nana['user']['name'])
+nana_token = nana['accessToken']
+s, daniel = login('0278899001')
+check('1e ADMIN-LOGIN', s == 200 and daniel['user']['role'] == 'admin', daniel['user']['name'])
+daniel_token = daniel['accessToken']
+s, kwesi = login('0201110005')
+check('1f ACCOUNTANT-LOGIN', s == 200 and kwesi['user']['role'] == 'accountant', kwesi['user']['name'])
+kwesi_token = kwesi['accessToken']
+
+# 2 APPLY (reviewed product -> pipeline application at stage 'new')
+s, applied = call('POST', '/loans/apply', ama_token, {
+    'type': 'personal', 'productId': 'lp-001', 'amount': 500, 'termMonths': 3,
+    'purpose': 'Server-loop verification', 'disbursementMethod': 'momo', 'disbursementPhone': '0241234567',
+}, expect=201)
+loan = applied.get('loan', {})
+app = applied.get('application', {})
+check('2 APPLY-201', s == 201 and loan.get('status') == 'pending' and app.get('stage') == 'new',
+      f"loan {loan.get('id')} · app {app.get('id')}")
+loan_id = loan['id']
+s, wallets = call('GET', '/wallets', ama_token)
+main_balance = next(w['balance'] for w in wallets if w['type'] == 'main')
+check('2b WALLET-UNCHANGED (no premature credit)', main_balance == 4520, f'₵{main_balance}')
+
+# 3 ROLE GUARDS
+s, _ = call('GET', '/loans/pipeline', ama_token)
+check('3 CUSTOMER-BLOCKED-403', s == 403, str(s))
+s, _ = call('GET', '/audit', efua_token)
+check('3b OFFICER-BLOCKED-AUDIT-403', s == 403, str(s))
+
+def check_ok(status, body):
+    return status == 200
+
+
+# 4 OFFICER PIPELINE
+s, pipeline = call('GET', '/loans/pipeline', efua_token)
+mine = next((a for a in pipeline if a['loanId'] == loan_id), None)
+check('4 PIPELINE-SHOWS-APPLICATION', s == 200 and mine is not None, f'{len(pipeline)} apps · mine {mine["stage"] if mine else "???"}')
+
+for stage in ['documents_pending', 'field_visit', 'appraisal', 'recommended']:
+    s, adv = call('POST', f'/loans/{loan_id}/advance', efua_token, {'stage': stage})
+    if not check_ok(s, adv):
+        break
+last_ok = s == 200
+check('4b ADVANCE-X4', last_ok, '-> ' + (adv.get('stage') if isinstance(adv, dict) else str(s)))
+
+s, body = call('POST', f'/loans/{loan_id}/advance', efua_token, {'stage': 'recommended'})
+check('4c STAGE-ORDER-ENFORCED-400', s == 400, str(s))
+
+s, appraisal = call('POST', f'/loans/{loan_id}/appraise', efua_token, {
+    'character': 4, 'capacity': 4, 'capital': 3, 'collateral': 3, 'conditions': 4,
+    'fieldVisitDate': '2026-11-28', 'businessLocation': 'Makola Market', 'notes': 'Verified stock',
+    'recommendation': 'approve', 'recommendedAmount': 500,
+})
+check('4d APPRAISE-201', s in (200, 201) and appraisal.get('appraisal', {}).get('capacity') == 4, '5C saved')
+
+# 5 BM DECISION
+s, pipeline = call('GET', '/loans/pipeline', nana_token)
+mine = next((a for a in pipeline if a['loanId'] == loan_id), None)
+bm = mine.get('bmDecision') if mine else None
+check('5 BM-REQUEST-CREATED', bm is not None and bm.get('status') == 'pending_bm',
+      f"score {bm['appraisalScore'] if bm else '?'} grade {bm['creditGrade'] if bm else '?'}")
+s, decided = call('POST', f'/loans/{loan_id}/bm-decision', nana_token, {'decision': 'approve'})
+check('5b BM-APPROVE', s == 200 and decided.get('stage') == 'approved', decided.get('stage', str(s)))
+
+# 6 ADMIN APPROVE + DISBURSE
+s, approved = call('POST', f'/loans/{loan_id}/review', daniel_token, {'action': 'approve'})
+check('6 ADMIN-APPROVE', s == 200 and approved.get('status') == 'approved', approved.get('status', str(s)))
+s, disb = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'momo', 'number': '0241234567'})
+check('6b DISBURSE', s == 200 and disb.get('loan', {}).get('status') == 'active' and disb.get('walletBalance') == 5020,
+      f"wallet ₵{disb.get('walletBalance')} · JV {disb.get('journalEntryNos')}")
+s, disb2 = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'momo', 'number': '0241234567'})
+check('6c DOUBLE-PAYOUT-BLOCKED-400', s == 400, str(s))
+
+# 7 ACCOUNTANT BOOKS
+s, journal = call('GET', '/journal?limit=10', kwesi_token)
+balanced = all(
+    abs(sum(l['debit'] for l in e['lines']) - sum(l['credit'] for l in e['lines'])) < 0.001
+    for e in journal
+) if isinstance(journal, list) else False
+disb_entries = [e for e in journal if e.get('source') == 'loan_disbursement'] if isinstance(journal, list) else []
+check('7 JOURNAL-BALANCED', s == 200 and balanced and len(disb_entries) >= 1,
+      f'{len(disb_entries)} disbursement entry so far · all balanced={balanced}')
+
+# 8 AUDIT TRAIL
+s, audit = call('GET', '/audit?limit=50', daniel_token)
+actions = [a['action'] for a in audit] if isinstance(audit, list) else []
+need = {'loan.apply', 'loan.advance', 'loan.appraise', 'loan.bm_decision', 'loan.approve', 'loan.disburse'}
+check('8 AUDIT-COMPLETE', s == 200 and need.issubset(set(actions)), f'{len(audit)} entries · actions: {sorted(set(actions))[:8]}')
+
+# 9 INSTANT LOAN (auto-approve: disburses at apply)
+s, instant = call('POST', '/loans/apply', ama_token, {
+    'type': 'personal', 'productId': 'lp-006', 'amount': 100, 'termMonths': 10,
+    'purpose': 'Instant loop', 'disbursementMethod': 'momo',
+}, expect=201)
+inst_wallet = instant.get('walletBalance')
+check('9 INSTANT-AT-APPLY', s == 201 and instant.get('loan', {}).get('status') == 'approved' and inst_wallet == 5120,
+      f"wallet ₵{inst_wallet} · JV {instant.get('journalEntryNos')} · no pipeline app: {instant.get('application') is None}")
+
+# 10 OFFICER CANNOT DISBURSE
+s, _ = call('POST', f'/loans/{loan_id}/disburse', efua_token, {'method': 'momo', 'number': '0241234567'})
+check('10 OFFICER-BLOCKED-DISBURSE-403', s == 403, str(s))
+
+
+print(f'\nSUMMARY: {passed} passed, {failed} failed')
+sys.exit(1 if failed else 0)
