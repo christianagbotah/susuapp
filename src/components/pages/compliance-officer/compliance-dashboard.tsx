@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useComplianceStore } from '@/store/staff-stores';
-import { formatGHS, formatDate } from '@/lib/formatters';
+import { formatGHS, formatDate, formatDateTime } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { KpiCard } from '@/components/shared/kpi-card';
 import { ComplianceTriageCard } from '@/components/pages/compliance-officer/compliance-triage-card';
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { motion } from 'framer-motion';
 import {
   ShieldAlert, FileWarning, Landmark, Gauge,
-  AlertTriangle, ArrowRight, Search, FileCheck2, CalendarClock,
+  AlertTriangle, ArrowRight, Search, FileCheck2, CalendarClock, History, CloudCheck, CloudOff,
 } from 'lucide-react';
 import type { AMLAlert } from '@/lib/types';
 
@@ -27,7 +27,7 @@ const severityBadge: Record<string, string> = {
 };
 
 export function ComplianceDashboard() {
-  const { user, alerts, strs, bogReturns, setActivePage } = useComplianceStore();
+  const { user, alerts, strs, bogReturns, auditTrail, auditSynced, setActivePage } = useComplianceStore();
   const [alertDetail, setAlertDetail] = useState<AMLAlert | null>(null);
 
   const open = alerts.filter(a => ['open', 'investigating'].includes(a.status));
@@ -186,6 +186,45 @@ export function ComplianceDashboard() {
           </Card>
         </div>
       </div>
+
+      {/* Server audit trail — append-only, recorded by the API with the actor
+          resolved from the verified JWT; the client cannot rewrite it. */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base font-semibold">
+            <span className="flex items-center gap-2"><History className="h-5 w-5 text-slate-600 dark:text-slate-300" /> Server Audit Trail</span>
+            {auditSynced ? (
+              <Badge className="gap-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                <CloudCheck className="h-3 w-3" /> Live from API · {auditTrail.length} events
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="gap-1 text-muted-foreground">
+                <CloudOff className="h-3 w-3" /> Not synced — sign in via the API
+              </Badge>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {auditTrail.length === 0 ? (
+            <p className="flex items-center justify-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+              <FileCheck2 className="h-5 w-5 text-emerald-500" />
+              No server audit records in this session — the trail fills as money moves and files change.
+            </p>
+          ) : (
+            <div className="max-h-72 space-y-1 overflow-y-auto px-3 pb-3">
+              {auditTrail.slice(0, 40).map(e => (
+                <div key={e.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2">
+                  <span className="text-sm font-semibold">{e.actorName}</span>
+                  <Badge variant="secondary" className="text-[10px] uppercase">{e.actorRole.replace(/_/g, ' ')}</Badge>
+                  <span className="font-mono text-xs text-primary">{e.action}</span>
+                  <span className="min-w-0 truncate text-xs text-muted-foreground">{e.entityType} · {e.entityId}</span>
+                  <span className="ml-auto whitespace-nowrap text-[11px] text-muted-foreground">{formatDateTime(e.createdAt)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* AML alert detail dialog (inline — no portal navigation, alert context preserved) */}
       <Dialog open={!!alertDetail} onOpenChange={() => setAlertDetail(null)}>

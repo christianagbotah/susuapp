@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { prisma, toP, toGhs, Tx } from './persistence';
 import { JournalEntryDto, JournalLineDto } from '../data/types';
 
@@ -53,6 +53,26 @@ export class JournalService {
       orderBy: { date: 'desc' }, take: Math.min(limit, 200), include: { lines: true },
     });
     return rows.map((e) => this.mapEntry(e));
+  }
+
+  /** Look up one entry by its human reference (JV-####) — 404-shaped NotFound. */
+  async findByEntryNo(entryNo: string): Promise<JournalEntryDto> {
+    const row = await prisma.journalEntry.findFirst({
+      where: { entryNo }, include: { lines: true },
+    });
+    if (!row) {
+      throw new NotFoundException(`Journal entry ${entryNo} not found`);
+    }
+    return this.mapEntry(row);
+  }
+
+  /** The reversal entry for a reference, when one exists — the books are
+   * append-only, so an entry may only be reversed once. */
+  async findReversal(entryNo: string): Promise<JournalEntryDto | null> {
+    const row = await prisma.journalEntry.findFirst({
+      where: { source: `reversal:${entryNo}` }, include: { lines: true },
+    });
+    return row ? this.mapEntry(row) : null;
   }
 
   private mapEntry(e: { id: string; entryNo: string; date: Date; memo: string; postedBy: string; source: string | null; lines: { account: string; debitP: number; creditP: number; memo: string | null }[] }): JournalEntryDto {

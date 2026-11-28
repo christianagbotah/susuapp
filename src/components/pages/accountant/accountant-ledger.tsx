@@ -12,16 +12,17 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
-import { BookOpen, Plus, Undo2, Check, Search, Filter } from 'lucide-react';
+import { BookOpen, Plus, Undo2, Check, Search, Filter, RefreshCw, CloudCheck, CloudOff } from 'lucide-react';
 import type { LedgerEntry } from '@/lib/types';
 
 export function AccountantLedger() {
-  const { ledger, coa, postEntry, reverseEntry } = useAccountantStore();
+  const { ledger, coa, postEntry, reverseEntry, serverSynced, hydrateFromServer } = useAccountantStore();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | LedgerEntry['status']>('all');
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<LedgerEntry | null>(null);
   const [form, setForm] = useState({ amount: '', debitAccount: '', creditAccount: '', narration: '', reference: '' });
+  const [syncing, setSyncing] = useState(false);
 
   const filtered = ledger.filter(l =>
     (statusFilter === 'all' || l.status === statusFilter) &&
@@ -32,7 +33,7 @@ export function AccountantLedger() {
   const totalCredit = ledger.filter(l => l.status !== 'reversed').reduce((s, l) => s + l.credit, 0);
   const balanced = totalDebit === totalCredit;
 
-  const handlePost = () => {
+  const handlePost = async () => {
     const debitAcc = coa.find(a => a.code === form.debitAccount);
     const creditAcc = coa.find(a => a.code === form.creditAccount);
     if (!debitAcc) { toast.error('Select a debit account.'); return; }
@@ -41,7 +42,7 @@ export function AccountantLedger() {
     const amount = Number(form.amount);
     if (!(amount > 0)) { toast.error('Enter an amount greater than 0.'); return; }
     const refInput = form.reference.trim();
-    postEntry({
+    const result = await postEntry({
       reference: refInput || undefined,
       narration: form.narration.trim() || 'Manual journal entry',
       amount,
@@ -50,9 +51,33 @@ export function AccountantLedger() {
       creditAccountCode: creditAcc.code,
       creditAccountName: creditAcc.name,
     });
-    toast.success('Journal entry posted', { description: `Dr ${debitAcc.name} / Cr ${creditAcc.name} · ${formatGHS(amount)}${refInput ? ` · ${refInput}` : ''}` });
+    if (!result.ok) {
+      // The server saw and refused the post — nothing was recorded anywhere.
+      toast.error('Journal entry rejected', { description: result.error });
+      return;
+    }
+    toast.success(`Journal entry posted${result.mode === 'server' ? ' — server books' : ' — demo mode (local only)'}`, {
+      description: `${result.reference ? `${result.reference} · ` : ''}Dr ${debitAcc.name} / Cr ${creditAcc.name} · ${formatGHS(amount)}`,
+    });
     setOpen(false);
     setForm({ amount: '', debitAccount: '', creditAccount: '', narration: '', reference: '' });
+  };
+
+  const handleReverse = async (entry: LedgerEntry) => {
+    const result = await reverseEntry(entry.id);
+    if (!result.ok) {
+      toast.error('Reversal failed', { description: result.error });
+      return;
+    }
+    toast.info(`Entry ${entry.reference} reversed${result.mode === 'server' ? ` — reversal ${result.reference} posted to the server books` : ' — reversal journal created locally.'}`);
+  };
+
+  const handleSync = async () => {
+    setSyncing(true);
+    const ok = await hydrateFromServer();
+    setSyncing(false);
+    if (ok) toast.success('Ledger synced from the server books (GET /journal).');
+    else toast.info('Server books not reachable — demo ledger kept.', { description: 'Sign in via the API and try again.' });
   };
 
   const statusBadge = (s: LedgerEntry['status']) => ({
@@ -84,6 +109,22 @@ export function AccountantLedger() {
         <Button className="min-h-[44px] touch-manipulation" onClick={() => setOpen(true)}>
           <Plus className="mr-2 h-4 w-4" /> Post Journal Entry
         </Button>
+        <Button variant="outline" className="min-h-[44px] touch-manipulation" onClick={handleSync} disabled={syncing}>
+          <RefreshCw className={`mr-2 h-4 w-4 ${syncing ? 'animate-spin' : ''}`} /> Sync
+        </Button>
+      </div>
+
+      {/* Server books status — the ledger reads the API's books of record when synced */}
+      <div className="flex items-center gap-2">
+        {serverSynced ? (
+          <Badge className="gap-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+            <CloudCheck className="h-3 w-3" /> Synced from server books
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="gap-1 text-muted-foreground">
+            <CloudOff className="h-3 w-3" /> Demo ledger — Sign in via the API to sync
+          </Badge>
+        )}
       </div>
 
       {/* Trial balance check */}
@@ -103,7 +144,7 @@ export function AccountantLedger() {
       {/* Entries */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base font-semibold">Journal Entries — October 2026</CardTitle>
+          <CardTitle className="text-base font-semibold">Journal Entries</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {/* Desktop table */}
@@ -142,7 +183,7 @@ export function AccountantLedger() {
                     <td className="px-4 py-2.5"><Badge className={`text-[10px] capitalize ${statusBadge(l.status)}`}>{l.status}</Badge></td>
                     <td className="px-4 py-2.5 text-right">
                       {l.status === 'posted' && (
-                        <Button size="sm" variant="ghost" className="h-8 min-h-0 text-xs text-red-600 touch-manipulation" onClick={(e) => { e.stopPropagation(); reverseEntry(l.id); toast.info(`Entry ${l.reference} reversed — reversal journal created.`); }}>
+                        <Button size="sm" variant="ghost" className="h-8 min-h-0 text-xs text-red-600 touch-manipulation" onClick={(e) => { e.stopPropagation(); void handleReverse(l); }}>
                           <Undo2 className="mr-1 h-3.5 w-3.5" /> Reverse
                         </Button>
                       )}
@@ -173,7 +214,7 @@ export function AccountantLedger() {
                 <div className="mt-2 flex items-center justify-between">
                   <span className="text-sm font-bold">{l.debit > 0 ? `Dr ${formatGHS(l.debit)}` : `Cr ${formatGHS(l.credit)}`}</span>
                   {l.status === 'posted' && (
-                    <Button size="sm" variant="ghost" className="h-8 min-h-0 text-xs text-red-600" onClick={(e) => { e.stopPropagation(); reverseEntry(l.id); toast.info(`Entry ${l.reference} reversed.`); }}>
+                    <Button size="sm" variant="ghost" className="h-8 min-h-0 text-xs text-red-600" onClick={(e) => { e.stopPropagation(); void handleReverse(l); }}>
                       Reverse
                     </Button>
                   )}
@@ -281,7 +322,7 @@ export function AccountantLedger() {
                 <p className="text-sm">{detail.narration}</p>
               </div>
               {detail.status === 'posted' && (
-                <Button variant="outline" className="w-full min-h-[40px] text-red-600 touch-manipulation" onClick={() => { reverseEntry(detail.id); toast.info(`Entry ${detail.reference} reversed — reversal journal created.`); setDetail(null); }}>
+                <Button variant="outline" className="w-full min-h-[40px] text-red-600 touch-manipulation" onClick={() => { void handleReverse(detail); setDetail(null); }}>
                   <Undo2 className="mr-2 h-4 w-4" /> Reverse Entry
                 </Button>
               )}

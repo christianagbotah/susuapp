@@ -67,13 +67,13 @@ const demoAccounts: DemoAccount[] = [
 const communityAccounts = demoAccounts.filter((a) => ['ama', 'kwame', 'patricia', 'emmanuel'].includes(a.id));
 const staffAccounts = demoAccounts.filter((a) => !['ama', 'kwame', 'patricia', 'emmanuel'].includes(a.id));
 
-// Sync the selected demo persona into the matching staff portal store so the
+// Adopt the authenticated persona into the matching staff portal store so the
 // portal header and user-dependent actions show the logged-in staff member
-// (not the hardcoded seed user). Admin user comes from the API and is left
-// untouched; community portals use the app-store seeds.
-function syncStaffUser(account: DemoAccount) {
-  const patch = { name: account.name, role: account.portal, phone: account.phone };
-  switch (account.portal) {
+// (not the hardcoded seed user). Works for BOTH login paths — API and demo —
+// so a seed persona never outlives the session that replaced it.
+function syncStaffIdentity(portal: PortalId, name: string, phone?: string) {
+  const patch = { name, ...(phone ? { phone } : {}) };
+  switch (portal) {
     case 'branch-manager':
       useBranchManagerStore.getState().setUser(patch);
       break;
@@ -96,6 +96,19 @@ function syncStaffUser(account: DemoAccount) {
       // customer / agent / treasurer / admin — no staff store to sync
       break;
   }
+}
+
+function syncStaffUser(account: DemoAccount) {
+  syncStaffIdentity(account.portal, account.name, account.phone);
+}
+
+// API roles use snake_case ('loan_officer'); portal ids use kebab-case.
+// Module-level so both the login handler and the shared post-login routine
+// can use it.
+function apiRoleToPortal(role?: string): PortalId | undefined {
+  if (!role) return undefined;
+  const portal = role.replace(/_/g, '-') as PortalId;
+  return PORTAL_IDS.includes(portal) ? portal : undefined;
 }
 
 // ---- Animation variants (consistent app-wide: opacity + small offset, easeOut) ----
@@ -152,6 +165,59 @@ export function LoginPage() {
   const selectedAccount = demoAccounts.find((a) => a.id === selectedId) ?? null;
   const targetPortal: PortalId = selectedAccount?.portal ?? 'customer';
 
+  /** One post-login routine for BOTH API paths: store the session, route the
+   * portal, adopt the authenticated identity (staff headers must show the
+   * real logged-in user, never a seed persona), then hydrate the portal's
+   * server-authoritative data. Best-effort hydration — demo data stays on
+   * failure so the portal still works offline. */
+  const applyApiSession = async (
+    data: { accessToken: string; user: { name: string; phone?: string; role?: string } },
+    fallbackPortal: PortalId,
+  ) => {
+    const portal = apiRoleToPortal(data.user.role) ?? fallbackPortal;
+    setApiToken(data.accessToken);
+    setPortal(portal);
+    syncStaffIdentity(portal, data.user.name, data.user.phone);
+    if (portal === 'customer') {
+      // Server-authoritative wallet: the API is the books of record now.
+      try {
+        const wallets = await apiFetch<Array<{ id: string; userId: string; type: string; balance: number; currency: string }>>(
+          '/api/v1/wallets',
+          { headers: { Authorization: `Bearer ${data.accessToken}` } },
+        );
+        if (Array.isArray(wallets) && wallets.length) {
+          useCustomerStore.setState((cs) => ({
+            // Adopt the authenticated identity too — the seed user (Ama)
+            // must not show when Kwame is the one logged in.
+            user: { ...cs.user, name: data.user.name, phone: data.user.phone ?? cs.user.phone },
+            wallets: cs.wallets.map((w) => {
+              const server = wallets.find((sw) => sw.type === w.type);
+              return server ? { ...w, balance: server.balance } : w;
+            }),
+          }));
+        }
+      } catch {
+        /* wallet hydration is best-effort — demo balances remain */
+      }
+    } else if (portal === 'accountant') {
+      // The server's double-entry books replace the demo ledger when reachable.
+      try {
+        await useAccountantStore.getState().hydrateFromServer();
+      } catch {
+        /* demo ledger stays */
+      }
+    } else if (portal === 'compliance-officer') {
+      // The append-only server audit trail powers the dashboard's audit card.
+      try {
+        await useComplianceStore.getState().hydrateAudit();
+      } catch {
+        /* demo dashboards stay */
+      }
+    }
+    setIsLoading(false);
+    toast.success(`Welcome back, ${data.user.name}! · Authenticated via iSusuPro API`);
+  };
+
   const handleLogin = async () => {
     setIsLoading(true);
     const digits = phone.replace(/\D/g, '');
@@ -169,13 +235,8 @@ export function LoginPage() {
       if (offline) toast.info('Signed in to demo mode — NestJS API not reachable in this session.');
     };
 
-    // API roles use snake_case ('loan_officer'); portal ids use kebab-case
-    const apiRoleToPortal = (role?: string): PortalId | undefined => {
-      if (!role) return undefined;
-      const portal = role.replace(/_/g, '-') as PortalId;
-      return PORTAL_IDS.includes(portal) ? portal : undefined;
-    };
-    const routePortal = (role?: string): PortalId => apiRoleToPortal(role) ?? targetPortal;
+    // Portal routing happens inside applyApiSession (apiRoleToPortal + the
+    // selected chip as fallback) — nothing to resolve locally anymore.
 
     try {
       // 1) Try the NestJS backend directly
@@ -184,32 +245,7 @@ export function LoginPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: normalizedPhone, pin }),
       });
-      setPortal(routePortal(data.user.role));
-      setApiToken(data.accessToken);
-      if (routePortal(data.user.role) === 'customer') {
-        // Server-authoritative wallet: the API is the books of record now.
-        try {
-          const wallets = await apiFetch<Array<{ id: string; userId: string; type: string; balance: number; currency: string }>>(
-            '/api/v1/wallets',
-            { headers: { Authorization: `Bearer ${data.accessToken}` } },
-          );
-          if (Array.isArray(wallets) && wallets.length) {
-            useCustomerStore.setState((cs) => ({
-              // Adopt the authenticated identity too — the seed user (Ama)
-              // must not show when Kwame is the one logged in.
-              user: { ...cs.user, name: data.user.name, phone: data.user.phone ?? cs.user.phone },
-              wallets: cs.wallets.map((w) => {
-                const server = wallets.find((sw) => sw.type === w.type);
-                return server ? { ...w, balance: server.balance } : w;
-              }),
-            }));
-          }
-        } catch {
-          /* wallet hydration is best-effort — demo balances remain */
-        }
-      }
-      setIsLoading(false);
-      toast.success(`Welcome back, ${data.user.name}! · Authenticated via iSusuPro API`);
+      await applyApiSession(data, targetPortal);
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
       if (status === 401) {
@@ -227,7 +263,7 @@ export function LoginPage() {
           await demoLogin(true, matchedDemo.portal, matchedDemo);
           return;
         }
-        toast.error('Invalid phone number or PIN. Demo PIN: 123456');
+        toast.error('Invalid phone number or PIN.');
         return;
       }
       // 2) Network failure → ask the dev server to boot the API, then retry once
@@ -239,10 +275,7 @@ export function LoginPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ phone: normalizedPhone, pin }),
           });
-          setPortal(routePortal(data.user.role));
-          setApiToken(data.accessToken);
-          setIsLoading(false);
-          toast.success(`Welcome back, ${data.user.name}! · Authenticated via iSusuPro API`);
+          await applyApiSession(data, targetPortal);
           return;
         }
       } catch {

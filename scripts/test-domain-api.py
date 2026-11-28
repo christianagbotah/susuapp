@@ -160,6 +160,74 @@ check('9 INSTANT-AT-APPLY', s == 201 and instant.get('loan', {}).get('status') =
 s, _ = call('POST', f'/loans/{loan_id}/disburse', efua_token, {'method': 'momo', 'number': '0241234567'})
 check('10 OFFICER-BLOCKED-DISBURSE-403', s == 403, str(s))
 
+# 11 MANUAL JOURNAL — accountant posts via the API; balance enforced server-side
+s, posted = call('POST', '/journal', kwesi_token, {
+    'memo': 'Daily banking — chest cash to GCB operation account',
+    'lines': [
+        {'account': '1030 GCB Bank — Operation Account', 'debit': 250, 'credit': 0},
+        {'account': '1010 Cash on Hand — Teller Chest', 'debit': 0, 'credit': 250},
+    ],
+}, expect=201)
+jv = posted.get('entryNo', '') if isinstance(posted, dict) else ''
+check('11 MANUAL-JOURNAL-201', s == 201 and jv.startswith('JV-') and posted.get('postedBy') == 'Kwesi Nyarko',
+      f'{jv} by {posted.get("postedBy")}')
+
+# 11b unbalanced post -> 400 (never recorded)
+s, err = call('POST', '/journal', kwesi_token, {
+    'memo': 'Unbalanced attempt',
+    'lines': [
+        {'account': '1010 Cash on Hand — Teller Chest', 'debit': 100, 'credit': 0},
+        {'account': '2010 Member Savings Deposits (Susu)', 'debit': 0, 'credit': 90},
+    ],
+})
+check('11b UNBALANCED-400', s == 400, str(err)[:80] if isinstance(err, dict) else str(s))
+
+# 11c customer cannot post to the books
+s, _ = call('POST', '/journal', ama_token, {'memo': 'Nope', 'lines': [
+    {'account': '1010 Cash on Hand — Teller Chest', 'debit': 1, 'credit': 0},
+    {'account': '2010 Member Savings Deposits (Susu)', 'debit': 0, 'credit': 1},
+]})
+check('11c CUSTOMER-BLOCKED-403', s == 403, str(s))
+
+# 12 REVERSAL — append-only mirrored entry, original stays in the books
+s, rev = call('POST', f'/journal/{jv}/reverse', kwesi_token)
+check('12 REVERSE-201', s == 201 and rev.get('source') == f'reversal:{jv}' and rev.get('entryNo') != jv,
+      f'{rev.get("entryNo")} · source {rev.get("source")}')
+s, err = call('POST', f'/journal/{jv}/reverse', kwesi_token)
+check('12b REVERSING-A-REVERSAL-400', s == 400, str(s))
+s, err = call('POST', '/journal/JV-99999/reverse', kwesi_token)
+check('12c UNKNOWN-ENTRY-404', s == 404, str(s))
+
+# 12d the books still balance after the manual post + reversal
+s, journal = call('GET', '/journal?limit=50', kwesi_token)
+balanced = all(
+    abs(sum(l['debit'] for l in e['lines']) - sum(l['credit'] for l in e['lines'])) < 0.001
+    for e in journal
+) if isinstance(journal, list) else False
+check('12d BOOKS-BALANCED-AFTER-MANUAL', s == 200 and balanced, f'{len(journal)} entries all balanced')
+
+# 13 COMPLIANCE READS THE AUDIT TRAIL (but cannot post journals)
+s, gifty = login('0201110006')
+check('13 COMPLIANCE-LOGIN', s == 200 and gifty['user']['role'] == 'compliance_officer', gifty['user']['name'])
+gifty_token = gifty['accessToken']
+s, audit = call('GET', '/audit?limit=100', gifty_token)
+actions = [a['action'] for a in audit] if isinstance(audit, list) else []
+check('13b COMPLIANCE-READS-AUDIT', s == 200 and {'loan.disburse', 'journal.post', 'journal.reverse'}.issubset(set(actions)),
+      f'{len(audit)} entries · journal actions visible')
+s, _ = call('POST', '/journal', gifty_token, {'memo': 'Read-only role', 'lines': [
+    {'account': '1010 Cash on Hand — Teller Chest', 'debit': 1, 'credit': 0},
+    {'account': '2010 Member Savings Deposits (Susu)', 'debit': 0, 'credit': 1},
+]})
+check('13c COMPLIANCE-BLOCKED-POST-403', s == 403, str(s))
+
+# 14 AUDIT ACTOR — the manual journal's audit row carries the JWT-resolved identity
+s, audit = call('GET', '/audit?limit=100', daniel_token)
+jpost = next((a for a in audit if a['action'] == 'journal.post' and a['entityId'] == jv), None) if isinstance(audit, list) else None
+jrev = next((a for a in audit if a['action'] == 'journal.reverse' and a['entityId'] == jv), None) if isinstance(audit, list) else None
+check('14 AUDIT-JOURNAL-ACTOR', jpost is not None and jpost.get('actorName') == 'Kwesi Nyarko' and jpost.get('actorRole') == 'accountant'
+      and jrev is not None and jrev.get('detail', {}).get('reversalEntryNo') == rev.get('entryNo'),
+      f'post {jpost["actorName"]}/{jpost["actorRole"]} · reverse {jrev["actorName"]}' if jpost and jrev else 'missing')
+
 
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

@@ -24,6 +24,7 @@ import type {
   SupervisedAgent, SupervisorRoute, SpotCheck,
   LedgerEntry, ChartOfAccount, FinancialStatement, BankReconciliation,
   AMLAlert, STRReport, BOGReturn, PortalId, User,
+  ServerJournalEntry, ServerAuditEntry,
 } from '@/lib/types';
 
 function staffUser(portal: PortalId, name: string, email: string, phone: string, branch: string): User {
@@ -420,6 +421,46 @@ export interface JournalPostInput {
   creditAccountName: string;
 }
 
+/** Result of a manual post/reversal — the UI toasts from this so the message
+ * reflects what actually happened (server books vs demo fallback). */
+export interface JournalOpResult {
+  ok: boolean;
+  mode: 'server' | 'demo';
+  reference?: string;
+  error?: string;
+}
+
+/** Today as YYYY-MM-DD (demo rows were hard-dated 2026-10-25 before). */
+const ledgerToday = () => new Date().toISOString().slice(0, 10);
+
+/** Split a server account line "1020 MTN MoMo Float" into code + name. */
+function splitAccount(account: string): { code: string; name: string } {
+  const m = /^(\S+)\s+(.+)$/.exec(account.trim());
+  if (m && /^\d+$/.test(m[1])) return { code: m[1], name: m[2] };
+  return { code: '', name: account.trim() };
+}
+
+/** Map a server journal entry to client ledger rows — one row per line.
+ * `reversedRefs` carries the references a server reversal entry covers. */
+function serverEntryToRows(entry: ServerJournalEntry, reversedRefs: Set<string>): LedgerEntry[] {
+  const status: LedgerEntry['status'] = reversedRefs.has(entry.entryNo) ? 'reversed' : 'posted';
+  return entry.lines.map((l, i) => {
+    const { code, name } = splitAccount(l.account);
+    return {
+      id: `srv-${entry.id}-${i}`,
+      date: entry.date.slice(0, 10),
+      reference: entry.entryNo,
+      accountCode: code,
+      accountName: name,
+      debit: l.debit ?? 0,
+      credit: l.credit ?? 0,
+      narration: l.memo || entry.memo,
+      postedBy: entry.postedBy,
+      status,
+    };
+  });
+}
+
 /** Next JV-#### for manual journals: highest seeded/posted journal number + 1. */
 function nextJournalReference(ledger: LedgerEntry[]): string {
   const nums = ledger
@@ -436,79 +477,179 @@ interface AccountantState {
   coa: ChartOfAccount[];
   statements: FinancialStatement[];
   reconciliations: BankReconciliation[];
+  /** True once GET /journal has hydrated the server's books into the ledger. */
+  serverSynced: boolean;
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
-  postEntry: (input: JournalPostInput) => void;
-  reverseEntry: (id: string) => void;
+  /** Pull the server's double-entry books (GET /journal) into the ledger.
+   * Server rows replace the previous sync; demo rows the server doesn't
+   * carry are kept for history. Returns false when the API is unreachable. */
+  hydrateFromServer: () => Promise<boolean>;
+  postEntry: (input: JournalPostInput) => Promise<JournalOpResult>;
+  reverseEntry: (id: string) => Promise<JournalOpResult>;
   finalizeStatement: (id: string) => void;
   resolveUnmatched: (recId: string, description: string) => void;
 }
 
 export const useAccountantStore = create<AccountantState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: staffUser('accountant', 'Esi Nyarko', 'esi.nyarko@isusupro.com', '026 501 7743', 'Head Office, Accra'),
       activePage: 'dashboard',
       ledger: mockLedgerEntries,
       coa: mockChartOfAccounts,
       statements: mockStatements,
       reconciliations: mockReconciliations,
+      serverSynced: false,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      // Double-entry post: one journal (shared reference) -> one debit row + one credit row,
-      // plus matching CoA balance deltas so the ledger and CoA stay in step.
-      postEntry: (input) => set((s) => {
-        const reference = input.reference?.trim() || nextJournalReference(s.ledger);
+      hydrateFromServer: async () => {
+        try {
+          const entries = await apiFetch<ServerJournalEntry[]>('/api/v1/journal?limit=50');
+          if (!Array.isArray(entries) || entries.length === 0) return false;
+          // A server entry with source "reversal:JV-1004" marks JV-1004 reversed.
+          const reversedRefs = new Set(
+            entries
+              .filter((e) => e.source?.startsWith('reversal:'))
+              .map((e) => (e.source ?? '').slice('reversal:'.length)),
+          );
+          const rows = entries.flatMap((e) => serverEntryToRows(e, reversedRefs));
+          const serverRefs = new Set(rows.map((r) => r.reference));
+          set((s) => ({
+            ledger: [
+              ...rows,
+              ...s.ledger.filter((r) => !r.id.startsWith('srv-') && !serverRefs.has(r.reference)),
+            ],
+            serverSynced: true,
+          }));
+          return true;
+        } catch {
+          return false; // offline / no session — the demo ledger stays
+        }
+      },
+      // Server-first manual post: balance is enforced server-side and the post
+      // lands in the audit trail with the accountant's JWT-resolved identity.
+      // 404/network (demo mode) → local double-entry post below.
+      postEntry: async (input) => {
         const narration = input.narration.trim() || 'Manual journal entry';
+        const requestedRef = input.reference?.trim();
+        try {
+          const entry = await apiFetch<ServerJournalEntry>('/api/v1/journal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              memo: narration,
+              lines: [
+                { account: `${input.debitAccountCode} ${input.debitAccountName}`.trim(), debit: input.amount, credit: 0 },
+                { account: `${input.creditAccountCode} ${input.creditAccountName}`.trim(), debit: 0, credit: input.amount },
+              ],
+            }),
+          });
+          const rows = serverEntryToRows(entry, new Set());
+          set((s) => ({
+            ledger: [...rows, ...s.ledger],
+            coa: s.coa.map((acc) => {
+              if (acc.code === input.debitAccountCode) return { ...acc, balance: acc.balance + input.amount };
+              if (acc.code === input.creditAccountCode) return { ...acc, balance: acc.balance - input.amount };
+              return acc;
+            }),
+          }));
+          return { ok: true, mode: 'server', reference: entry.entryNo };
+        } catch (err) {
+          const status = (err as { status?: number }).status;
+          if (status && status !== 404) {
+            // The server saw and refused the post (unbalanced/validation/role) —
+            // never fake a balanced-looking entry locally in that case.
+            return { ok: false, mode: 'server', error: (err as Error).message || 'The server rejected this journal entry.' };
+          }
+        }
+        // Demo fallback: one journal (shared reference) -> one debit row + one credit row,
+        // plus matching CoA balance deltas so the ledger and CoA stay in step.
+        const reference = requestedRef || nextJournalReference(get().ledger);
         const stamp = Date.now();
-        const debitRow: LedgerEntry = {
-          id: `le-${stamp}-dr`, date: '2026-10-25', reference,
-          accountCode: input.debitAccountCode, accountName: input.debitAccountName,
-          debit: input.amount, credit: 0,
-          narration, postedBy: s.user.name, status: 'posted',
-        };
-        const creditRow: LedgerEntry = {
-          id: `le-${stamp}-cr`, date: '2026-10-25', reference,
-          accountCode: input.creditAccountCode, accountName: input.creditAccountName,
-          debit: 0, credit: input.amount,
-          narration, postedBy: s.user.name, status: 'posted',
-        };
-        return {
-          ledger: [debitRow, creditRow, ...s.ledger],
-          coa: s.coa.map((acc) => {
-            if (acc.code === input.debitAccountCode) return { ...acc, balance: acc.balance + input.amount };
-            if (acc.code === input.creditAccountCode) return { ...acc, balance: acc.balance - input.amount };
-            return acc;
-          }),
-        };
-      }),
-      // Real reversal: mirror every posted row of the journal (debit↔credit) under a
-      // `<ref>-REV` reference, mark the original rows 'reversed', and undo the CoA deltas.
-      reverseEntry: (id) => set((s) => {
-        const target = s.ledger.find((l) => l.id === id);
-        if (!target || target.status !== 'posted') return {};
-        const journal = s.ledger.filter((l) => l.reference === target.reference && l.status === 'posted');
+        const today = ledgerToday();
+        set((s) => {
+          const debitRow: LedgerEntry = {
+            id: `le-${stamp}-dr`, date: today, reference,
+            accountCode: input.debitAccountCode, accountName: input.debitAccountName,
+            debit: input.amount, credit: 0,
+            narration, postedBy: s.user.name, status: 'posted',
+          };
+          const creditRow: LedgerEntry = {
+            id: `le-${stamp}-cr`, date: today, reference,
+            accountCode: input.creditAccountCode, accountName: input.creditAccountName,
+            debit: 0, credit: input.amount,
+            narration, postedBy: s.user.name, status: 'posted',
+          };
+          return {
+            ledger: [debitRow, creditRow, ...s.ledger],
+            coa: s.coa.map((acc) => {
+              if (acc.code === input.debitAccountCode) return { ...acc, balance: acc.balance + input.amount };
+              if (acc.code === input.creditAccountCode) return { ...acc, balance: acc.balance - input.amount };
+              return acc;
+            }),
+          };
+        });
+        return { ok: true, mode: 'demo', reference };
+      },
+      // Server-first reversal: the books stay append-only — the server posts a
+      // mirrored entry and the local rows are marked 'reversed' for display.
+      // Demo rows the server doesn't know (404) reverse locally as before.
+      reverseEntry: async (id) => {
+        const target = get().ledger.find((l) => l.id === id);
+        if (!target) return { ok: false, mode: 'demo', error: 'Entry not found.' };
+        if (target.status !== 'posted') return { ok: false, mode: 'demo', error: 'Only posted entries can be reversed.' };
+        try {
+          const rev = await apiFetch<ServerJournalEntry>(
+            `/api/v1/journal/${encodeURIComponent(target.reference)}/reverse`,
+            { method: 'POST' },
+          );
+          const rows = serverEntryToRows(rev, new Set());
+          set((s) => ({
+            ledger: [
+              ...rows,
+              ...s.ledger.map((l) => (l.reference === target.reference ? { ...l, status: 'reversed' as const } : l)),
+            ],
+            coa: s.coa.map((acc) => {
+              const mirror = rows.find((m) => m.accountCode === acc.code);
+              return mirror ? { ...acc, balance: acc.balance + mirror.debit - mirror.credit } : acc;
+            }),
+          }));
+          return { ok: true, mode: 'server', reference: rev.entryNo };
+        } catch (err) {
+          const status = (err as { status?: number }).status;
+          if (status && status !== 404) {
+            return { ok: false, mode: 'server', error: (err as Error).message || 'The server rejected this reversal.' };
+          }
+        }
+        // Demo fallback: mirror every posted row of the journal (debit↔credit) under a
+        // `<ref>-REV` reference, mark the original rows 'reversed', and undo the CoA deltas.
         const stamp = Date.now();
+        const today = ledgerToday();
         const revReference = `${target.reference}-REV`;
-        const mirrors: LedgerEntry[] = journal.map((l, i) => ({
-          id: `le-${stamp}-rev${i + 1}`, date: '2026-10-25', reference: revReference,
-          accountCode: l.accountCode, accountName: l.accountName,
-          debit: l.credit, credit: l.debit,
-          narration: `Reversal: ${l.narration}`,
-          postedBy: s.user.name, status: 'posted',
-        }));
-        return {
-          ledger: [
-            ...mirrors,
-            ...s.ledger.map((l) => (l.reference === target.reference ? { ...l, status: 'reversed' as const } : l)),
-          ],
-          coa: s.coa.map((acc) => {
-            const mirror = mirrors.find((m) => m.accountCode === acc.code);
-            return mirror ? { ...acc, balance: acc.balance + mirror.debit - mirror.credit } : acc;
-          }),
-        };
-      }),
+        set((s) => {
+          const journal = s.ledger.filter((l) => l.reference === target.reference && l.status === 'posted');
+          const mirrors: LedgerEntry[] = journal.map((l, i) => ({
+            id: `le-${stamp}-rev${i + 1}`, date: today, reference: revReference,
+            accountCode: l.accountCode, accountName: l.accountName,
+            debit: l.credit, credit: l.debit,
+            narration: `Reversal: ${l.narration}`,
+            postedBy: s.user.name, status: 'posted',
+          }));
+          return {
+            ledger: [
+              ...mirrors,
+              ...s.ledger.map((l) => (l.reference === target.reference ? { ...l, status: 'reversed' as const } : l)),
+            ],
+            coa: s.coa.map((acc) => {
+              const mirror = mirrors.find((m) => m.accountCode === acc.code);
+              return mirror ? { ...acc, balance: acc.balance + mirror.debit - mirror.credit } : acc;
+            }),
+          };
+        });
+        return { ok: true, mode: 'demo', reference: revReference };
+      },
       finalizeStatement: (id) => set((s) => ({
         statements: s.statements.map((st) => (st.id === id ? { ...st, status: 'final' } : st)),
       })),
@@ -535,9 +676,15 @@ interface ComplianceState {
   alerts: AMLAlert[];
   strs: STRReport[];
   bogReturns: BOGReturn[];
+  /** Server-recorded audit trail (GET /audit) — empty until hydrated via the API. */
+  auditTrail: ServerAuditEntry[];
+  auditSynced: boolean;
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
+  /** Pull the append-only server audit trail — every money movement and
+   * state change with the actor resolved from the verified JWT. */
+  hydrateAudit: () => Promise<boolean>;
   updateAlertStatus: (id: string, status: AMLAlert['status']) => void;
   fileSTR: (data: { alertId: string; subjectName: string; suspiciousActivity: string; amountInvolved: number; filedWith: STRReport['filedWith'] }) => void;
   updateSTRStatus: (id: string, status: STRReport['status']) => void;
@@ -552,7 +699,19 @@ export const useComplianceStore = create<ComplianceState>()(
       alerts: mockAMLAlerts,
       strs: mockSTRs,
       bogReturns: mockBOGReturns,
+      auditTrail: [],
+      auditSynced: false,
       setActivePage: (page) => set({ activePage: page }),
+      hydrateAudit: async () => {
+        try {
+          const rows = await apiFetch<ServerAuditEntry[]>('/api/v1/audit?limit=100');
+          if (!Array.isArray(rows)) return false;
+          set({ auditTrail: rows, auditSynced: true });
+          return true;
+        } catch {
+          return false; // offline / no session — demo dashboards stay
+        }
+      },
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
       updateAlertStatus: (id, status) => set((s) => ({
         alerts: s.alerts.map((a) => (a.id === id ? { ...a, status, assignedTo: s.user.name } : a)),

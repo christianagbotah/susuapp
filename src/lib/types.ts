@@ -1189,3 +1189,36 @@ export interface BOGReturn {
   preparedBy: string;
   notes: string;
 }
+
+// ---- SERVER BOOKS (iSusuPro API — mini-services/isusu-api) ----
+/** Wire shape of GET /journal rows (amounts are GHS numbers; pesewas stay server-side). */
+export interface ServerJournalLine {
+  account: string; // "1020 MTN MoMo Float" — code + name in one string
+  debit?: number;
+  credit?: number;
+  memo?: string;
+}
+
+export interface ServerJournalEntry {
+  id: string;
+  entryNo: string; // JV-1001
+  date: string; // ISO
+  memo: string;
+  postedBy: string;
+  source?: string; // loan_disbursement | manual | reversal:JV-1004
+  lines: ServerJournalLine[];
+}
+
+/** Wire shape of GET /audit rows — the append-only, server-recorded trail. */
+export interface ServerAuditEntry {
+  id: string;
+  actorId: string;
+  actorName: string;
+  actorRole: string;
+  action: string; // loan.apply | loan.disburse | journal.post | ...
+  entityType: string;
+  entityId: string;
+  detail?: Record<string, unknown>;
+  createdAt: string; // ISO
+}
+
