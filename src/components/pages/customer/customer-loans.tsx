@@ -1039,7 +1039,7 @@ export function CustomerLoans() {
 
             {/* Apply Dialog */}
             <Dialog open={applyDialogOpen} onOpenChange={setApplyDialogOpen}>
-              <DialogContent className="mx-4 sm:mx-0 sm:max-w-[95vw] sm:max-w-lg max-h-[90vh] overflow-y-auto">
+              <DialogContent className="pb-0 sm:max-w-[95vw] sm:max-w-lg sm:pb-0">
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2">
                     <Landmark className="h-5 w-5 text-emerald-600" />
@@ -1278,9 +1278,13 @@ export function CustomerLoans() {
                   </div>
                 )}
 
-                <Separator />
-
-                <DialogFooter className="flex-row gap-2 sm:justify-end">
+                {/* Pinned action bar: Cancel/Submit stay reachable on short
+                    viewports. The dialog's bottom padding is zeroed (pb-0 at
+                    the call site) so this bar pins flush against the dialog's
+                    bottom edge — its own padding replaces the container's, and
+                    border-t + opaque bg give the scroll a clean edge instead
+                    of a half-clipped field. */}
+                <DialogFooter className="sticky bottom-0 z-10 -mx-4 flex-row gap-2 border-t bg-background px-4 pb-4 pt-3 sm:-mx-6 sm:justify-end sm:px-6 sm:pb-6">
                   <Button
                     variant="outline"
                     onClick={() => setApplyDialogOpen(false)}
