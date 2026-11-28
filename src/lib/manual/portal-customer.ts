@@ -20,7 +20,7 @@ export const customerGroup: ManualGroup = {
         { label: 'Auto-Contribute', description: 'A toggle on your savings goals that contributes a fixed amount automatically every period, so you never miss a round.', variant: 'default' },
         { label: 'Financial Tips', description: 'Smart suggestions based on your real spending — e.g. where your money leaks and how to grow savings. Refreshes as your data changes.', variant: 'ghost' },
       ],
-      screenshot: '/manual/customer-dashboard.png',
+      screenshot: '/manual/customer-dashboard.jpg',
       tips: [
         'Everything on the dashboard is one tap deep — use it as your launchpad instead of hunting through menus.',
         'A credit score above 70 usually means instant loans up to ₵2,000 are auto-approved.',

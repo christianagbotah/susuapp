@@ -19,7 +19,7 @@ export const agentGroup: ManualGroup = {
         { label: 'Route Details', description: 'Expands your assigned collection route for today — the stop list with expected amounts and who has paid.', variant: 'outline' },
         { label: 'Commission Details', description: 'Opens a single commission earning with amount, type and pay date — your record of what you are owed.', variant: 'ghost' },
       ],
-      screenshot: '/manual/agent-dashboard.png',
+      screenshot: '/manual/agent-dashboard.jpg',
       tips: [
         'Hit 90%+ collection rate to keep your rating and commission tier.',
       ],
@@ -110,7 +110,7 @@ export const treasurerGroup: ManualGroup = {
         { label: 'Payout Details', description: 'Opens a payout with the member, group, amount, method (MoMo number or bank) and date — confirm and release it from the Payouts page.', variant: 'outline' },
         { label: 'Group Details', description: 'Expands a group\'s full record: rounds, members, contribution frequency, pool value and round start date.', variant: 'ghost' },
       ],
-      screenshot: '/manual/treasurer-dashboard.png',
+      screenshot: '/manual/treasurer-dashboard.jpg',
       tips: [
         'Members paid vs pending is your morning checklist — chase the pending ones before the round closes.',
       ],
@@ -211,7 +211,7 @@ export const tellerGroup: ManualGroup = {
         { label: 'Quick Actions', description: 'Shortcuts to the counter screen, drawer count and vault requests — the three things you do every day.', variant: 'default' },
         { label: 'Cash Transfer Details', description: 'Opens a single vault/bank movement with reference, direction, approver and status timeline.', variant: 'ghost' },
       ],
-      screenshot: '/manual/teller-dashboard.png',
+      screenshot: '/manual/teller-dashboard.jpg',
       tips: [
         'Never open the day with an unexplained variance — resolve it first, then serve.',
       ],
@@ -295,7 +295,7 @@ export const fieldSupervisorGroup: ManualGroup = {
         { label: 'Quick Actions', description: 'Shortcuts to the three supervisor jobs: agents list, route reassignment and spot checks.', variant: 'default' },
         { label: 'Agent Live Status', description: 'The live board — tap any agent for their route, customers, float and sync status.', variant: 'outline' },
       ],
-      screenshot: '/manual/field-supervisor-dashboard.png',
+      screenshot: '/manual/field-supervisor-dashboard.jpg',
       tips: [
         'An agent whose Last sync is hours old on an active route may be out of coverage — call them before assuming a problem.',
       ],

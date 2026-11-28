@@ -18,7 +18,7 @@ export const accountantGroup: ManualGroup = {
         { label: 'Full Ledger', description: 'Jumps to the complete double-entry journal — every JV posted, in account order.', variant: 'default' },
         { label: 'Reconciliation Detail', description: 'Opens the reconciliation breakdown — book balance, statement balance, difference and the unmatched items behind it.', variant: 'ghost' },
       ],
-      screenshot: '/manual/accountant-dashboard.png',
+      screenshot: '/manual/accountant-dashboard.jpg',
       tips: [
         'A growing "Difference" for more than two days means something is systematically wrong — investigate the unmatched items, not just the total.',
       ],
@@ -102,7 +102,7 @@ export const complianceGroup: ManualGroup = {
         { label: 'AML Alert Detail', description: 'Opens one alert: trigger rule, amount involved, suspicious pattern, risk level, assignment and status.', variant: 'ghost' },
         { label: 'Open', description: 'Filters the alert list to open items — your working queue.', variant: 'outline' },
       ],
-      screenshot: '/manual/compliance-dashboard.png',
+      screenshot: '/manual/compliance-officer-dashboard.jpg',
       tips: [
         'Alerts age badly — an AML alert untriaged after 48 hours is itself a finding at BoG inspection.',
       ],

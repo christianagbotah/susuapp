@@ -66,7 +66,7 @@ def main() -> None:
     for portal, account in PORTALS:
         if only and portal not in only:
             continue
-        target = OUT / f'{portal}-dashboard.png'
+        target = OUT / f'{portal}-dashboard.jpg'
         print(f'--- {portal} ({account})', flush=True)
 
         # Fresh login page
@@ -102,9 +102,15 @@ def main() -> None:
         # 7s lets the login toast fade out so manual screenshots are clean
         ab('wait', '7000')
 
-        # Screenshot the dashboard viewport
-        shot = ab('screenshot', str(target), timeout=90)
-        ok = target.exists() and target.stat().st_size > 20_000
+        # Screenshot the dashboard viewport (PNG for crisp UI, then converted
+        # to a lean q88 JPEG — the PDF embeds JPEGs to keep the manual small)
+        png = target.with_suffix('.png')
+        shot = ab('screenshot', str(png), timeout=90)
+        if png.exists():
+            from PIL import Image as PILImage
+            PILImage.open(png).convert('RGB').save(target, 'JPEG', quality=88, optimize=True)
+            png.unlink()
+        ok = target.exists() and target.stat().st_size > 15_000
         print(f'    {"saved" if ok else "FAILED"} {target.name} ({target.stat().st_size if target.exists() else 0} bytes)', flush=True)
         if not ok:
             failures.append(f'{portal}: screenshot missing/too small ({shot.get("raw", "")[:80]})')

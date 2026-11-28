@@ -19,7 +19,7 @@ export const branchManagerGroup: ManualGroup = {
         { label: 'Staff Details', description: 'Opens a team member\'s profile and performance — scores, portfolio health and activity.', variant: 'ghost' },
         { label: 'Approval Preview', description: 'Previews the loan (monthly deduction, interest, term) exactly as it would be disbursed, before you approve.', variant: 'default' },
       ],
-      screenshot: '/manual/branch-manager-dashboard.png',
+      screenshot: '/manual/branch-manager-dashboard.jpg',
       tips: [
         'Approvals older than 24 hours hold the whole pipeline — clear this queue twice a day.',
       ],
@@ -106,7 +106,7 @@ export const loanOfficerGroup: ManualGroup = {
         { label: 'Quick Actions', description: 'Shortcuts into the pipeline, appraisals and portfolio pages where your day\'s work is.', variant: 'default' },
         { label: 'Borrower Details', description: 'Opens a borrower\'s record — outstanding, classification, last payment and product.', variant: 'ghost' },
       ],
-      screenshot: '/manual/loan-officer-dashboard.png',
+      screenshot: '/manual/loan-officer-dashboard.jpg',
       tips: [
         'Clear Documents pending before noon — a stalled application loses the customer\'s attention.',
       ],

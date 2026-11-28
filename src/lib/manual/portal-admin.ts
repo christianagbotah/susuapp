@@ -19,7 +19,7 @@ export const adminGroup: ManualGroup = {
         { label: 'Recent Loan Applications', description: 'The latest applications with status and elapsed time — one tap opens the full file for final admin sign-off.', variant: 'outline' },
         { label: 'Top Agents by Collections', description: 'Agent leaderboard by collected value, rating and territory — your recognition and coaching list.', variant: 'ghost' },
       ],
-      screenshot: '/manual/admin-dashboard.png',
+      screenshot: '/manual/admin-dashboard.jpg',
       tips: [
         'The final admin approval is the last gate before money moves — check the full approval chain, not just the headline.',
       ],

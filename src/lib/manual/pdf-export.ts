@@ -73,7 +73,7 @@ class BodyRenderer {
   y = M_TOP;
   constructor(
     private doc: jsPDF,
-    private images: Map<string, string>,
+    private images: Map<string, { data: string; format: 'PNG' | 'JPEG' }>,
     private entries: TocEntry[] | null,
   ) {}
 
@@ -266,14 +266,14 @@ class BodyRenderer {
 
   screenshot(path: string | undefined) {
     if (!path) return;
-    const data = this.images.get(path);
-    if (!data) return;
+    const img = this.images.get(path);
+    if (!img) return;
     const d = this.doc;
     const w = CONTENT_W;
     const h = (w * 900) / 1440;
     this.ensure(h + 8);
     try {
-      d.addImage(data, 'PNG', M_LEFT, this.y, w, h);
+      d.addImage(img.data, img.format, M_LEFT, this.y, w, h, undefined, 'FAST');
     } catch {
       return; // image problems must never break the manual
     }
@@ -296,17 +296,24 @@ function groupsForScope(scope: 'full' | 'portal', portal: string): ManualGroup[]
   return MANUAL_GROUPS;
 }
 
-async function loadImage(path: string): Promise<string | null> {
+function bufToBase64(bytes: Uint8Array): string {
+  // Chunked so large screenshots never blow the argument-size limit
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function loadImage(path: string): Promise<{ data: string; format: 'PNG' | 'JPEG' } | null> {
   try {
     const res = await fetch(path);
     if (!res.ok) return null;
     const blob = await res.blob();
-    return await new Promise<string | null>((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const format = /jpe?g/i.test(blob.type) ? 'JPEG' : 'PNG';
+    return { data: `data:${blob.type || 'image/png'};base64,${bufToBase64(buf)}`, format };
   } catch {
     return null;
   }
@@ -448,7 +455,7 @@ function drawToc(doc: jsPDF, entries: { label: string; level: 0 | 1; page: numbe
 function renderBody(
   doc: jsPDF,
   groups: ManualGroup[],
-  images: Map<string, string>,
+  images: Map<string, { data: string; format: 'PNG' | 'JPEG' }>,
   entries: TocEntry[] | null,
 ) {
   const r = new BodyRenderer(doc, images, entries);
@@ -498,12 +505,12 @@ export async function buildManualPdf(options: ExportOptions): Promise<jsPDF> {
   const groups = groupsForScope(options.scope, options.portal);
 
   // Preload screenshots once so both layout passes are identical
-  const images = new Map<string, string>();
+  const images = new Map<string, { data: string; format: 'PNG' | 'JPEG' }>();
   const paths = new Set<string>();
   for (const g of groups) for (const p of g.pages) if (p.screenshot) paths.add(p.screenshot);
   await Promise.all([...paths].map(async (p) => {
-    const data = await loadImage(p);
-    if (data) images.set(p, data);
+    const img = await loadImage(p);
+    if (img) images.set(p, img);
   }));
 
   // Pass 1: paginate the body on a scratch document, recording TOC entries

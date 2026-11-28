@@ -12,6 +12,7 @@ import {
   manualStats,
   getDocForPage,
 } from '../src/lib/manual';
+import { existsSync, statSync } from 'fs';
 
 let pass = 0;
 let fail = 0;
@@ -32,6 +33,23 @@ async function main() {
   check('at least 12 chapters', stats.groups >= 12, `got ${stats.groups}`);
   check('at least 60 documented pages', stats.pages >= 60, `got ${stats.pages}`);
   check('at least 150 documented buttons', stats.buttons >= 150, `got ${stats.buttons}`);
+
+  // Every screenshot path must point at a real file in public/ (guards against
+  // path typos — one shipped silently before)
+  {
+    const { resolve } = await import('path');
+    let shots = 0;
+    for (const g of MANUAL_GROUPS) {
+      for (const d of g.pages) {
+        if (!d.screenshot) continue;
+        shots++;
+        const file = resolve('/home/z/my-project/public', `.${d.screenshot}`);
+        const ok = existsSync(file) && statSync(file).size > 15_000;
+        check(`screenshot exists: ${d.screenshot}`, ok);
+      }
+    }
+    check('at least 10 screenshots', shots >= 10, `got ${shots}`);
+  }
 
   // Every portal group documents every nav page id
   const navPages: Record<string, string[]> = {
