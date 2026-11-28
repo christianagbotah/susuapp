@@ -412,20 +412,20 @@ export function LoginPage() {
                       maxLength={6}
                       value={pin}
                       onChange={setPin}
-                      className="gap-2 sm:gap-2.5"
+                      className="gap-2.5 sm:gap-3"
                       type={showPin ? 'text' : 'password'}
                     >
-                      <InputOTPGroup>
-                        {[0, 1, 2].map((i) => (
-                          <InputOTPSlot key={i} index={i} className="h-11 w-9 rounded-lg text-base font-semibold sm:w-10" />
-                        ))}
-                      </InputOTPGroup>
+                      {[0, 1, 2].map((i) => (
+                        <InputOTPGroup key={i}>
+                          <InputOTPSlot index={i} className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
+                        </InputOTPGroup>
+                      ))}
                       <InputOTPSeparator />
-                      <InputOTPGroup>
-                        {[3, 4, 5].map((i) => (
-                          <InputOTPSlot key={i} index={i} className="h-11 w-9 rounded-lg text-base font-semibold sm:w-10" />
-                        ))}
-                      </InputOTPGroup>
+                      {[3, 4, 5].map((i) => (
+                        <InputOTPGroup key={i}>
+                          <InputOTPSlot index={i} className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
+                        </InputOTPGroup>
+                      ))}
                     </InputOTP>
                   </div>
                 </motion.div>
