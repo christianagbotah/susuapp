@@ -278,10 +278,13 @@ export function CustomerLoans() {
   // ---- Handlers ----
   function openApplyDialog(product: LoanProduct) {
     setSelectedProduct(product);
+    // Seed the form with the product minimum so the dialog opens consistent:
+    // the slider thumb already rests at minAmount, the display shows it, and
+    // the amortization preview renders immediately (no ₵0.00-on-open wart).
     setApplicationForm({
-      amount: '',
+      amount: String(product.minAmount),
       purpose: '',
-      duration: '',
+      duration: String(product.minTerm),
       disbursementMethod: '',
       phoneNumber: '',
       guarantorName: '',
