@@ -1259,3 +1259,24 @@ Stage Summary:
 - Note: /audit 403s for the accountant (admin/compliance only) — role matrix re-proven live while reading the trail server-side.
 
 **Remaining roadmap (milestones 3-4):** KYC + payments rails still scaffolded (server has payment webhook routes; Hubtel/Paystack/MoMo live integration pending); BoG reporting layer not started (compliance portal BoG returns are demo data); demo-fallback env gating (NEXT_PUBLIC_DEMO_FALLBACK) considered but not added — the offline path still logs into demo mode by design.
+
+## Task ID: 2026-11-28-expert-handoff
+**Commit:** a0d93d7 — docs(readme): expert-review front door; fix(customer): apply dialog opens at the product minimum (plus 8ce9eb2 bun.lock sync)
+
+**Scope:** User: "any other finishing touches before i move it to the expert to check? have you pushed everything?" — final polish round before external expert review.
+
+**Recycle reconciliation:** working tree arrived with the familiar mode-swap noise (download PNGs 644→755, lock files swapped) plus ONE real change: bun.lock gaining the prisma/@prisma/client entries the committed package.json already declared. Patch saved, tree reset to origin, patch reapplied, committed as 8ce9eb2.
+
+**Changes:**
+1. README.md (new): the repo had no front door — added architecture table (web app / NestJS domain API / AI routes), money-integrity invariants (pesewas, server state machine, one-transaction disbursement, double-entry + append-only audit), quick start (incl. the untracked .env DATABASE_URL + seed steps an expert WILL hit), all 11 demo accounts with phones, an explicit real-vs-demo matrix, production notes.
+2. customer-loans.tsx openApplyDialog: seeds amount = String(product.minAmount), duration = String(product.minTerm). The slider thumb already rested at minAmount on open while the display read ₵0.00 and the schedule preview stayed hidden — now display/thumb/preview agree the moment the dialog opens.
+3. Runtime repair after the recycle: mini-services .env (DATABASE_URL, gitignored) and db/custom.db were wiped → prisma db push + seed-db.ts reseed + API restart. Health: 11 users / 8 txns / 3 loans.
+
+**Verification:**
+- Server suite 34/34 ALL OK on the rebuilt DB (fresh-seed assumption honoured).
+- AI suite 25/25 ALL OK (/tmp/render was cleared by the recycle — make-test-wav.js recreated the fixture first).
+- tsc clean (only the known pre-existing skills/ SDK type complains), eslint clean on the changed file; production build green in an isolated distDir (temp next.config distDir override, reverted before commit — .next-prod never landed); NOTE: `next build` OOM-reaped the supervised dev server, restarted detached (setsid) and it now survives across calls.
+- Browser E2E with the API live: Ama via API ("Authenticated via iSusuPro API") → Loans → Apply → Quick Susu Loan dialog opens at ₵500.00 (slider agrees, value 500), duration pre-set "1 month", Repayment Schedule Preview renders immediately (₵502.08 first instalment at 5% p.a.); console clean (Fast Refresh dev noise only), zero page errors. Proof: download/apply-dialog-seeded-defaults.png.
+- HEAD == origin/main at a0d93d7; tree clean; modes 644.
+
+**State for the expert:** milestone 1 (Prisma persistence + server money loop + audit) and the books/identity round are pushed; milestones 3-4 remain: live payment rails (Hubtel/Paystack/MoMo — webhooks scaffolded), BoG reporting layer (currently demo data), KYC flow (scaffolded). Everything above is documented in the README's real-vs-demo matrix.
