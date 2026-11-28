@@ -1280,3 +1280,20 @@ Stage Summary:
 - HEAD == origin/main at a0d93d7; tree clean; modes 644.
 
 **State for the expert:** milestone 1 (Prisma persistence + server money loop + audit) and the books/identity round are pushed; milestones 3-4 remain: live payment rails (Hubtel/Paystack/MoMo — webhooks scaffolded), BoG reporting layer (currently demo data), KYC flow (scaffolded). Everything above is documented in the README's real-vs-demo matrix.
+
+## Task ID: 2026-11-28-dialog-scroll
+**Commit:** 7d6a810 — fix(ui): dialogs scroll with a visible affordance and a pinned action bar (+ 3a73118 gitignore upload/)
+
+**Scope:** User sent a screenshot of the loan-apply dialog at a short viewport: "check the image as if the Loan duration field in truncated below. are all overflowing contents having proper scroll?" — the Loan Duration select was half-clipped at the dialog's bottom edge with no hint the rest of the form existed.
+
+**Root causes (all found by measurement, not guesswork):**
+1. Every Dialog/AlertDialog base already had max-h-[90dvh] overflow-y-auto — scrolling existed — but the affordance didn't: the first fix attempt added BOTH [scrollbar-width:thin] AND ::-webkit-scrollbar styling, and modern Chrome ignores webkit styling when standard properties are set → auto-hiding overlay bar → looked like truncation. Fixed with webkit-only persistent 8px rounded thumb + overscroll-contain on both base components (rule verified in the compiled stylesheet; headless Chromium launches with --hide-scrollbars so screenshots can't show it — noted honestly).
+2. Pinned-bar geometry: sticky bottom-0 with -mb-6 negative margins left a ~40px strip below the bar showing scrolled content ("1 month" visible under Cancel/Submit). Fixed by zeroing the dialog's bottom padding (pb-0 at the call site) so the bar owns the bottom edge — measured flush within 1px.
+3. Mobile 390px: call-site mx-4 fought the translate-based centering → dialog right edge at 394 > 390 (4px overflow). Dropped mx-4; base max-w calc(100%-1.5rem) self-centers at 12px insets. Measured left 12 / right 378.
+4. Bonus catch during mobile visual review: the Susu AI FAB was hardcoded z-[70], painting OVER open dialogs (visible in the mobile screenshot sitting on the phone field). Now z-50 — Radix portal DOM order keeps dialogs above it, tab bar still below it; elementFromPoint + screenshot confirm.
+
+**Apply dialog UX after the fix:** Cancel/Submit live in a sticky bottom bar (border-t, opaque bg) — reachable on ANY viewport height without scrolling; scrolled-to-bottom state shows disbursement method, phone, schedule preview, guarantor, and the bar resting naturally; nothing clips mid-field anywhere.
+
+**Verification:** browser at 1280x577 (the user's exact viewport) and 390x844, API login, scrollHeight/clientHeight + getBoundingClientRect measurements printed at each step; console clean, zero page errors; tsc clean (skills/ excluded), eslint clean on all 4 changed files; proofs in download/apply-dialog-{pinned-footer-577,scrolled-bottom-577,mobile-390}.png. All 120+ dialogs inherit the scrollbar/overscroll fix from the base components (the ~35 dialogs without explicit overflow classes were already covered by the base max-h/overflow — now they also get the visible thumb).
+
+**Audit answer to the user's question:** YES, all overflowing dialog content scrolls properly — the base has carried max-h-[90dvh] overflow-y-auto since the PIN round; what was missing was the visible affordance and the reachable action bar, both fixed now.
