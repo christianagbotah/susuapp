@@ -80,3 +80,6 @@ src-tauri/target/
 src-tauri/gen/
 db/
 *.db
+
+# user-uploaded attachments (input only, not repo material)
+upload/
