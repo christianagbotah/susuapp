@@ -101,6 +101,8 @@ import {
   Landmark as LandmarkIcon,
   Radio,
   Route as RouteIcon,
+  LifeBuoy,
+  Sparkles,
 } from 'lucide-react';
 
 // Page component imports
@@ -168,6 +170,8 @@ import { ComplianceBogReturns } from '@/components/pages/compliance-officer/comp
 import { NotificationPanel, agentNotifications, adminNotifications, treasurerNotifications } from '@/components/shared/notification-panel';
 import { SusuAiChat } from '@/components/shared/susu-ai-chat';
 import { StaffSettings } from '@/components/shared/staff-settings';
+import { UserManual } from '@/components/pages/shared/user-manual';
+import { PageGuideAi } from '@/components/shared/page-guide-ai';
 import { staffNotifications } from '@/lib/staff-data';
 import { PwaProvider } from '@/components/shared/pwa-provider';
 
@@ -194,6 +198,7 @@ const customerNavItems: NavItem[] = [
   { id: 'referrals', label: 'Refer', icon: UserPlus },
   { id: 'transactions', label: 'History', icon: ArrowLeftRight },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const agentNavItems: NavItem[] = [
@@ -202,6 +207,7 @@ const agentNavItems: NavItem[] = [
   { id: 'customers', label: 'Customers', icon: Users },
   { id: 'commissions', label: 'Commissions', icon: BadgeDollarSign },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const adminNavItems: NavItem[] = [
@@ -217,6 +223,7 @@ const adminNavItems: NavItem[] = [
   { id: 'kyc-verification', label: 'KYC Verification', icon: ShieldCheck },
   { id: 'compliance', label: 'Compliance', icon: ShieldAlert },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const treasurerNavItems: NavItem[] = [
@@ -226,6 +233,7 @@ const treasurerNavItems: NavItem[] = [
   { id: 'members', label: 'Members', icon: Users },
   { id: 'reports', label: 'Reports', icon: FileText },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const branchManagerNavItems: NavItem[] = [
@@ -234,6 +242,7 @@ const branchManagerNavItems: NavItem[] = [
   { id: 'loan-approvals', label: 'Approvals', icon: ClipboardCheck },
   { id: 'targets', label: 'Targets', icon: Target },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const loanOfficerNavItems: NavItem[] = [
@@ -242,6 +251,7 @@ const loanOfficerNavItems: NavItem[] = [
   { id: 'appraisals', label: 'Appraisals', icon: UserSearch },
   { id: 'portfolio', label: 'Portfolio', icon: Briefcase },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const tellerNavItems: NavItem[] = [
@@ -250,6 +260,7 @@ const tellerNavItems: NavItem[] = [
   { id: 'reconciliation', label: 'Reconcile', icon: Scale },
   { id: 'vault', label: 'Vault', icon: Vault },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const fieldSupervisorNavItems: NavItem[] = [
@@ -258,6 +269,7 @@ const fieldSupervisorNavItems: NavItem[] = [
   { id: 'routes', label: 'Routes', icon: RouteIcon },
   { id: 'spot-checks', label: 'Spot Checks', icon: ClipboardCheck },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const accountantNavItems: NavItem[] = [
@@ -266,6 +278,7 @@ const accountantNavItems: NavItem[] = [
   { id: 'statements', label: 'Statements', icon: FileSpreadsheet },
   { id: 'reconciliation', label: 'Reconcile', icon: Scale },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const complianceNavItems: NavItem[] = [
@@ -274,6 +287,7 @@ const complianceNavItems: NavItem[] = [
   { id: 'str-reports', label: 'STR Register', icon: FileWarning },
   { id: 'bog-returns', label: 'BoG Returns', icon: LandmarkIcon },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'manual', label: 'Help & Manual', icon: LifeBuoy },
 ];
 
 const portalLabels: Record<string, string> = {
@@ -590,6 +604,9 @@ export function AppLayout() {
   // Notification panel state (must be before any conditional return - Rules of Hooks)
   const [notificationOpen, setNotificationOpen] = useState(false);
 
+  // AI Page Guide state (sparkles button in the header, all portals)
+  const [guideOpen, setGuideOpen] = useState(false);
+
   // Desktop sidebar collapse state (persisted to localStorage)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -695,6 +712,10 @@ export function AppLayout() {
 
   // Render current page
   const renderCurrentPage = () => {
+    // Help & Manual — one shared, searchable manual page across all portals
+    if (activePage === 'manual') {
+      return <UserManual portal={currentPortal} onNavigate={handleNavigate} />;
+    }
     switch (currentPortal) {
       case 'customer':
         switch (activePage) {
@@ -834,6 +855,16 @@ export function AppLayout() {
           <h2 className="font-semibold text-lg">{pageTitle}</h2>
           <div className="flex-1" />
           <div className="flex items-center gap-1">
+            {/* AI Page Guide */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" className="touch-target" onClick={() => setGuideOpen(true)} aria-label="AI page guide">
+                  <Sparkles className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">AI Guide — explain this page</TooltipContent>
+            </Tooltip>
+
             {/* Notification bell */}
             <Tooltip>
               <TooltipTrigger asChild>
@@ -914,6 +945,15 @@ export function AppLayout() {
 
             {/* Right actions */}
             <div className="flex items-center gap-0.5 shrink-0">
+              {/* AI Page Guide */}
+              <button
+                aria-label="AI page guide"
+                className="touch-target relative flex items-center justify-center h-10 w-10 rounded-full hover:bg-muted transition-colors"
+                onClick={() => setGuideOpen(true)}
+              >
+                <Sparkles className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+              </button>
+
               {/* Notifications */}
               <button
                 aria-label="Notifications"
@@ -957,8 +997,9 @@ export function AppLayout() {
           hasBottomNav ? 'pb-20 lg:pb-0' : ''
         }`}>
           <div className="px-4 py-5 md:px-6 md:py-6 lg:px-8 lg:py-6 xl:px-10 max-w-7xl mx-auto w-full">
-            {/* Desktop page title (shown in top bar on mobile) */}
-            <h2 className="hidden lg:block font-semibold text-xl mb-5">{pageTitle}</h2>
+            {/* Desktop page title (shown in top bar on mobile) — hidden on the
+                manual page, which renders its own header */}
+            {activePage !== 'manual' && <h2 className="hidden lg:block font-semibold text-xl mb-5">{pageTitle}</h2>}
             <PageTransition pageKey={activePage}>
               {renderCurrentPage()}
             </PageTransition>
@@ -1035,6 +1076,17 @@ export function AppLayout() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* AI Page Guide — explains the current page, all portals */}
+      <PageGuideAi
+        portal={currentPortal}
+        portalLabel={portalLabels[currentPortal]}
+        pageId={activePage}
+        pageTitle={pageTitle}
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onOpenManual={() => { setGuideOpen(false); handleNavigate('manual'); }}
+      />
 
       {/* Susu AI — floating intelligent assistant (all portals) */}
       <SusuAiChat />

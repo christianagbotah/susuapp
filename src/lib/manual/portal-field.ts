@@ -1,0 +1,362 @@
+import type { ManualGroup } from './types';
+
+/** Field Agent Portal chapter. */
+export const agentGroup: ManualGroup = {
+  id: 'agent',
+  title: 'Field Agent Portal',
+  subtitle: 'Daily collections, customers and commissions for field agents',
+  pages: [
+    {
+      id: 'dashboard',
+      title: 'Dashboard',
+      summary: 'Your day at a glance: collection progress, customers assigned, on-time rate and recent commissions.',
+      overview: [
+        'The agent dashboard is your morning brief: today\'s collection progress (collected vs expected), customers assigned, your collection rate and on-time rate, customer retention, and how many new customers you have brought in.',
+        'Your territory and agent code are shown with your rating, and the Recent Commissions card lists what you have earned, pending vs paid. Collection Progress cards explain plainly whether you are above or below your 90% target and whether retention is growing.',
+      ],
+      actions: [
+        { label: 'Quick Actions', description: 'Shortcut cards into the things you do most: start a collection route, add a customer, or view commissions.', variant: 'default' },
+        { label: 'Route Details', description: 'Expands your assigned collection route for today — the stop list with expected amounts and who has paid.', variant: 'outline' },
+        { label: 'Commission Details', description: 'Opens a single commission earning with amount, type and pay date — your record of what you are owed.', variant: 'ghost' },
+      ],
+      screenshot: '/manual/agent-dashboard.png',
+      tips: [
+        'Hit 90%+ collection rate to keep your rating and commission tier.',
+      ],
+    },
+    {
+      id: 'collections',
+      title: 'Collections',
+      summary: 'Work your daily route stop-by-stop: record cash, mark absentees, close the route.',
+      overview: [
+        'Collections is the heart of the agent\'s day. Your active route lists every customer stop with the expected susu amount. At each stop you record the collected cash — or mark the customer absent with a required note.',
+        'A route summary shows Total Expected, Total Collected and the gap, updating live as you work. Completed routes stay available with their full history, and every stop keeps a reference ID and visit notes.',
+      ],
+      actions: [
+        { label: 'Record Collection', description: 'Logs the cash you collected at a stop: counted amount, payment status, and optional notes. The pot, your route totals and the treasurer\'s records all update instantly.', variant: 'primary' },
+        { label: 'Mark as Absent', description: 'Records that the customer was not at the stop — a note explaining why is required (e.g. "Customer not at stall"). Repeat absentees are flagged to the supervisor.', variant: 'outline' },
+        { label: 'Notes (required)', description: 'The explanation attached to an absent or short collection. Write something useful — supervisors read these during spot checks.', variant: 'ghost' },
+        { label: 'Route Completion', description: 'Closes the day\'s route once every stop is collected or marked — showing the final totals that must match the cash in your float.', variant: 'default' },
+      ],
+      tips: [
+        'Count cash twice before recording — the physical cash you carry must equal the app\'s route total at day end.',
+        'Write a proper absence note; "not around" is not helpful at spot-check time.',
+      ],
+    },
+    {
+      id: 'customers',
+      title: 'Customers',
+      summary: 'Your customer book: profiles, KYC capture with Ghana Card, and who is fully verified.',
+      overview: [
+        'Every customer you serve has a profile here: phone, location, member-since, active susu groups and KYC level (Not Verified → Basic → Fully Verified). Search or filter to find anyone instantly.',
+        'Opening a customer shows their full details and next of kin, and lets you capture their Ghana Card (front, back, selfie) for full verification — OCR reads the card and facial match scores the selfie.',
+      ],
+      actions: [
+        { label: 'Add Customer', description: 'Registers a new customer: name, phone, location, region, next of kin. They start at Basic KYC; capture their Ghana Card to move them to Full.', variant: 'primary' },
+        { label: 'KYC Verification', description: 'Capture the Ghana Card images, let OCR extract the details, review and confirm them. Facial match and a valid ID raise the customer\'s KYC level and transaction limits.', variant: 'default' },
+        { label: 'Search by name or phone', description: 'Instantly filters your book as you type — find any customer in seconds, even on a long route.', variant: 'outline' },
+      ],
+      tips: [
+        'Customers can only join susu groups after Basic KYC; full KYC unlocks bigger loan amounts.',
+      ],
+    },
+    {
+      id: 'commissions',
+      title: 'Commissions',
+      summary: 'What you have earned: every commission line, payout schedule and pay dates.',
+      overview: [
+        'Every cedi you earn appears here — daily collection commissions, new-customer bonuses, loan referrals — with type, date and status (Pending or Paid).',
+        'The Payout Schedule shows when pending commissions are paid (e.g. Friday, Apr 25) and the payment method (MTN MoMo). Totals update as you earn.',
+      ],
+      actions: [
+        { label: 'Commission Details', description: 'Opens a single earning: the amount, what it was for, the reference ID and pay date — keep these as your record if a payout ever looks short.', variant: 'ghost' },
+      ],
+      tips: [
+        'Commissions pay weekly to your MoMo — keep your number current in Settings.',
+      ],
+    },
+    {
+      id: 'settings',
+      title: 'Settings',
+      summary: 'Your profile, PIN, collection targets and working hours.',
+      overview: [
+        'Agent settings cover your profile (name, phone, email, territory and assigned branch — the branch and code are read-only), your daily collection target, and your PIN.',
+        'Working hours (Morning Collection / Evening Collection) tell the system when to expect your routes active. Biometric authentication lets you sign in on the road with a fingerprint.',
+      ],
+      actions: [
+        { label: 'Save Changes', description: 'Saves your profile and target changes. Territory and branch can only be changed by your supervisor or admin.', variant: 'primary' },
+        { label: 'Update PIN', description: 'Change your 6-digit PIN: current PIN, new PIN, confirm. Do this immediately if you suspect anyone knows it.', variant: 'default' },
+        { label: 'Daily Collection Target', description: 'The ₵ figure you are expected to collect per day. Progress against it shows on your dashboard and your supervisor\'s reports.', variant: 'outline' },
+      ],
+    },
+  ],
+};
+
+/** Group Treasurer Portal chapter. */
+export const treasurerGroup: ManualGroup = {
+  id: 'treasurer',
+  title: 'Group Treasurer Portal',
+  subtitle: 'Susu group records, rounds, payouts and reconciliation for treasurers',
+  pages: [
+    {
+      id: 'dashboard',
+      title: 'Dashboard',
+      summary: 'All your groups at once: pools, current rounds, collections and pending payouts.',
+      overview: [
+        'The treasurer dashboard summarises every group you manage: pool value, current round, members paid vs pending, collection this round, and the next payout (who receives, which date, which method and number).',
+        'Pending payouts need your action — they are highlighted so the recipient is never left waiting. Group cards show round progress so you can see at a glance which groups are on schedule.',
+      ],
+      actions: [
+        { label: 'Payout Details', description: 'Opens a payout with the member, group, amount, method (MoMo number or bank) and date — confirm and release it from the Payouts page.', variant: 'outline' },
+        { label: 'Group Details', description: 'Expands a group\'s full record: rounds, members, contribution frequency, pool value and round start date.', variant: 'ghost' },
+      ],
+      screenshot: '/manual/treasurer-dashboard.png',
+      tips: [
+        'Members paid vs pending is your morning checklist — chase the pending ones before the round closes.',
+      ],
+    },
+    {
+      id: 'groups',
+      title: 'Groups',
+      summary: 'Manage each susu group: rounds, contributions and collection summary.',
+      overview: [
+        'Every group has a card with its contribution amount, current round, total pool and the collection summary for the current round — who has contributed, who is pending, who is overdue.',
+        'Round Management lets you advance a group to its next round once all contributions are in — the payout order rotates and the next recipient is announced to the members.',
+      ],
+      actions: [
+        { label: 'Round Management', description: 'Close the completed round and start the next: the pot goes to the current recipient and the rotation moves on. All contributions must be settled first.', variant: 'primary' },
+        { label: 'Contributions', description: 'The round\'s contribution list — mark members paid, send reminders to pending ones, and follow up on overdue members.', variant: 'default' },
+      ],
+      tips: [
+        'Never advance a round with overdue members — recover the missing contributions first so the pot is complete.',
+      ],
+    },
+    {
+      id: 'payouts',
+      title: 'Payouts',
+      summary: 'Release susu pots to members by MoMo or bank, with receipts.',
+      overview: [
+        'The payout queue lists every scheduled susu payout with member, group, round, amount, method and status (Pending, Completed). Confirming a release sends the money to the member\'s MoMo number or bank account.',
+        'Every completed payout keeps a payment receipt you can open or share — proof of exactly what was paid to whom, when and by which method.',
+      ],
+      actions: [
+        { label: 'Release / Confirm Payout', description: 'Sends the pot to the member\'s registered method (MTN/Telecel/AT MoMo or bank). The money moves as one transaction and the receipt is generated immediately.', variant: 'primary' },
+        { label: 'Payment Receipt', description: 'Opens the payout receipt with reference, member, amount, method and date — share it with the member as proof of payment.', variant: 'ghost' },
+      ],
+      tips: [
+        'Confirm the member\'s MoMo number on the payout before releasing — a wrong number cannot be recalled.',
+      ],
+    },
+    {
+      id: 'members',
+      title: 'Members',
+      summary: 'The member book: contribution history by group, who is overdue, who collected.',
+      overview: [
+        'Every member across your groups with their contribution history: amounts, dates, status (New, Active, Overdue) and which agent collected each contribution.',
+        'Filters narrow by group or status, and search finds any member by name, phone or group. Total contributed per member tells you instantly who your most reliable savers are.',
+      ],
+      actions: [
+        { label: 'Filter by group / status', description: 'Narrow the book to one group, or show only Overdue members — your chase list for the day.', variant: 'outline' },
+        { label: 'Contribution History by Group', description: 'Opens a member\'s full record — every contribution, the collecting agent and the running total contributed.', variant: 'ghost' },
+      ],
+      tips: [
+        'The Overdue filter is your daily collection-reminder list — members appreciate the nudge before it becomes a problem.',
+      ],
+    },
+    {
+      id: 'reports',
+      title: 'Reports',
+      summary: 'Collection and payout reports per group, exportable for meetings and audit.',
+      overview: [
+        'Two report sets: Contributions (expected vs collected, collection rate, overdue members, by group and member) and Payouts (processed, totals paid out, method and reference).',
+        'Set the report period, drill into any group\'s detail, and Export Reports for the monthly meeting, the branch or the auditor.',
+      ],
+      actions: [
+        { label: 'Report Period', description: 'Choose the date window the tables and totals cover — this month, last month, or a custom range.', variant: 'outline' },
+        { label: 'Export Reports', description: 'Downloads the collection and payout reports with references and totals — bring them to group meetings and audits.', variant: 'primary' },
+      ],
+    },
+    {
+      id: 'settings',
+      title: 'Settings',
+      summary: 'Treasurer profile, PIN, payout method defaults and small-payout auto-approval.',
+      overview: [
+        'Treasurer settings hold your profile (name, phone, email, assigned branch), your PIN, and your default payout method.',
+        'Auto-approve Small Payouts lets payouts below a threshold you set be released automatically instead of waiting for you — handy for trusted groups, and every auto-release is still logged and receipted.',
+      ],
+      actions: [
+        { label: 'Save Settings', description: 'Saves profile, payout method and auto-approve preferences.', variant: 'primary' },
+        { label: 'Update PIN', description: 'Change your 6-digit PIN with current + new + confirm.', variant: 'default' },
+        { label: 'Auto-approve Small Payouts', description: 'Payouts under the threshold release automatically; larger ones still need your confirmation. All payouts keep receipts either way.', variant: 'outline' },
+      ],
+    },
+  ],
+};
+
+/** Teller Portal chapter. */
+export const tellerGroup: ManualGroup = {
+  id: 'teller',
+  title: 'Teller Portal',
+  subtitle: 'Counter service, drawer counting, reconciliation and vault for tellers',
+  pages: [
+    {
+      id: 'dashboard',
+      title: 'Dashboard',
+      summary: 'Your counter day: drawer integrity, business day status and cash movements.',
+      overview: [
+        'The teller dashboard opens with drawer integrity — whether your cash drawer balances against system totals — and the business day status, so you know before the queue starts whether yesterday closed clean.',
+        'Cash transfers (to/from the vault or bank) are listed with direction, amount, status and who requested/approved them, plus today\'s totals.',
+      ],
+      actions: [
+        { label: 'Quick Actions', description: 'Shortcuts to the counter screen, drawer count and vault requests — the three things you do every day.', variant: 'default' },
+        { label: 'Cash Transfer Details', description: 'Opens a single vault/bank movement with reference, direction, approver and status timeline.', variant: 'ghost' },
+      ],
+      screenshot: '/manual/teller-dashboard.png',
+      tips: [
+        'Never open the day with an unexplained variance — resolve it first, then serve.',
+      ],
+    },
+    {
+      id: 'counter',
+      title: 'Counter',
+      summary: 'Serve walk-ins: deposits, withdrawals and repayments with instant receipts.',
+      overview: [
+        'The counter screen runs every walk-in transaction: look up the customer by phone or name, choose the service type (deposit, withdrawal, loan repayment, susu contribution), enter the amount and post.',
+        'Fees and the total are calculated before posting, and a customer receipt is generated on completion — printed or shared by SMS/MoMo reference.',
+      ],
+      actions: [
+        { label: 'Post Transaction', description: 'Commits the counter transaction after the amount, fee and total are confirmed. The customer\'s balance updates immediately and a receipt reference is issued.', variant: 'primary' },
+        { label: 'Walk-in Transaction / Queue', description: 'Serves customers in queue order — each has a position, service type and status (Processing, Completed) so nobody is skipped.', variant: 'default' },
+        { label: 'Customer Receipt', description: 'Opens the completed transaction receipt — amount, fee, total, timestamp and reference — to print or send to the customer.', variant: 'ghost' },
+      ],
+      tips: [
+        'Count cash into the drawer before posting — the posted figure must match the physical cash at close.',
+      ],
+    },
+    {
+      id: 'reconciliation',
+      title: 'Reconcile',
+      summary: 'Count your drawer against system totals and save the day\'s result.',
+      overview: [
+        'At close, Count Cash Drawer lets you enter the counted cash per denomination or category. The screen compares your Counted total against the System total (all channels — counter, MoMo, agent) and shows the Variance.',
+        'A clean count (variance zero) closes the day; any difference must be explained in notes before saving. Saved counts are timestamped and kept for audit.',
+      ],
+      actions: [
+        { label: 'Count Cash Drawer', description: 'Opens the counting sheet — enter what you physically counted, category by category.', variant: 'primary' },
+        { label: 'Save Count', description: 'Records the counted total, the system total and the variance as the day\'s reconciliation — this is the record auditors check.', variant: 'default' },
+      ],
+      tips: [
+        'A persistent small negative variance usually means a wrong denomination keyed into a posted transaction — find it today, not at month-end.',
+      ],
+    },
+    {
+      id: 'vault',
+      title: 'Vault',
+      summary: 'Request and track cash transfers between your drawer, the vault and the bank.',
+      overview: [
+        'When your drawer holds too much (or too little) cash, request a transfer to or from the vault or bank. Each request shows direction, amount, bank, status, who requested it and who approved it.',
+        'The status timeline tracks the request until the cash physically moves — nothing lands in your drawer without an approved transfer.',
+      ],
+      actions: [
+        { label: 'Request Cash Transfer', description: 'Creates a vault/bank request: direction (in/out), amount, bank, and a note like "Daily banking — cash deposit". A senior teller or manager approves before cash moves.', variant: 'primary' },
+        { label: 'Status Timeline', description: 'The audit trail of the transfer — requested, approved, completed — with names and timestamps for every step.', variant: 'ghost' },
+      ],
+    },
+    {
+      id: 'settings',
+      title: 'Settings',
+      summary: 'Teller profile, PIN and notification preferences.',
+      overview: [
+        'Your teller profile (name, phone, email, assigned branch), your 6-digit PIN, and which system alerts you receive.',
+      ],
+      actions: [
+        { label: 'Save Changes', description: 'Saves your profile details and alert preferences.', variant: 'primary' },
+        { label: 'Update PIN', description: 'Change your PIN with current + new + confirm.', variant: 'default' },
+      ],
+    },
+  ],
+};
+
+/** Field Supervisor Portal chapter. */
+export const fieldSupervisorGroup: ManualGroup = {
+  id: 'field-supervisor',
+  title: 'Field Supervisor Portal',
+  subtitle: 'Agent supervision, routes, float and spot checks for field supervisors',
+  pages: [
+    {
+      id: 'dashboard',
+      title: 'Dashboard',
+      summary: 'Live view of every agent: collections today, collection rate, float and pending KYC.',
+      overview: [
+        'Agent Live Status shows each agent\'s area, today\'s collections vs expected, their collection rate, float balance and the last time they synced — so you can spot a stalled route in seconds.',
+        'Pending verify counts customers waiting on KYC verification, and Quick Actions take you straight to reassigning routes or logging a spot check.',
+      ],
+      actions: [
+        { label: 'Quick Actions', description: 'Shortcuts to the three supervisor jobs: agents list, route reassignment and spot checks.', variant: 'default' },
+        { label: 'Agent Live Status', description: 'The live board — tap any agent for their route, customers, float and sync status.', variant: 'outline' },
+      ],
+      screenshot: '/manual/field-supervisor-dashboard.png',
+      tips: [
+        'An agent whose Last sync is hours old on an active route may be out of coverage — call them before assuming a problem.',
+      ],
+    },
+    {
+      id: 'agents',
+      title: 'Agents',
+      summary: 'Your agent roster: performance, float, KYC queue and status.',
+      overview: [
+        'Every agent you supervise with their code, area, collection rate, customers, expected collections today and float balance. Status shows who is active, and Pending verify lists customers waiting on KYC review.',
+        'Search by name, code or area to pull up any agent instantly.',
+      ],
+      actions: [
+        { label: 'Agent Details', description: 'Opens one agent\'s full record: today\'s collections, performance history, float and pending verifications.', variant: 'ghost' },
+        { label: 'Search agents', description: 'Filter the roster by name, code or area as you type.', variant: 'outline' },
+      ],
+      tips: [
+        'Watch collection rate, not just totals — a big area with a poor rate needs coaching, not praise.',
+      ],
+    },
+    {
+      id: 'routes',
+      title: 'Routes',
+      summary: 'Assign and reassign collection routes when agents are absent or overloaded.',
+      overview: [
+        'Every collection route with its stops, expected amounts and status (pending, collected, missed). When an agent is absent or a route is overloaded, reassign it in two taps.',
+        'Reassignment keeps the day\'s collections moving and the audit trail shows exactly who covered which stops.',
+      ],
+      actions: [
+        { label: 'Reassign Route', description: 'Moves a route to another agent: choose the agent, confirm, and the stops appear in their app immediately.', variant: 'primary' },
+        { label: 'Choose agent', description: 'The picker listing your agents and their current load, so you can balance work before confirming.', variant: 'default' },
+      ],
+    },
+    {
+      id: 'spot-checks',
+      title: 'Spot Checks',
+      summary: 'Surprise checks that physical cash matches the app — with a rating.',
+      overview: [
+        'A spot check verifies an agent in the field: does the physical cash in hand equal the passbook plus app entries? Customers checked, receipts issued and cash matched are recorded, plus any issues found — one per line.',
+        'Each check gets a rating (Excellent to Poor) and is timestamped with the agent and verifier. Spot checks are unannounced by design; the history keeps every result for patterns.',
+      ],
+      actions: [
+        { label: 'Log Spot Check', description: 'Records the check: agent, date, customers checked, receipts issued, whether cash matched, and any issues found. Ratings go from Excellent to Poor.', variant: 'primary' },
+        { label: 'Save Check', description: 'Commits the spot check with its rating — it becomes part of the agent\'s permanent record and shows in performance reviews.', variant: 'default' },
+        { label: 'Issues found (one per line)', description: 'Free-text lines for discrepancies — "₵40 short in float", "two receipts not issued". Be specific; these drive follow-ups.', variant: 'outline' },
+      ],
+      tips: [
+        'Vary when you spot-check — the value is in the surprise.',
+      ],
+    },
+    {
+      id: 'settings',
+      title: 'Settings',
+      summary: 'Supervisor profile, PIN and notification preferences.',
+      overview: [
+        'Your supervisor profile (name, phone, email, assigned branch), your 6-digit PIN, and which alerts you receive.',
+      ],
+      actions: [
+        { label: 'Save Changes', description: 'Saves your profile details and alert preferences.', variant: 'primary' },
+        { label: 'Update PIN', description: 'Change your PIN with current + new + confirm.', variant: 'default' },
+      ],
+    },
+  ],
+};
