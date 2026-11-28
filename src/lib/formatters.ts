@@ -6,6 +6,13 @@ export function formatGHS(amount: number): string {
   return `₵${amount.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/** Compact cedi display for tight KPI cards: ₵3.2M / ₵840.5K / ₵750.00 */
+export function formatCompactGHS(amount: number): string {
+  if (amount >= 1_000_000) return `₵${(amount / 1_000_000).toFixed(1)}M`;
+  if (amount >= 10_000) return `₵${(amount / 1_000).toFixed(1)}K`;
+  return formatGHS(amount);
+}
+
 export function formatUSD(amount: number): string {
   return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

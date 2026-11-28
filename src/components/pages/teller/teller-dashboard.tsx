@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useTellerStore } from '@/store/staff-stores';
 import { TellerBriefCard } from '@/components/pages/teller/teller-brief-card';
-import { formatGHS, formatDate } from '@/lib/formatters';
+import { formatGHS, formatCompactGHS, formatDate } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { KpiCard } from '@/components/shared/kpi-card';
 import { Badge } from '@/components/ui/badge';
@@ -51,8 +51,8 @@ export function TellerDashboard() {
   const momoIn = 41280 + 8940 + 3620;
 
   const statsCards = [
-    { title: 'Drawer Balance (expected)', value: formatGHS(drawer.expectedBalance), icon: Wallet, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-100 dark:bg-emerald-900/30', page: 'vault' as const },
-    { title: 'Cash In / Out Today', value: `${formatGHS(drawer.cashIn)} / ${formatGHS(drawer.cashOut)}`, icon: ArrowDownToLine, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-100 dark:bg-blue-900/30', page: 'counter' as const },
+    { title: 'Drawer Balance', value: formatGHS(drawer.expectedBalance), icon: Wallet, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-100 dark:bg-emerald-900/30', page: 'vault' as const },
+    { title: 'Cash In / Out Today', value: `${formatCompactGHS(drawer.cashIn)} / ${formatCompactGHS(drawer.cashOut)}`, icon: ArrowDownToLine, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-100 dark:bg-blue-900/30', page: 'counter' as const },
     { title: 'Customers Waiting', value: `${waiting}`, icon: Users, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-100 dark:bg-amber-900/30', page: 'counter' as const },
     { title: 'Processed Today', value: `${processedToday}`, icon: CheckCircle2, color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-100 dark:bg-purple-900/30', page: 'counter' as const },
   ];
@@ -100,6 +100,8 @@ export function TellerDashboard() {
             index={i}
             title={stat.title}
             value={stat.value}
+            // "In / Out" compound value is long — one size step down keeps it intact
+            valueClassName={stat.title === 'Cash In / Out Today' ? 'lg:text-base' : undefined}
             icon={stat.icon}
             color={stat.color}
             bg={stat.bg}

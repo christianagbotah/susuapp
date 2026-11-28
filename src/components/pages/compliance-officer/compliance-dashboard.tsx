@@ -38,7 +38,7 @@ export function ComplianceDashboard() {
   const statsCards = [
     { title: 'Open AML Alerts', value: `${open.length}`, sub: `${critical.length} critical`, icon: ShieldAlert, color: 'text-red-600 dark:text-red-400', bg: 'bg-red-100 dark:bg-red-900/30', page: 'aml-alerts' as const },
     { title: 'STRs Filed (YTD)', value: `${filed.length}`, sub: 'FIC & BoG', icon: FileWarning, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-100 dark:bg-amber-900/30', page: 'str-reports' as const },
-    { title: 'Regulatory Returns Due', value: `${dueReturns.length}`, sub: 'NBFRI cycle', icon: Landmark, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-100 dark:bg-blue-900/30', page: 'bog-returns' as const },
+    { title: 'BoG Returns Due', value: `${dueReturns.length}`, sub: 'NBFRI cycle', icon: Landmark, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-100 dark:bg-blue-900/30', page: 'bog-returns' as const },
     { title: 'KYC Compliance', value: '87%', sub: 'customers with full KYC', icon: Gauge, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-100 dark:bg-emerald-900/30', page: 'aml-alerts' as const },
   ];
 

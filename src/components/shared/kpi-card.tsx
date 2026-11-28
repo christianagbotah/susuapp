@@ -32,6 +32,8 @@ interface KpiCardProps {
   /** Stagger index for the entrance animation */
   index?: number;
   className?: string;
+  /** Extra classes for the value line, e.g. 'lg:text-base' for long compound values */
+  valueClassName?: string;
 }
 
 export function KpiCard({
@@ -45,6 +47,7 @@ export function KpiCard({
   onClick,
   index = 0,
   className,
+  valueClassName,
 }: KpiCardProps) {
   const interactive = typeof onClick === 'function';
 
@@ -80,7 +83,7 @@ export function KpiCard({
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 space-y-1">
               <p className="truncate text-xs text-muted-foreground lg:text-sm">{title}</p>
-              <p className="truncate text-base font-bold lg:text-xl">{value}</p>
+              <p className={cn('truncate text-base font-bold lg:text-xl', valueClassName)}>{value}</p>
               {sub && (
                 <p className={cn('truncate text-[11px] line-clamp-1', subClassName ?? 'text-muted-foreground')}>
                   {sub}
