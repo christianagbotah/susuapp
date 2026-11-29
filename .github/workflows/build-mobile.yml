@@ -86,7 +86,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   ios:
-    name: Build iOS IPA (unsigned, sideload-ready)
+    name: Build iOS IPA (unsigned, requires signing)
     runs-on: macos-latest
     timeout-minutes: 60
 
@@ -119,7 +119,7 @@ jobs:
             -scheme App \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath ../build/iSusuPro.xcarchive \
+            -archivePath build/iSusuPro.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \

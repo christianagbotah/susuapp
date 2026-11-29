@@ -24,6 +24,9 @@ function daysAhead(n: number): string {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production' || process.env.ISUSU_ALLOW_DEMO_SEED !== '1') {
+    throw new Error('Demo seed requires explicit opt-in and a non-production database');
+  }
   console.log('Seeding iSusuPro database…');
 
   // Wipe in FK-safe order

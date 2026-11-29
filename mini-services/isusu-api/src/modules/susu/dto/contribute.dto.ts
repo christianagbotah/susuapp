@@ -7,7 +7,7 @@ export class ContributeDto {
   groupId: string;
 
   @ApiProperty({ example: 500, minimum: 1 })
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(1)
   amount: number;
 

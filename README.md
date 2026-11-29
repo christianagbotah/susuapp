@@ -27,7 +27,7 @@ cd mini-services/isusu-api
 npm install
 echo 'DATABASE_URL="file:/absolute/path/to/mini-services/isusu-api/db/custom.db"' > .env
 npx prisma db push
-npx ts-node --transpile-only src/data/seed-db.ts   # wipes and reseeds
+ISUSU_ALLOW_DEMO_SEED=1 npx ts-node --transpile-only src/data/seed-db.ts   # wipes and reseeds
 npm run dev
 
 # 3. Verify

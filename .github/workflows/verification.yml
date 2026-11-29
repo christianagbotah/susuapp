@@ -1,0 +1,55 @@
+name: Release verification
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  domain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mini-services/isusu-api
+    env:
+      DATABASE_URL: file:/tmp/isusu-ci.db
+      ISUSU_ALLOW_DEMO_SEED: '1'
+      JWT_SECRET: ci-only-ephemeral-key-not-for-deployment-0000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mini-services/isusu-api/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate && npm run build
+      - run: npx prisma db push && npx ts-node --transpile-only src/data/seed-db.ts
+      - name: Domain regression
+        run: |
+          node dist/main.js > /tmp/isusu-ci.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/isusu-ci.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:4000/api/v1/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:4000/api/v1/health
+          python3 ../../scripts/test-domain-api.py
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: file:/tmp/isusu-web-ci.db
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx prisma generate
+      - run: bunx tsc --noEmit
+      - run: bun run build
+      - name: Verify native shell build
+        run: APP_SERVER_URL=https://example.invalid bun run shell:build

@@ -229,5 +229,22 @@ check('14 AUDIT-JOURNAL-ACTOR', jpost is not None and jpost.get('actorName') == 
       f'post {jpost["actorName"]}/{jpost["actorRole"]} · reverse {jrev["actorName"]}' if jpost and jrev else 'missing')
 
 
+# Transfer regression: no partial debit, paired records, and no self transfer.
+def main_balance_for(token):
+    status, wallets = call('GET', '/wallets', token)
+    assert status == 200
+    return round(next(w['balance'] for w in wallets if w['type'] == 'main') * 100)
+
+s, kwame = login('0209876543')
+assert s == 200
+kt = kwame['accessToken']
+a0, k0 = main_balance_for(ama_token), main_balance_for(kt)
+s, result = call('POST', '/transactions/transfer', ama_token, {'recipientPhone': '+233209876543', 'amount': 10.25})
+check('15 TRANSFER-CONSERVES-BALANCES', s == 201 and main_balance_for(ama_token) == a0 - 1025 and main_balance_for(kt) == k0 + 1025)
+a1 = main_balance_for(ama_token)
+for phone, label in [('0241234567', 'SELF'), ('0200000000', 'UNKNOWN'), ('0201110001', 'NO-WALLET')]:
+    s, _ = call('POST', '/transactions/transfer', ama_token, {'recipientPhone': phone, 'amount': 1})
+    check('15b TRANSFER-' + label + '-ROLLBACK', s in (400, 404) and main_balance_for(ama_token) == a1)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

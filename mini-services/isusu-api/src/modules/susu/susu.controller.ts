@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, NotFoundException, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DataStoreService } from '../../data/data-store.service';
-import { AuditService } from '../../data/audit.service';
+import { prisma } from '../../data/persistence';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ContributeDto } from './dto/contribute.dto';
@@ -13,7 +13,6 @@ import { ContributeDto } from './dto/contribute.dto';
 export class SusuController {
   constructor(
     private readonly store: DataStoreService,
-    private readonly audit: AuditService,
   ) {}
 
   @Get('groups')
@@ -35,12 +34,13 @@ export class SusuController {
     const group = await this.store.findGroup(dto.groupId);
     if (!group) throw new NotFoundException('Susu group not found');
 
+    return prisma.$transaction(async tx => {
     const txn = await this.store.debit(user.sub, dto.amount, {
       type: 'susu_contribution',
       description: `Contribution to ${group.name}`,
       reference: this.store.generateReference(),
       category: 'Susu',
-    });
+    }, tx);
 
     const contribution = await this.store.addContribution({
       id: this.store.nextId('sc'),
@@ -53,12 +53,11 @@ export class SusuController {
       status: 'paid' as const,
       collectedByName: dto.collectedBy === 'agent' ? 'Agent Collection' : 'Self Payment',
       round: group.currentRound,
-    });
+    }, tx);
 
-    await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'susu.contribute', 'susu_group', group.id, {
-      amount: dto.amount, round: group.currentRound, reference: txn.reference,
-    });
+    await tx.auditLog.create({ data: { actorId: user.sub, actorName: user.name, actorRole: user.role, action: 'susu.contribute', entityType: 'susu_group', entityId: group.id, detail: JSON.stringify({ amount: dto.amount, round: group.currentRound, reference: txn.reference }) } });
 
     return { contribution, transaction: txn, group };
+    });
   }
 }
