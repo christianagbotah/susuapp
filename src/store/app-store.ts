@@ -201,7 +201,7 @@ interface CustomerState {
   fileDispute: (transactionId: string, type: string, description: string) => void;
   markDisputeResolved: (disputeId: string, resolution: string) => void;
   completeKYC: (kycLevel: 'basic' | 'full') => void;
-  applyForLoan: (application: Partial<Loan>) => void;
+  applyForLoan: (application: Partial<Loan>) => Promise<boolean>;
   makeLoanPayment: (loanId: string, amount: number, method: string) => void;
   calculateCreditScore: () => CreditScoreResult;
 }
@@ -471,7 +471,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
       disbursementPhone: application.disbursementNumber,
     };
     try {
-      const res = await apiFetch<{ loan: Record<string, unknown>; application?: Record<string, unknown>; walletBalance?: number }>(
+      const res = await apiFetch<{ loan: Record<string, unknown>; application?: Record<string, unknown>; walletBalance?: number; quote?: { feeP: number; interestP: number; unit: string } }>(
         '/api/v1/loans/apply',
         {
           method: 'POST',
@@ -489,8 +489,8 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
         productId: application.productId,
         applicationDate: new Date().toISOString(),
         disbursementNumber: application.disbursementNumber,
-        processingFee: processingFee0,
-        totalInterest: totalInterest0,
+        processingFee: res.quote ? res.quote.feeP / 100 : processingFee0,
+        totalInterest: res.quote ? res.quote.interestP / 100 : totalInterest0,
         repaymentFrequency: productForFee?.repaymentFrequency || 'monthly',
         interestType: productForFee?.interestType || 'flat',
       };
@@ -502,6 +502,15 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
       // server-side regressions (a 400 here means the API rejected us).
       console.warn('[applyForLoan] API apply failed, using demo path:', String(err), 'payload:', JSON.stringify(apiPayload));
     }
+
+    if (serverLoan) {
+      const confirmed = serverLoan;
+      set(s => ({myLoans:[confirmed,...s.myLoans]}));
+      useAdminStore.getState().receiveLoan(confirmed);
+      if (serverApplication) useLoanOfficerStore.getState().receiveApplication(serverApplication);
+      return true;
+    }
+    if (process.env.NODE_ENV === 'production') return false;
 
     const product = loanProducts.find(p => p.id === application.productId);
     const numAmount = application.amount || 0;
@@ -625,6 +634,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
         branch: 'Accra Central',
       });
     }
+    return true;
   },
 
   makeLoanPayment: (loanId, amount, method) => {
@@ -899,8 +909,8 @@ interface AdminState {
 
   setActivePage: (page: string) => void;
   receiveLoan: (loan: Loan) => void;
-  approveLoan: (loanId: string) => void;
-  rejectLoan: (loanId: string, reason: string) => void;
+  approveLoan: (loanId: string) => Promise<boolean>;
+  rejectLoan: (loanId: string, reason: string) => Promise<boolean>;
   resolveDispute: (disputeId: string, resolution: string) => void;
   disburseLoan: (loanId: string, method: 'momo' | 'bank', number: string) => void;
 }
@@ -934,7 +944,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         body: JSON.stringify({ action: 'approve' }),
       });
     } catch {
-      if (process.env.NODE_ENV === 'production') return;
+      if (process.env.NODE_ENV === 'production') return false;
       /* demo loan or offline — local state continues */
     }
     const stamp = new Date().toISOString();
@@ -957,6 +967,7 @@ export const useAdminStore = create<AdminState>((set) => ({
           : a
       ),
     }));
+    return true;
   },
 
   rejectLoan: async (loanId, reason) => {
@@ -967,7 +978,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         body: JSON.stringify({ action: 'reject', reason }),
       });
     } catch {
-      if (process.env.NODE_ENV === 'production') return;
+      if (process.env.NODE_ENV === 'production') return false;
       /* demo loan or offline — local state continues */
     }
     const stamp = new Date().toISOString();
@@ -987,6 +998,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         a.loanId === loanId && a.stage !== 'disbursed' && a.stage !== 'approved' ? { ...a, stage: 'rejected' as const } : a
       ),
     }));
+    return true;
   },
 
   resolveDispute: (disputeId, resolution) => {

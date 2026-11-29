@@ -326,17 +326,17 @@ export function AdminLoans() {
       ],
       confirmLabel: 'Yes, Approve Loan',
       variant: 'success',
-      onConfirm: () => {
-        approveLoan(detailLoan.id);
+      onConfirm: async () => {
+        if (!await approveLoan(detailLoan.id)) { toast.error('Approval not confirmed by server'); return; }
         toast.success(`Loan approved for ${detailLoan.applicantName}`);
         setDetailLoan(null);
       },
     });
   };
 
-  const handleReject = () => {
+  const handleReject = async () => {
     if (rejectDialog && rejectReason.trim()) {
-      rejectLoan(rejectDialog.id, rejectReason);
+      if (!await rejectLoan(rejectDialog.id, rejectReason)) { toast.error('Rejection not confirmed by server'); return; }
       toast.success(`Loan rejected for ${rejectDialog.applicantName}`);
       setRejectDialog(null);
       setRejectReason('');

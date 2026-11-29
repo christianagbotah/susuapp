@@ -52,8 +52,8 @@ export function AdminDashboard() {
       ],
       confirmLabel: 'Yes, Approve Loan',
       variant: 'success',
-      onConfirm: () => {
-        approveLoan(id);
+      onConfirm: async () => {
+        if (!await approveLoan(id)) { toast.error('Approval not confirmed by server'); return; }
         toast.success('Loan approved successfully');
       },
     });
@@ -74,8 +74,8 @@ export function AdminDashboard() {
       variant: 'destructive',
       requireReason: true,
       reasonPlaceholder: 'Why is this application being rejected?',
-      onConfirm: (reason) => {
-        rejectLoan(id, reason?.trim() || 'Does not meet lending criteria');
+      onConfirm: async (reason) => {
+        if (!await rejectLoan(id, reason?.trim() || 'Does not meet lending criteria')) { toast.error('Rejection not confirmed by server'); return; }
         toast.error('Loan has been rejected');
       },
     });

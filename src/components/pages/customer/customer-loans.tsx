@@ -293,7 +293,7 @@ export function CustomerLoans() {
     setApplyDialogOpen(true);
   }
 
-  function handleApply() {
+  async function handleApply() {
     if (submittingApplication) return; // double-click guard
     if (!selectedProduct) return;
     const { amount, purpose, duration, disbursementMethod, phoneNumber } = applicationForm;
@@ -310,7 +310,7 @@ export function CustomerLoans() {
     setSubmittingApplication(true);
     try {
       // Call store action
-      applyForLoan({
+      const confirmed = await applyForLoan({
         productId: selectedProduct.id,
         amount: numAmount,
         purpose,
@@ -321,16 +321,8 @@ export function CustomerLoans() {
         interestRate: selectedProduct.interestRate,
       });
 
-      const isAutoApprove = selectedProduct.autoApprove;
-      if (isAutoApprove) {
-        toast.success('Instant Loan Approved! 🎉', {
-          description: `${formatGHS(numAmount)} has been sent to your ${disbursementMethod === 'momo' ? 'Mobile Money' : 'bank account'} in under 60 seconds.`,
-        });
-      } else {
-        toast.success('Loan application submitted!', {
-          description: `Your application for ${formatGHS(numAmount)} (${selectedProduct.name}) is being reviewed — the loan officer and system admin can see it in their queues.`,
-        });
-      }
+      if (!confirmed) { toast.error('Application not confirmed by the server. Please check the loan list before retrying.'); return; }
+      toast.success('Loan application submitted for review. No funds have been released.');
       setApplyDialogOpen(false);
       setSelectedProduct(null);
       setActiveTab('my-loans');
