@@ -554,7 +554,7 @@ export function AgentCustomers() {
 
       {/* Customer Detail Dialog */}
       <Dialog open={!!selectedCustomer} onOpenChange={(open) => !open && setSelectedCustomer(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           {selectedCustomer && (
             <>
               <DialogHeader>
@@ -724,7 +724,7 @@ export function AgentCustomers() {
           setKycForm(initialKYCForm);
         }
       }}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto ">
           {kycVerifyCustomer && (
             <>
               <DialogHeader>

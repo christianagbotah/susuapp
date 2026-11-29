@@ -159,7 +159,7 @@ export function AccountantStatements() {
 
       {/* Statement detail dialog */}
       <Dialog open={!!detail} onOpenChange={() => setDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Statement Detail</DialogTitle>
             <DialogDescription>{detail?.name} — {detail?.period}</DialogDescription>

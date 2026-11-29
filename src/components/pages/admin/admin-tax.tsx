@@ -847,7 +847,7 @@ export function AdminTax() {
 
       {/* ── Filing Detail Dialog ── */}
       <Dialog open={!!selectedFiling} onOpenChange={() => setSelectedFiling(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5" />

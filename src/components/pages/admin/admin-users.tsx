@@ -348,7 +348,7 @@ export function AdminUsers() {
 
       {/* User Detail Dialog */}
       <Dialog open={!!selectedUser} onOpenChange={() => setSelectedUser(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle>User Profile</DialogTitle>
             <DialogDescription>Full user details</DialogDescription>
@@ -382,7 +382,7 @@ export function AdminUsers() {
 
       {/* Edit Role Dialog */}
       <Dialog open={editRoleOpen} onOpenChange={() => setEditRoleOpen(false)}>
-        <DialogContent className="max-w-sm mx-4 sm:mx-0">
+        <DialogContent className="max-w-sm ">
           <DialogHeader>
             <DialogTitle>Edit User Role</DialogTitle>
             <DialogDescription>Change the role for {editUser?.name}</DialogDescription>

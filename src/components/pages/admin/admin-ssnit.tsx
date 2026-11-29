@@ -818,7 +818,7 @@ export function AdminSSNIT() {
 
       {/* ========== Receipt Dialog ========== */}
       <Dialog open={!!receiptFiling} onOpenChange={() => setReceiptFiling(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Receipt className="h-5 w-5 text-emerald-600" />
@@ -891,7 +891,7 @@ export function AdminSSNIT() {
 
       {/* ========== Filing Detail Dialog ========== */}
       <Dialog open={!!detailFiling} onOpenChange={() => setDetailFiling(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>SSNIT Filing Details</DialogTitle>
             <DialogDescription>Complete filing and payment information for this period</DialogDescription>
@@ -965,7 +965,7 @@ export function AdminSSNIT() {
 
       {/* ========== Contribution Detail Dialog ========== */}
       <Dialog open={!!detailContribution} onOpenChange={() => setDetailContribution(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>SSNIT Contribution Details</DialogTitle>
             <DialogDescription>Employee contribution breakdown for this period</DialogDescription>

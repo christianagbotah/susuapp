@@ -594,7 +594,7 @@ export function TreasurerReports() {
 
       {/* Collection Report Detail Dialog */}
       <Dialog open={!!detailCollectionReport} onOpenChange={() => setDetailCollectionReport(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Collection Report Details</DialogTitle>
             <DialogDescription>Group collection breakdown for {dateRangeLabel}</DialogDescription>
@@ -702,7 +702,7 @@ export function TreasurerReports() {
 
       {/* Payout Report Detail Dialog */}
       <Dialog open={!!detailPayoutReport} onOpenChange={() => setDetailPayoutReport(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Payout Report Details</DialogTitle>
             <DialogDescription>Payout record for {dateRangeLabel}</DialogDescription>

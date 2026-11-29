@@ -696,7 +696,7 @@ export function AdminPayroll() {
 
       {/* ===== APPROVE PAYROLL RUN DIALOG ===== */}
       <Dialog open={!!approveDialog} onOpenChange={() => setApproveDialog(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-blue-600">
               <BadgeCheck className="h-5 w-5" /> Approve Payroll Run
@@ -749,7 +749,7 @@ export function AdminPayroll() {
 
       {/* ===== PROCESS PAYMENT DIALOG ===== */}
       <Dialog open={!!payDialog} onOpenChange={() => setPayDialog(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-emerald-600">
               <CreditCard className="h-5 w-5" /> Process Payment
@@ -792,7 +792,7 @@ export function AdminPayroll() {
 
       {/* ===== RUN PAYSLIPS DIALOG ===== */}
       <Dialog open={!!showRunPayslips} onOpenChange={() => setShowRunPayslips(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Receipt className="h-5 w-5" /> Payslips - {showRunPayslips?.period}
@@ -843,7 +843,7 @@ export function AdminPayroll() {
 
       {/* ===== PAYSLIP DETAIL DIALOG ===== */}
       <Dialog open={!!selectedPayslip} onOpenChange={() => setSelectedPayslip(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Receipt className="h-5 w-5" /> Payslip Details
@@ -1008,7 +1008,7 @@ export function AdminPayroll() {
 
       {/* ===== EMPLOYEE DETAIL DIALOG ===== */}
       <Dialog open={!!detailEmployee} onOpenChange={() => setDetailEmployee(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Employee Details</DialogTitle>
             <DialogDescription>Full employee profile and compensation information</DialogDescription>

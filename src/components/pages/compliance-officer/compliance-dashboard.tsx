@@ -228,7 +228,7 @@ export function ComplianceDashboard() {
 
       {/* AML alert detail dialog (inline — no portal navigation, alert context preserved) */}
       <Dialog open={!!alertDetail} onOpenChange={() => setAlertDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>AML Alert Detail</DialogTitle>
             <DialogDescription>{alertDetail?.rule} · case opened {alertDetail ? formatDate(alertDetail.triggeredDate) : ''}</DialogDescription>

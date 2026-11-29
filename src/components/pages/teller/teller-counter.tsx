@@ -237,7 +237,7 @@ export function TellerCounter() {
 
       {/* Transaction detail dialog */}
       <Dialog open={!!detailTx} onOpenChange={() => setDetailTx(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Transaction Details</DialogTitle>
             <DialogDescription>Counter queue record — full transaction information.</DialogDescription>
@@ -281,7 +281,7 @@ export function TellerCounter() {
 
       {/* Receipt dialog */}
       <Dialog open={!!receiptTx} onOpenChange={() => setReceiptTx(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Customer Receipt</DialogTitle>
             <DialogDescription>Official counter receipt — duplicate copy for branch records.</DialogDescription>

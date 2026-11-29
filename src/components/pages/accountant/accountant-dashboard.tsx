@@ -199,7 +199,7 @@ export function AccountantDashboard() {
 
       {/* Account detail dialog */}
       <Dialog open={!!accountDetail} onOpenChange={() => setAccountDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Account Details</DialogTitle>
             <DialogDescription>Chart of accounts — ledger snapshot, October 2026</DialogDescription>
@@ -249,7 +249,7 @@ export function AccountantDashboard() {
 
       {/* Reconciliation detail dialog */}
       <Dialog open={!!recDetail} onOpenChange={() => setRecDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Reconciliation Detail</DialogTitle>
             <DialogDescription>{recDetail?.source} — {recDetail?.period}</DialogDescription>

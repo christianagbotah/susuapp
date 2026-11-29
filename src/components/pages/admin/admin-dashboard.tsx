@@ -183,12 +183,12 @@ export function AdminDashboard() {
       </motion.div>
 
       {/* Two-column: Pending Loans + Branch Performance */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 min-w-0 gap-4 lg:gap-6 lg:grid-cols-2">
         {/* Recent Loan Applications */}
         <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 }}>
           <Card className="h-full">
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-sm lg:text-base font-semibold">Recent Loan Applications</CardTitle>
                 <Badge variant="secondary" className="text-xs">{pendingLoans.length} pending</Badge>
               </div>
@@ -203,7 +203,7 @@ export function AdminDashboard() {
                     role="button"
                     tabIndex={0}
                     aria-label={`View loan application details for ${loan.applicantName}`}
-                    className="mobile-list-item flex items-center justify-between gap-3 rounded-lg border p-3 hover:bg-muted/50 transition-colors touch-manipulation cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="mobile-list-item flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-lg border p-3 hover:bg-muted/50 transition-colors touch-manipulation cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => setDetailLoan(loan)}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetailLoan(loan); } }}
                   >
@@ -241,7 +241,7 @@ export function AdminDashboard() {
                   role="button"
                   tabIndex={0}
                   aria-label={`View ${branch.name} branch details`}
-                  className="mobile-list-item flex items-center gap-3 rounded-lg border p-3 touch-manipulation cursor-pointer hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all"
+                  className="mobile-list-item flex min-w-0 items-center gap-2 sm:gap-3 rounded-lg border p-3 touch-manipulation cursor-pointer hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all"
                   onClick={() => setDetailBranch(branch)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetailBranch(branch); } }}
                 >
@@ -257,7 +257,7 @@ export function AdminDashboard() {
                     <p className="text-xs text-muted-foreground">customers</p>
                   </div>
                   <div className="shrink-0">
-                    <div className="h-2 w-16 rounded-full bg-muted overflow-hidden">
+                    <div className="h-2 w-8 sm:w-16 rounded-full bg-muted overflow-hidden">
                       <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(branch.totalCustomers / 900) * 100}%` }} />
                     </div>
                   </div>
@@ -272,7 +272,7 @@ export function AdminDashboard() {
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }}>
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-sm lg:text-base font-semibold">Top Agents by Collections</CardTitle>
               <Button variant="ghost" size="sm" className="text-xs" onClick={() => setActivePage('agents')}>
                 View All <ArrowUpRight className="ml-1 h-3 w-3" />
@@ -280,14 +280,14 @@ export function AdminDashboard() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 items-stretch">
+            <div className="grid grid-cols-1 min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 items-stretch">
               {topAgents.map((agent, idx) => (
                 <div
                   key={agent.id}
                   role="button"
                   tabIndex={0}
                   aria-label={`View agent summary for ${agent.name}`}
-                  className="flex items-center gap-3 rounded-lg border p-3 touch-manipulation h-full cursor-pointer hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all"
+                  className="flex min-w-0 items-center gap-2 sm:gap-3 rounded-lg border p-3 touch-manipulation h-full cursor-pointer hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all"
                   onClick={() => setDetailAgent(agent)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetailAgent(agent); } }}
                 >
@@ -317,7 +317,7 @@ export function AdminDashboard() {
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.55 }}>
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-sm lg:text-base font-semibold">Recent Activity</CardTitle>
               <Button variant="ghost" size="sm" className="text-xs" onClick={() => setActivePage('compliance')}>
                 View All <ArrowUpRight className="ml-1 h-3 w-3" />
@@ -395,7 +395,7 @@ export function AdminDashboard() {
 
       {/* Compact Loan Detail Dialog (from pending applications list) */}
       <Dialog open={!!detailLoan} onOpenChange={() => setDetailLoan(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Loan Application Details</DialogTitle>
             <DialogDescription>Review the application before approving or rejecting</DialogDescription>
@@ -463,7 +463,7 @@ export function AdminDashboard() {
 
       {/* Branch Detail Dialog */}
       <Dialog open={!!detailBranch} onOpenChange={() => setDetailBranch(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Branch Details</DialogTitle>
             <DialogDescription>Performance overview for this branch</DialogDescription>
@@ -521,7 +521,7 @@ export function AdminDashboard() {
 
       {/* Agent Summary Dialog */}
       <Dialog open={!!detailAgent} onOpenChange={() => setDetailAgent(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Agent Summary</DialogTitle>
             <DialogDescription>Performance snapshot for this agent</DialogDescription>

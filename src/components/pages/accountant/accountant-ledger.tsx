@@ -277,7 +277,7 @@ export function AccountantLedger() {
 
       {/* Entry detail dialog */}
       <Dialog open={!!detail} onOpenChange={() => setDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Journal Entry Detail</DialogTitle>
             <DialogDescription>General ledger posting — {detail?.reference}</DialogDescription>

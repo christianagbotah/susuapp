@@ -341,7 +341,7 @@ export function AdminAnalytics() {
 
       {/* Branch Detail Dialog */}
       <Dialog open={!!detailBranch} onOpenChange={() => setDetailBranch(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Branch Details</DialogTitle>
             <DialogDescription>Full performance metrics for this branch</DialogDescription>

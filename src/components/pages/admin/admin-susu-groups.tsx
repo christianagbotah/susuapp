@@ -294,7 +294,7 @@ export function AdminSusuGroups() {
 
       {/* ======== GROUP DETAILS DIALOG ======== */}
       <Dialog open={detailsOpen && !!selectedGroup} onOpenChange={(open) => { if (!open) closeDetailsDialog(); }}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Eye className="h-5 w-5 text-primary" />
@@ -422,7 +422,7 @@ export function AdminSusuGroups() {
 
       {/* ======== MEMBERS DIALOG ======== */}
       <Dialog open={membersOpen && !!selectedGroup} onOpenChange={(open) => { if (!open) closeMembersDialog(); }}>
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" />

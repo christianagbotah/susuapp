@@ -352,7 +352,7 @@ export function TreasurerPayouts() {
 
       {/* Process Payout Confirmation Dialog */}
       <Dialog open={!!processDialogId} onOpenChange={(open) => { if (!open) setProcessDialogId(null); }}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-md overscroll-contain">
+        <DialogContent className="max-w-md overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CircleDollarSign className="h-5 w-5 text-emerald-600" />
@@ -429,7 +429,7 @@ export function TreasurerPayouts() {
 
       {/* View Receipt Dialog */}
       <Dialog open={!!receiptDialogId} onOpenChange={(open) => { if (!open) setReceiptDialogId(null); }}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-md overscroll-contain">
+        <DialogContent className="max-w-md overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5 text-emerald-600" />
@@ -492,7 +492,7 @@ export function TreasurerPayouts() {
 
       {/* Batch Processing Confirmation Dialog */}
       <Dialog open={batchConfirm} onOpenChange={setBatchConfirm}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-md overscroll-contain">
+        <DialogContent className="max-w-md overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5 text-amber-600" />

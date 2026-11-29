@@ -47,3 +47,8 @@ Baseline: 81cbc8353cbb65095b28d4f323cb114d589b0787. First hardening slice: trans
 ### Mobile manual layout checkpoint
 - Repair narrow-width header by separating title from role and app controls; wrap previous/next labels in bounded grid cells; allow article, search and action labels to wrap.
 - Add browser regression at 320, 360, 390, 430, 768 and 1280 CSS pixels. Deployment requires successful CI and public HTTPS smoke checks.
+
+### Mobile portal responsiveness
+- Remove conflicting modal margins from all portal call sites; constrain shared dialog and alert dialog width and height, wrap labels and preserve close controls. Contain cards and table scroll areas.
+- Audit all ten portal menu views and the reported branch/agent dialogs through local browser fixture tests. Physical Android/iOS acceptance remains required.
+- Current Android/iOS packages use a remote Capacitor WebView; independently rendered native UI remains a separate backlog deliverable.

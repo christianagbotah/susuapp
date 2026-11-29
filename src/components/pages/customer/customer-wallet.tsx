@@ -1137,7 +1137,7 @@ export function CustomerWallet() {
           Wallet Detail Dialog (card → detail linkage)
           ============================== */}
       <Dialog open={!!detailWallet} onOpenChange={() => setDetailWallet(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Wallet Details</DialogTitle>
             <DialogDescription>Full wallet information</DialogDescription>
@@ -1229,7 +1229,7 @@ export function CustomerWallet() {
           Transaction Detail Dialog (recent activity → detail linkage)
           ============================== */}
       <Dialog open={!!detailTxn} onOpenChange={() => setDetailTxn(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Transaction Details</DialogTitle>
             <DialogDescription>Full details of this wallet transaction</DialogDescription>

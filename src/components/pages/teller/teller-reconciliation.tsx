@@ -240,7 +240,7 @@ export function TellerReconciliation() {
 
       {/* EOD line detail dialog */}
       <Dialog open={!!detailLine} onOpenChange={() => setDetailLine(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Reconciliation Line</DialogTitle>
             <DialogDescription>End-of-day channel record — system vs counted figures.</DialogDescription>

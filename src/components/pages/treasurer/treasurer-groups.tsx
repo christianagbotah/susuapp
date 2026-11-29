@@ -246,7 +246,7 @@ export function TreasurerGroups() {
 
       {/* Group Management Dialog */}
       <Dialog open={!!selectedGroupId} onOpenChange={(open) => { if (!open) setSelectedGroupId(null); }}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-3xl max-h-[90vh] overflow-y-auto overscroll-contain">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Layers className="h-5 w-5 text-emerald-600" />

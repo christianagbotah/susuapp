@@ -1533,7 +1533,7 @@ export function CustomerLoans() {
       {/* ---- Loan Payment Dialog ---- */}
       <Dialog open={!!payDialogLoan && !momoOpen} onOpenChange={(open) => { if (!open) setPayDialogLoan(null); }}>
         {payDialogLoan && (
-          <DialogContent className="mx-4 sm:mx-0 sm:max-w-md">
+          <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-emerald-600" />

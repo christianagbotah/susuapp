@@ -277,7 +277,7 @@ export function AdminCompliance() {
 
       {/* View Details Dialog */}
       <Dialog open={!!selectedReport} onOpenChange={() => setSelectedReport(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileWarning className="h-5 w-5" /> Compliance Report
@@ -315,7 +315,7 @@ export function AdminCompliance() {
 
       {/* Update Dialog */}
       <Dialog open={!!updateReport} onOpenChange={() => setUpdateReport(null)}>
-        <DialogContent className="max-w-sm mx-4 sm:mx-0">
+        <DialogContent className="max-w-sm ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <RefreshCw className="h-5 w-5" /> Update Report

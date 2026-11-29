@@ -75,6 +75,7 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/manual-server.log"' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3333/manual >/dev/null && break; sleep 1; done
           NODE_PATH="$RUNNER_TEMP/manual-browser/node_modules" node scripts/test-manual-responsive.cjs
+          NODE_PATH="$RUNNER_TEMP/manual-browser/node_modules" node scripts/test-portal-responsive.cjs
       - name: Verify native shell build
         run: APP_SERVER_URL=https://example.invalid bun run shell:build
       - name: Package verified web runtime

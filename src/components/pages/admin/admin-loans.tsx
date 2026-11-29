@@ -797,7 +797,7 @@ export function AdminLoans() {
 
       {/* D. Loan Detail Dialog */}
       <Dialog open={!!detailLoan} onOpenChange={() => setDetailLoan(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Loan Details</DialogTitle>
             <DialogDescription>Complete loan information and payment history</DialogDescription>
@@ -996,7 +996,7 @@ export function AdminLoans() {
 
       {/* Reject Dialog */}
       <Dialog open={!!rejectDialog} onOpenChange={() => { setRejectDialog(null); setRejectReason(''); }}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-red-600">
               <XCircle className="h-5 w-5" /> Reject Loan
@@ -1032,7 +1032,7 @@ export function AdminLoans() {
 
       {/* E. Quick Disburse Dialog */}
       <Dialog open={!!disburseDialog} onOpenChange={(open) => { if (!open && disbursePhase !== 'processing') resetDisburse(); }}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-blue-600">
               <Send className="h-5 w-5" /> Disburse Loan

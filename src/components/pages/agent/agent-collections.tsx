@@ -512,7 +512,7 @@ export function AgentCollections() {
 
       {/* Collect Dialog */}
       <Dialog open={collectDialog.open} onOpenChange={(open) => setCollectDialog((p) => ({ ...p, open }))}>
-        <DialogContent className="mx-4 sm:mx-0">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Record Collection</DialogTitle>
             <DialogDescription>
@@ -560,7 +560,7 @@ export function AgentCollections() {
 
       {/* Absent Dialog */}
       <Dialog open={absentDialog.open} onOpenChange={(open) => setAbsentDialog((p) => ({ ...p, open }))}>
-        <DialogContent className="mx-4 sm:mx-0">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Mark as Absent</DialogTitle>
             <DialogDescription>
@@ -602,7 +602,7 @@ export function AgentCollections() {
 
       {/* Customer Visit Detail Dialog */}
       <Dialog open={!!visitDetail} onOpenChange={() => setVisitDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Customer Visit Details</DialogTitle>
             <DialogDescription>Visit record for this collection stop</DialogDescription>
@@ -706,7 +706,7 @@ export function AgentCollections() {
 
       {/* Completed Route Summary Dialog */}
       <Dialog open={!!routeDetail} onOpenChange={() => setRouteDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Route Summary</DialogTitle>
             <DialogDescription>Completed collection route totals</DialogDescription>

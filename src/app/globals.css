@@ -449,3 +449,30 @@ input, textarea, select {
   flex-direction: column;
   flex: 1 1 auto;
 }
+
+/* Viewport containment for every portal and Radix dialog. Keep data tables
+   horizontally scrollable within their own containers, never the full page. */
+[data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
+  box-sizing: border-box;
+  margin-inline: 0 !important;
+  width: calc(100% - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+/* Tailwind max-w-* utilities still control the desktop dialog width. */
+@media (max-width: 639px) {
+  [data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
+    width: calc(100% - 1.5rem) !important;
+    max-width: calc(100% - 1.5rem) !important;
+    max-height: calc(100dvh - 1.5rem) !important;
+  }
+  [data-slot="dialog-content"] :where(.grid) > *,
+  [data-slot="alert-dialog-content"] :where(.grid) > *,
+  .isusu-page-content :where(.grid) > * { min-width: 0; }
+  [data-slot="dialog-content"] :where([data-slot="button"]),
+  [data-slot="alert-dialog-content"] :where([data-slot="button"]) {
+    max-width: 100%; white-space: normal; height: auto; min-height: 2.25rem;
+  }
+  .isusu-page-content :where([data-slot="card-title"], [data-slot="card-description"]) { overflow-wrap: anywhere; }
+}

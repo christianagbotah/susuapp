@@ -493,7 +493,7 @@ export function CustomerSusu() {
 
             {/* Contribution Dialog */}
             <Dialog open={contributeDialogOpen} onOpenChange={setContributeDialogOpen}>
-              <DialogContent className="mx-4 sm:mx-0 sm:max-w-[95vw] sm:max-w-md">
+              <DialogContent className="sm:max-w-[95vw] sm:max-w-md">
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2">
                     <PiggyBank className="h-5 w-5 text-emerald-600" />
@@ -1101,7 +1101,7 @@ export function CustomerSusu() {
           Susu Group Detail Dialog
           ============================== */}
       <Dialog open={!!groupDetail} onOpenChange={() => setGroupDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Susu Group Details</DialogTitle>
             <DialogDescription>
@@ -1183,7 +1183,7 @@ export function CustomerSusu() {
           Savings Goal Detail Dialog
           ============================== */}
       <Dialog open={!!goalDetail} onOpenChange={() => setGoalDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Savings Goal Details</DialogTitle>
             <DialogDescription>

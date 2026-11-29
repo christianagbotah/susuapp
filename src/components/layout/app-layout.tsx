@@ -517,7 +517,7 @@ function MobileDrawerContent({ portal, activePage, user, onNavigate, setLogoutDi
 
       {/* Nav Items */}
       <ScrollArea className="flex-1 min-h-0">
-        <nav className="px-3 space-y-0.5 pb-4">
+        <nav aria-label="Mobile portal navigation" className="px-3 space-y-0.5 pb-4">
           {navItems.map((item) => {
             const isActive = activePage === item.id;
             const Icon = item.icon;
@@ -569,7 +569,7 @@ function PageTransition({ children, pageKey }: { children: React.ReactNode; page
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -6 }}
         transition={{ duration: 0.2, ease: 'easeOut' as const }}
-        className="h-full"
+        className="h-full min-w-0 w-full"
       >
         {children}
       </motion.div>
@@ -883,7 +883,7 @@ export function AppLayout() {
   const hasBottomNav = bottomTabs.length > 0;
 
   return (
-    <div className="flex h-[100dvh] overflow-hidden bg-background">
+    <div className="flex h-[100dvh] w-full max-w-full overflow-hidden bg-background">
       {/* ============ Desktop Sidebar (lg+) ============ */}
       <aside
         className={`hidden lg:flex lg:flex-col border-r bg-sidebar shrink-0 transition-[width] duration-200 ease-linear ${
@@ -1046,10 +1046,10 @@ export function AppLayout() {
         </div>
 
         {/* ---- Page Content ---- */}
-        <div className={`flex-1 overflow-y-auto no-pull-refresh ${
+        <div data-testid="portal-scroll" className={`flex-1 min-w-0 w-full max-w-full overflow-y-auto overflow-x-hidden no-pull-refresh ${
           hasBottomNav ? 'pb-20 lg:pb-0' : ''
         }`}>
-          <div className="px-4 py-5 md:px-6 md:py-6 lg:px-8 lg:py-6 xl:px-10 max-w-7xl mx-auto w-full">
+          <div data-testid="portal-page" data-page={activePage} className="isusu-page-content min-w-0 px-3 py-4 md:px-6 md:py-6 lg:px-8 lg:py-6 xl:px-10 max-w-7xl mx-auto w-full">
             {/* Desktop page title (shown in top bar on mobile) */}
             <h2 className="hidden lg:block font-semibold text-xl mb-5">{pageTitle}</h2>
             <PageTransition pageKey={activePage}>
