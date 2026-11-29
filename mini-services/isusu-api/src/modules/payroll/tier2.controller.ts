@@ -1,6 +1,6 @@
 import {BadRequestException, Body, ConflictException, Controller, Get, Post, Query, HttpCode, UseGuards} from '@nestjs/common';
 import {ApiBearerAuth,ApiTags} from '@nestjs/swagger';
-import {IsString,MaxLength,MinLength,Matches,IsArray,ArrayMinSize,ArrayMaxSize,ValidateNested,IsInt,Min,Max} from 'class-validator';
+import {IsString,MaxLength,MinLength,Matches,IsArray,ArrayMinSize,ArrayMaxSize,ValidateNested,IsInt,Min,Max,IsIn} from 'class-validator';
 import {Type} from 'class-transformer';
 import {draftPensionReport} from './tier2-report';
 import {regularPayroll} from './payroll-calculation';
@@ -31,6 +31,12 @@ class EarningsDto {
  @IsInt() @Min(0) @Max(2147483647) basicP:number;
  @IsInt() @Min(0) @Max(2147483647) cashAllowancesP:number;
 }
+class EligibilityDto {
+ @IsString() @MaxLength(100) staffId:string;
+ @Matches(/^2026-(09|10|11|12)$/) effectiveMonth:string;
+ @IsIn(['eligible','excluded','requires_review']) status:'eligible'|'excluded'|'requires_review';
+ @IsString() @MinLength(5) @MaxLength(300) reason:string;
+}
 class SalaryDto {
  @IsString() @MaxLength(100) staffId:string;
  @IsString() @Matches(/^2026-(09|10|11|12)$/) effectiveMonth:string;
@@ -54,7 +60,17 @@ async function audit(tx:Prisma.TransactionClient,user:JwtPayload,action:string,e
 @Controller('payroll/tier2')
 export class Tier2Controller {
  @Get() @Roles('admin','accountant')
- async list(){const [providers,staff]=await Promise.all([prisma.tier2Provider.findMany({orderBy:{name:'asc'}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},include:{memberships:{orderBy:{effectiveMonth:'desc'},include:{provider:true}},salaries:{orderBy:{effectiveMonth:'desc'}}}})]);return {providers,staff};}
+ async list(){const [providers,staff]=await Promise.all([prisma.tier2Provider.findMany({orderBy:{name:'asc'}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},include:{memberships:{orderBy:{effectiveMonth:'desc'},include:{provider:true}},salaries:{orderBy:{effectiveMonth:'desc'}},eligibility:{orderBy:{effectiveMonth:'desc'}}}})]);return {providers,staff};}
+ @Post('eligibility') @Roles('admin')
+ async eligibility(@CurrentUser() user:JwtPayload,@Body() dto:EligibilityDto){
+  if(dto.reason.trim().length<5)throw new BadRequestException('Enter a payroll eligibility reason');
+  try{return await prisma.$transaction(async tx=>{
+   const [staff,last]=await Promise.all([tx.payrollStaff.findUnique({where:{id:dto.staffId}}),tx.payrollEligibilityVersion.findFirst({where:{staffId:dto.staffId},orderBy:{effectiveMonth:'desc'}})]);
+   if(!staff)throw new BadRequestException('Register the employee first');
+   if(last&&last.effectiveMonth>=dto.effectiveMonth)throw new BadRequestException('Eligibility changes must be effective after the previous record');
+   const row=await tx.payrollEligibilityVersion.create({data:{...dto,reason:dto.reason.trim(),recordedBy:user.sub}});await audit(tx,user,'payroll.eligibility.record',row.id);return row;
+  });}catch(e){duplicate(e);}
+ }
  @Post('salaries') @Roles('admin')
  async salary(@CurrentUser() user:JwtPayload,@Body() dto:SalaryDto){
   try{regularPayroll({period:dto.effectiveMonth,basicP:dto.basicP,cashAllowancesP:dto.housingP+dto.transportP+dto.otherCashP});}catch{throw new BadRequestException('Salary inputs require review under the supported monthly policy');}

@@ -409,11 +409,19 @@ s,_=call('GET',base+'/stored-draft-report?period=2026-11',ama_token)
 check('27f CUSTOMER-DENIED',s==403)
 
 # Immutable draft pay run and independent review, no settlement or posting.
+s,_=call('POST','/payroll/runs',daniel_token,{'period':'2026-11'})
+check('28a UNRESOLVED-ELIGIBILITY-BLOCKED',s==400)
+s,r=call('POST',base+'/eligibility',daniel_token,{'staffId':employee['id'],'effectiveMonth':'2026-09','status':'eligible','reason':'Synthetic full-month employment fixture'})
+check('28a ELIGIBILITY-RECORDED',s==201 and r.get('status')=='eligible')
+s,r=call('POST',base+'/staff',daniel_token,{'staffCode':'QA-EXCLUDED','name':'Synthetic excluded staff'})
+assert s==201
+s,r=call('POST',base+'/eligibility',daniel_token,{'staffId':r['id'],'effectiveMonth':'2026-09','status':'excluded','reason':'Synthetic excluded employee fixture'})
+check('28a EXCLUSION-RECORDED',s==201)
 s,r=call('POST','/payroll/runs',daniel_token,{'period':'2026-11'})
 check('28 PAYROLL-DRAFT-SAVED',s==201 and r.get('status')=='draft')
 run_id=r['id']
 s,detail=call('GET','/payroll/runs/'+run_id,kwesi_token)
-check('28b DRAFT-TOTALS-RECONCILE',s==200 and detail['snapshot']['totals']['netP']==448487 and detail['snapshot']['totals']['employerCostP']==628500)
+check('28b DRAFT-TOTALS-RECONCILE',s==200 and detail['snapshot']['totals']['netP']==448487 and detail['snapshot']['totals']['employerCostP']==628500 and len(detail['snapshot']['rows'])==1 and len(detail['snapshot']['eligibilitySnapshot'])==2)
 s,_=call('POST','/payroll/runs',daniel_token,{'period':'2026-11'})
 check('28c DUPLICATE-RUN-DENIED',s==409)
 s,_=call('POST','/payroll/runs/'+run_id+'/review',daniel_token,{'decision':'reviewed','note':'Synthetic arithmetic check'})

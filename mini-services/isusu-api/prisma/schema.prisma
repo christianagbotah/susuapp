@@ -346,6 +346,7 @@ model PayrollStaff {
   createdAt DateTime @default(now())
   memberships Tier2Membership[]
   salaries PayrollSalaryVersion[]
+  eligibility PayrollEligibilityVersion[]
 }
 
 model Tier2Provider {
@@ -397,4 +398,17 @@ model PayrollDraftRun {
   reviewNote String?
   snapshotJson String
   createdAt DateTime @default(now())
+}
+
+// Explicit whole-month regular payroll eligibility; exceptional cases require review.
+model PayrollEligibilityVersion {
+  id String @id @default(cuid())
+  staffId String
+  effectiveMonth String
+  status String
+  reason String
+  recordedBy String
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  @@unique([staffId,effectiveMonth])
 }

@@ -49,6 +49,7 @@ async function main() {
   await prisma.tier2Provider.deleteMany();
   await prisma.payrollDraftRun.deleteMany();
   await prisma.payrollSalaryVersion.deleteMany();
+  await prisma.payrollEligibilityVersion.deleteMany();
   await prisma.payrollStaff.deleteMany();
   await prisma.authSession.deleteMany();
   await prisma.user.deleteMany();
