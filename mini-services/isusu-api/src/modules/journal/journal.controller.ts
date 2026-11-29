@@ -1,11 +1,12 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JournalService } from '../../data/journal.service';
-import { AuditService } from '../../data/audit.service';
+import { prisma } from '../../data/persistence';
+import { Prisma } from '@prisma/client';
 import { PostJournalDto } from './dto/journal.dto';
 
 interface JwtActor {
@@ -21,7 +22,6 @@ interface JwtActor {
 export class JournalController {
   constructor(
     private readonly journal: JournalService,
-    private readonly audit: AuditService,
   ) {}
 
   @Get()
@@ -39,15 +39,12 @@ export class JournalController {
     summary: 'Post a manual journal entry (accountant/admin) — balance is enforced server-side and the post is audit-recorded',
   })
   async post(@CurrentUser() user: JwtActor, @Body() dto: PostJournalDto) {
-    const source = dto.source?.trim() || 'manual';
-    const entry = await this.journal.post(user.name, dto.memo.trim(), source, dto.lines, user.sub);
-    const debit = entry.lines.reduce((s, l) => s + l.debit, 0);
-    await this.audit.log(
-      { id: user.sub, name: user.name, role: user.role },
-      'journal.post', 'journal_entry', entry.entryNo,
-      { memo: entry.memo, amount: debit, lines: entry.lines.length, source },
-    );
-    return entry;
+    if (dto.source && dto.source.trim() !== 'manual') throw new BadRequestException('Manual journal source must be manual');
+    return prisma.$transaction(async tx => {
+      const entry = await this.journal.post(user.name, dto.memo.trim(), 'manual', dto.lines, user.sub, tx);
+      await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'journal.post',entityType:'journal_entry',entityId:entry.entryNo,detail:JSON.stringify({memo:entry.memo,lines:entry.lines.length,source:'manual'})}});
+      return entry;
+    });
   }
 
   @Post(':entryNo/reverse')
@@ -57,27 +54,19 @@ export class JournalController {
     summary: 'Reverse a journal entry (accountant/admin) — posts the mirrored entry; the books stay append-only',
   })
   async reverse(@CurrentUser() user: JwtActor, @Param('entryNo') entryNo: string) {
-    const original = await this.journal.findByEntryNo(entryNo).catch(() => {
-      throw new NotFoundException(`Journal entry ${entryNo} not found`);
-    });
-    if (original.source?.startsWith('reversal:')) {
-      throw new BadRequestException(`Journal entry ${entryNo} is itself a reversal — reversals are not reversible`);
+    try {
+      return await prisma.$transaction(async tx => {
+        const original = await this.journal.findByEntryNo(entryNo, tx);
+        if (original.source !== 'manual') throw new BadRequestException('Only manual journals can be reversed here; operational transactions require a domain reversal');
+        if (await this.journal.findReversal(entryNo, tx)) throw new BadRequestException('Journal already reversed');
+        const mirrorLines = original.lines.map(l => ({account:l.account,debit:l.credit,credit:l.debit,memo:l.memo}));
+        const reversal = await this.journal.post(user.name, `Reversal: ${original.memo}`, `reversal:${original.entryNo}`, mirrorLines, user.sub, tx);
+        await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'journal.reverse',entityType:'journal_entry',entityId:original.entryNo,detail:JSON.stringify({reversalEntryNo:reversal.entryNo})}});
+        return reversal;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new BadRequestException('Journal already reversed');
+      throw error;
     }
-    const existingReversal = await this.journal.findReversal(entryNo);
-    if (existingReversal) {
-      throw new BadRequestException(`Journal entry ${entryNo} was already reversed (${existingReversal.entryNo})`);
-    }
-    const mirrorLines = original.lines.map((l) => ({
-      account: l.account, debit: l.credit, credit: l.debit, memo: l.memo,
-    }));
-    const reversal = await this.journal.post(
-      user.name, `Reversal: ${original.memo}`, `reversal:${original.entryNo}`, mirrorLines, user.sub,
-    );
-    await this.audit.log(
-      { id: user.sub, name: user.name, role: user.role },
-      'journal.reverse', 'journal_entry', original.entryNo,
-      { reversalEntryNo: reversal.entryNo, amount: original.lines.reduce((s, l) => s + l.debit, 0) },
-    );
-    return reversal;
   }
 }

@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { prisma, toP, toGhs, Tx } from './persistence';
+import { prisma, toGhs, Tx } from './persistence';
 import { JournalEntryDto, JournalLineDto } from '../data/types';
 
 /**
@@ -9,11 +10,6 @@ import { JournalEntryDto, JournalLineDto } from '../data/types';
  */
 @Injectable()
 export class JournalService {
-  private async nextEntryNo(tx: Tx): Promise<string> {
-    const count = await tx.journalEntry.count();
-    return `JV-${1001 + count}`;
-  }
-
   async post(
     postedBy: string,
     memo: string,
@@ -22,8 +18,20 @@ export class JournalService {
     postedByUserId?: string,
     tx: Tx = prisma,
   ): Promise<JournalEntryDto> {
-    const totalDebit = lines.reduce((s, l) => s + toP(l.debit ?? 0), 0);
-    const totalCredit = lines.reduce((s, l) => s + toP(l.credit ?? 0), 0);
+    if (lines.length < 2 || lines.length > 100) throw new BadRequestException('Journal needs 2–100 lines');
+    if (!memo.trim() || memo.length > 500) throw new BadRequestException('Invalid journal memo');
+    const minor = (value: number): number => {
+      const rounded = Math.round(value * 100);
+      if (!Number.isFinite(value) || value < 0 || rounded > 2147483647 || Math.abs(value * 100 - rounded) > 0.000001) throw new BadRequestException('Journal amount must be non-negative and precise to two decimals');
+      return rounded;
+    };
+    const normalized = lines.map(l => {
+      const debitP = minor(l.debit ?? 0), creditP = minor(l.credit ?? 0);
+      if (!l.account.trim() || l.account.length > 200 || (debitP > 0) === (creditP > 0)) throw new BadRequestException('Each line requires an account and exactly one positive side');
+      return { account: l.account.trim(), debitP, creditP, memo: l.memo };
+    });
+    const totalDebit = normalized.reduce((s, l) => s + l.debitP, 0);
+    const totalCredit = normalized.reduce((s, l) => s + l.creditP, 0);
     if (totalDebit === 0 || totalCredit === 0) {
       throw new BadRequestException('Journal entry needs both a debit and a credit side');
     }
@@ -32,15 +40,15 @@ export class JournalService {
         `Unbalanced journal entry: debits ₵${toGhs(totalDebit).toFixed(2)} != credits ₵${toGhs(totalCredit).toFixed(2)}`,
       );
     }
-    const entryNo = await this.nextEntryNo(tx);
+    // UUID references avoid count-based collisions across simultaneous posts.
+    // Reversals share a deterministic unique entry number; the DB enforces once-only posting.
+    const entryNo = source.startsWith('reversal:') ? `JV-R-${source.slice(9)}` : `JV-${randomUUID()}`;
     const entry = await tx.journalEntry.create({
       data: {
         entryNo, memo, source, postedBy,
         postedByUserId: postedByUserId ?? null,
         lines: {
-          create: lines.map((l) => ({
-            account: l.account, debitP: toP(l.debit ?? 0), creditP: toP(l.credit ?? 0), memo: l.memo,
-          })),
+          create: normalized,
         },
       },
       include: { lines: true },
@@ -56,8 +64,8 @@ export class JournalService {
   }
 
   /** Look up one entry by its human reference (JV-####) — 404-shaped NotFound. */
-  async findByEntryNo(entryNo: string): Promise<JournalEntryDto> {
-    const row = await prisma.journalEntry.findFirst({
+  async findByEntryNo(entryNo: string, tx: Tx = prisma): Promise<JournalEntryDto> {
+    const row = await tx.journalEntry.findFirst({
       where: { entryNo }, include: { lines: true },
     });
     if (!row) {
@@ -68,8 +76,8 @@ export class JournalService {
 
   /** The reversal entry for a reference, when one exists — the books are
    * append-only, so an entry may only be reversed once. */
-  async findReversal(entryNo: string): Promise<JournalEntryDto | null> {
-    const row = await prisma.journalEntry.findFirst({
+  async findReversal(entryNo: string, tx: Tx = prisma): Promise<JournalEntryDto | null> {
+    const row = await tx.journalEntry.findFirst({
       where: { source: `reversal:${entryNo}` }, include: { lines: true },
     });
     return row ? this.mapEntry(row) : null;

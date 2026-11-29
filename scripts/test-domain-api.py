@@ -246,5 +246,16 @@ for phone, label in [('0241234567', 'SELF'), ('0200000000', 'UNKNOWN'), ('020111
     s, _ = call('POST', '/transactions/transfer', ama_token, {'recipientPhone': phone, 'amount': 1})
     check('15b TRANSFER-' + label + '-ROLLBACK', s in (400, 404) and main_balance_for(ama_token) == a1)
 
+# Journal invariants: balanced totals alone do not validate individual lines.
+valid_lines = [{'account':'1030 GCB Bank — Operation Account','debit':1,'credit':0},{'account':'1010 Cash on Hand — Teller Chest','debit':0,'credit':1}]
+for label, lines in [('DUAL-SIDED',[{'account':'1030 Bank','debit':1,'credit':1},{'account':'1010 Cash','debit':1,'credit':1}]),('SUB-PESEWA',[{'account':'1030 Bank','debit':1.001},{'account':'1010 Cash','credit':1.001}]),('ZERO-LINE',valid_lines+[{'account':'1010 Cash','debit':0,'credit':0}])]:
+    s,_=call('POST','/journal',kwesi_token,{'memo':'Invalid fixture','lines':lines})
+    check('16 JOURNAL-REJECT-'+label,s==400,str(s))
+s,_=call('POST','/journal',kwesi_token,{'memo':'Reserved source fixture','source':'loan_disbursement','lines':valid_lines})
+check('16b JOURNAL-SOURCE-RESERVED',s==400,str(s))
+if disb_entries:
+    s,_=call('POST','/journal/'+disb_entries[0]['entryNo']+'/reverse',kwesi_token)
+    check('16c DOMAIN-REVERSAL-REQUIRES-DOMAIN',s==400,str(s))
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
