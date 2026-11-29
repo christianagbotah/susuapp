@@ -159,18 +159,11 @@ export function AdminPayroll() {
 
   // ---- Handlers ----
   const handleApprove = () => {
-    if (approveDialog) {
-      approvePayrollRun(approveDialog.id);
-      toast.success(`Payroll run for ${approveDialog.period} approved successfully`);
-      setApproveDialog(null);
-    }
+    toast.error('Payroll approval requires a server-persisted, reviewed pay run. Sample runs cannot be approved.');
   };
 
   const handleProcessPayment = () => {
-    if (payDialog) {
-      toast.success(`Payment processing initiated for ${payDialog.period}`);
-      setPayDialog(null);
-    }
+    toast.error('Salary payments require an approved pay run and verified provider settlement. No payment was initiated.');
   };
 
   const handleViewPayslips = (run: PayrollRun) => {

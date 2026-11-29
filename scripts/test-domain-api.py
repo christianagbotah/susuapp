@@ -360,5 +360,14 @@ check('23c REVOKED-SESSION-DENIED',s==401)
 s,_=call('GET','/auth/me',ama_token)
 check('23d OTHER-SESSION-PRESERVED',s==200)
 
+# Draft payroll arithmetic only: no salary payment or official return.
+path='/payroll/draft-calculation?period=2026-11&basicP=450000&cashAllowancesP=120000'
+s,r=call('GET',path,kwesi_token)
+check('24 PAYROLL-DRAFT-EXACT',s==200 and r.get('netP')==448487 and r.get('tier1P')==60750 and r.get('tier2P')==22500 and r.get('status')=='draft_not_approved')
+s,_=call('GET',path,ama_token)
+check('24b PAYROLL-CUSTOMER-DENIED',s==403)
+s,_=call('GET',path.replace('2026-11','2026-08'),kwesi_token)
+check('24c UNSUPPORTED-POLICY-PERIOD-REJECTED',s==400)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

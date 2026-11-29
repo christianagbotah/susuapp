@@ -12,6 +12,7 @@ import { SusuModule } from './modules/susu/susu.module';
 import { LoansModule } from './modules/loans/loans.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { JournalModule } from './modules/journal/journal.module';
+import { PayrollController } from './modules/payroll/payroll.controller';
 import { AuditModule } from './modules/audit/audit.module';
 
 @Module({
@@ -29,6 +30,6 @@ import { AuditModule } from './modules/audit/audit.module';
   JournalModule,
   AuditModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController,PayrollController],
 })
 export class AppModule {}
