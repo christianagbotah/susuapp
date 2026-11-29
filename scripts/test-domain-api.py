@@ -454,11 +454,18 @@ assert s==201
 old_id=dec['id']
 s,r=call('POST','/payroll/runs/'+old_id+'/review',kwesi_token,{'decision':'rejected','note':'Synthetic correction required'})
 check('31 ORIGINAL-REJECTED',s==200 and r.get('status')=='rejected')
+s,registry=call('GET',base,daniel_token)
+assert s==200
+salary_version=next(v for st in registry['staff'] if st['id']==employee['id'] for v in st['salaries'] if v['effectiveMonth']=='2026-12')
+s,amend=call('POST',base+'/salary-amendments',daniel_token,{'salaryVersionId':salary_version['id'],'basicP':520000,'housingP':60000,'transportP':40000,'otherCashP':20000,'reason':'Synthetic salary correction'})
+check('31a SALARY-AMENDMENT-APPENDED',s==201 and amend.get('revision')==1)
 s,r=call('POST','/payroll/runs/'+old_id+'/correct',daniel_token,{'reason':'Synthetic replacement after review'})
 check('31b CORRECTION-CREATED',s==201 and r.get('revision')==2 and r.get('id')!=old_id)
 new_id=r['id']
+s,updated=call('GET','/payroll/runs/'+new_id,kwesi_token)
+check('31b CORRECTED-SALARY-USED',s==200 and updated['snapshot']['rows'][0]['basicP']==520000 and updated['snapshot']['sourceSalaryVersions'][0]['salaryAmendmentId']==amend['id'])
 s,r=call('GET','/payroll/runs/'+old_id,kwesi_token)
-check('31c ORIGINAL-RETAINED',s==200 and r.get('status')=='rejected' and r.get('reviewNote')=='Synthetic correction required')
+check('31c ORIGINAL-RETAINED',s==200 and r.get('status')=='rejected' and r.get('reviewNote')=='Synthetic correction required' and r['snapshot']['rows'][0]['basicP']==500000)
 s,_=call('POST','/payroll/runs/'+old_id+'/correct',daniel_token,{'reason':'Duplicate synthetic replacement'})
 check('31d DUPLICATE-SUCCESSOR-DENIED',s==409)
 s,r=call('POST','/payroll/runs/'+new_id+'/review',kwesi_token,{'decision':'reviewed','note':'Synthetic replacement reviewed'})

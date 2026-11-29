@@ -51,6 +51,14 @@ class SalaryDto {
  @IsInt() @Min(0) @Max(2147483647) transportP:number;
  @IsInt() @Min(0) @Max(2147483647) otherCashP:number;
 }
+class SalaryAmendmentDto {
+ @IsString() @MaxLength(100) salaryVersionId:string;
+ @IsInt() @Min(0) @Max(2147483647) basicP:number;
+ @IsInt() @Min(0) @Max(2147483647) housingP:number;
+ @IsInt() @Min(0) @Max(2147483647) transportP:number;
+ @IsInt() @Min(0) @Max(2147483647) otherCashP:number;
+ @IsString() @MinLength(5) @MaxLength(500) reason:string;
+}
 class SalaryReportQuery {
  @Matches(/^2026-(09|10|11|12)$/) period:string;
 }
@@ -66,7 +74,7 @@ async function audit(tx:Prisma.TransactionClient,user:JwtPayload,action:string,e
 @Controller('payroll/tier2')
 export class Tier2Controller {
  @Get() @Roles('admin','accountant')
- async list(){const [providers,staff]=await Promise.all([prisma.tier2Provider.findMany({orderBy:{name:'asc'}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},include:{memberships:{orderBy:{effectiveMonth:'desc'},include:{provider:true}},salaries:{orderBy:{effectiveMonth:'desc'}},eligibility:{orderBy:{effectiveMonth:'desc'}},statutoryIdentities:{orderBy:{effectiveMonth:'desc'}}}})]);return {providers,staff};}
+ async list(){const [providers,staff]=await Promise.all([prisma.tier2Provider.findMany({orderBy:{name:'asc'}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},include:{memberships:{orderBy:{effectiveMonth:'desc'},include:{provider:true}},salaries:{orderBy:{effectiveMonth:'desc'},include:{amendments:{orderBy:{revision:'desc'}}}},eligibility:{orderBy:{effectiveMonth:'desc'}},statutoryIdentities:{orderBy:{effectiveMonth:'desc'}}}})]);return {providers,staff};}
  @Post('statutory-identities') @Roles('admin')
  async identity(@CurrentUser() user:JwtPayload,@Body() dto:StatutoryIdentityDto){
   try{return await prisma.$transaction(async tx=>{
@@ -98,12 +106,24 @@ export class Tier2Controller {
    const row=await tx.payrollSalaryVersion.create({data:dto});await audit(tx,user,'payroll.salary.version.create',row.id);return row;
   });}catch(e){duplicate(e);}
  }
+ @Post('salary-amendments') @Roles('admin')
+ async amendSalary(@CurrentUser() user:JwtPayload,@Body() dto:SalaryAmendmentDto){
+  const reason=dto.reason.trim();if(reason.length<5)throw new BadRequestException('Enter a correction reason');
+  try{return await prisma.$transaction(async tx=>{
+   const base=await tx.payrollSalaryVersion.findUnique({where:{id:dto.salaryVersionId},include:{amendments:{orderBy:{revision:'desc'},take:1}}});
+   if(!base)throw new BadRequestException('Salary version not found');
+   const {basicP,housingP,transportP,otherCashP}=dto;
+   try{regularPayroll({period:base.effectiveMonth,basicP,cashAllowancesP:housingP+transportP+otherCashP});}catch{throw new BadRequestException('Corrected salary requires policy review');}
+   const row=await tx.payrollSalaryAmendment.create({data:{salaryVersionId:base.id,revision:(base.amendments[0]?.revision??0)+1,basicP,housingP,transportP,otherCashP,reason,recordedBy:user.sub}});
+   await audit(tx,user,'payroll.salary.amend',row.id);return row;
+  });}catch(e){duplicate(e);}
+ }
  @Get('stored-draft-report') @Roles('admin','accountant')
  async storedReport(@Query() query:SalaryReportQuery){
-  const staff=await prisma.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{memberships:{include:{provider:true}},salaries:{where:{effectiveMonth:{lte:query.period}},orderBy:{effectiveMonth:'desc'},take:1}}});
+  const staff=await prisma.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{memberships:{include:{provider:true}},salaries:{where:{effectiveMonth:{lte:query.period}},orderBy:{effectiveMonth:'desc'},take:1,include:{amendments:{orderBy:{revision:'desc'},take:1}}}}});
   if(staff.length>500)throw new BadRequestException('Roster exceeds reviewed draft report size');
   const missingSalary=staff.filter(s=>!s.salaries[0]).map(s=>({staffId:s.id,staffCode:s.staffCode,name:s.name}));
-  const earnings=staff.flatMap(s=>{const v=s.salaries[0];return v?[{staffId:s.id,basicP:v.basicP,cashAllowancesP:v.housingP+v.transportP+v.otherCashP}]:[];});
+  const earnings=staff.flatMap(s=>{const base=s.salaries[0];const v=base?.amendments[0]??base;return v?[{staffId:s.id,basicP:v.basicP,cashAllowancesP:v.housingP+v.transportP+v.otherCashP}]:[];});
   if(!earnings.length)return {period:query.period,status:'draft_not_approved',scope:'registered_roster',staffCount:0,registeredCount:staff.length,missingSalary,missingMembershipCount:0,totalTier2P:0,unassignedTier2P:0,providers:[],rows:[]};
   try{return {...draftPensionReport(query.period,staff,earnings),scope:'registered_roster',registeredCount:staff.length,missingSalary};}catch{throw new BadRequestException('Stored earnings require reconciliation');}
  }

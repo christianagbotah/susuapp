@@ -385,6 +385,7 @@ model PayrollSalaryVersion {
   createdAt DateTime @default(now())
   staff PayrollStaff @relation(fields:[staffId],references:[id])
   @@unique([staffId,effectiveMonth])
+  amendments PayrollSalaryAmendment[]
 }
 
 // Immutable calculation snapshot. Review is not authority to pay or post.
@@ -447,4 +448,20 @@ model PayrollDraftCorrection {
   createdAt DateTime @default(now())
   root PayrollDraftRun @relation(fields:[rootId],references:[id])
   @@unique([rootId,revision])
+}
+
+// Append-only correction of an existing salary structure, not a pay run.
+model PayrollSalaryAmendment {
+  id String @id @default(cuid())
+  salaryVersionId String
+  revision Int
+  basicP Int
+  housingP Int
+  transportP Int
+  otherCashP Int
+  reason String
+  recordedBy String
+  createdAt DateTime @default(now())
+  salary PayrollSalaryVersion @relation(fields:[salaryVersionId],references:[id])
+  @@unique([salaryVersionId,revision])
 }

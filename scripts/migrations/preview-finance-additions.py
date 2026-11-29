@@ -18,7 +18,7 @@ with sqlite3.connect(str(target)) as db, sqlite3.connect(f'file:{fixture}?mode=r
         assert columns(ref,table)-columns(db,table)<=set(cols)
         for col in cols:
             if col not in columns(db,table):db.execute(f'ALTER TABLE "{table}" ADD COLUMN "{col}" TEXT')
-    allowed={'LoanRepayment','SusuMembership','AuthSession','PayrollStaff','Tier2Provider','Tier2Membership','PayrollSalaryVersion','PayrollDraftRun','PayrollEligibilityVersion','PayrollStatutoryIdentityVersion','PayrollDraftCorrection'}
+    allowed={'LoanRepayment','SusuMembership','AuthSession','PayrollStaff','Tier2Provider','Tier2Membership','PayrollSalaryVersion','PayrollDraftRun','PayrollEligibilityVersion','PayrollStatutoryIdentityVersion','PayrollDraftCorrection','PayrollSalaryAmendment'}
     assert names(ref)-before<=allowed and before<=names(ref)
     for table in sorted((allowed & names(ref))-before):
         sql=ref.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone()[0]
@@ -26,7 +26,7 @@ with sqlite3.connect(str(target)) as db, sqlite3.connect(f'file:{fixture}?mode=r
     index_names={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
     for name,sql in ref.execute("SELECT name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL"):
         if name not in index_names:
-            assert name.startswith(('LoanRepayment_','SusuMembership_','Contribution_','AuthSession_','PayrollStaff_','Tier2Provider_','Tier2Membership_','PayrollSalaryVersion_','PayrollDraftRun_','PayrollEligibilityVersion_','PayrollStatutoryIdentityVersion_','PayrollDraftCorrection_'))
+            assert name.startswith(('LoanRepayment_','SusuMembership_','Contribution_','AuthSession_','PayrollStaff_','Tier2Provider_','Tier2Membership_','PayrollSalaryVersion_','PayrollDraftRun_','PayrollEligibilityVersion_','PayrollStatutoryIdentityVersion_','PayrollDraftCorrection_','PayrollSalaryAmendment_'))
             db.execute(sql)
     assert all(columns(db,t)==columns(ref,t) for t in names(ref))
     assert all(db.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0]==n for t,n in counts.items())
