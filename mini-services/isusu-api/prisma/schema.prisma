@@ -133,6 +133,8 @@ model Loan {
 
   user User @relation(fields: [applicantId], references: [id])
 
+  repayments LoanRepayment[]
+
   @@index([applicantId])
   @@index([status])
 }
@@ -285,4 +287,20 @@ model ApiNotification {
   category  String
 
   @@index([userId])
+}
+
+model LoanRepayment {
+  id String @id @default(cuid())
+  loanId String
+  requestId String
+  amountP Int
+  principalP Int
+  interestP Int
+  remainingP Int
+  balanceAfterP Int
+  reference String @unique
+  journalEntryNo String @unique
+  createdAt DateTime @default(now())
+  loan Loan @relation(fields: [loanId], references: [id])
+  @@unique([loanId, requestId])
 }

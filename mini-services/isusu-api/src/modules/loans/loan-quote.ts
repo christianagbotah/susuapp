@@ -27,3 +27,22 @@ export function dueDate(start: Date, periods: number, unit: TermUnit): string {
   else d.setUTCDate(d.getUTCDate()+periods*(unit==='weeks'?7:1));
   return d.toISOString().slice(0,10);
 }
+
+/** Allocate oldest installment first, principal before interest within each installment.
+ * Provisional policy: no penalty or early-settlement rebate is assumed. */
+export function allocationAt(quote: LoanQuote, paidP: number) {
+  if (!Number.isSafeInteger(paidP) || paidP < 0 || paidP > quote.totalDueP) throw new RangeError('Invalid cumulative repayment');
+  let left=paidP, principalP=0, interestP=0, completed=0;
+  for (const row of quote.installments) {
+    const p=Math.min(left,row.principalP); left-=p; principalP+=p;
+    const i=Math.min(left,row.interestP); left-=i; interestP+=i;
+    if(p+i===row.amountP) completed++;
+  }
+  if(left!==0) throw new RangeError('Inconsistent installment schedule');
+  return {principalP,interestP,completed};
+}
+export function allocatePayment(quote: LoanQuote, previouslyPaidP: number, amountP: number) {
+  if(!Number.isSafeInteger(amountP)||amountP<=0) throw new RangeError('Invalid repayment');
+  const before=allocationAt(quote,previouslyPaidP), after=allocationAt(quote,previouslyPaidP+amountP);
+  return {principalP:after.principalP-before.principalP,interestP:after.interestP-before.interestP,completed:after.completed,remainingP:quote.totalDueP-previouslyPaidP-amountP};
+}

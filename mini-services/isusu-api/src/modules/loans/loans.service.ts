@@ -3,7 +3,7 @@ import { prisma, toP, toGhs } from '../../data/persistence';
 import { DataStoreService } from '../../data/data-store.service';
 import { JournalService } from '../../data/journal.service';
 import { AuditService } from '../../data/audit.service';
-import { quoteLoan, dueDate, LoanQuote, TermUnit } from './loan-quote';
+import { quoteLoan, dueDate, LoanQuote, TermUnit, allocatePayment } from './loan-quote';
 import { PipelineApplication, PipelineAppraisal, JwtPayload, JournalLineDto } from '../../data/types';
 
 const STAGE_ORDER = ['new', 'documents_pending', 'field_visit', 'appraisal', 'recommended'] as const;
@@ -218,6 +218,36 @@ export class LoansService {
       await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'loan.disburse',entityType:'loan',entityId:loan.id,detail:JSON.stringify({reference:credit.reference,quote,journal:entry.entryNo,method:'wallet'})}});
       const updated=await this.store.updateLoan(loanId,{},tx);
       return {loan:updated,walletBalance:credit.balanceAfter,journalEntryNos:[entry.entryNo],reference:credit.reference};
+    });
+  }
+
+  async repayWallet(loanId: string, user: JwtPayload, dto: {amount:number;requestId:string}) {
+    const amountP=toP(dto.amount);
+    return prisma.$transaction(async tx=>{
+      const loan=await tx.loan.findUnique({where:{id:loanId}});
+      if(!loan || loan.applicantId!==user.sub) throw new NotFoundException('Loan not found');
+      const prior=await tx.loanRepayment.findUnique({where:{loanId_requestId:{loanId,requestId:dto.requestId}}});
+      if(prior) {
+        if(prior.amountP!==amountP) throw new BadRequestException('Request ID already used with different amount');
+        return {receipt:prior,replayed:true};
+      }
+      if(loan.status!=='active'||!loan.quoteJson||!loan.disbursedAt) throw new BadRequestException('Loan is not eligible for repayment');
+      const quote=JSON.parse(loan.quoteJson) as LoanQuote;
+      if(quote.totalDueP-loan.totalPaidP!==loan.remainingBalanceP) throw new BadRequestException('Loan requires reconciliation');
+      let allocation: ReturnType<typeof allocatePayment>;
+      try { allocation=allocatePayment(quote,loan.totalPaidP,amountP); }
+      catch { throw new BadRequestException('Repayment exceeds outstanding balance or is invalid'); }
+      const changed=await tx.loan.updateMany({where:{id:loanId,status:'active',totalPaidP:loan.totalPaidP,remainingBalanceP:loan.remainingBalanceP},data:{totalPaidP:{increment:amountP},remainingBalanceP:allocation.remainingP,status:allocation.remainingP===0?'repaid':'active',nextPaymentDate:allocation.remainingP===0?null:dueDate(loan.disbursedAt,allocation.completed+1,quote.unit)}});
+      if(changed.count!==1) throw new BadRequestException('Loan changed; refresh before retrying');
+      const reference='REPAY-'+loanId+'-'+dto.requestId;
+      const debit=await this.store.debit(user.sub,dto.amount,{type:'loan_repayment',description:'Loan repayment from wallet',reference,category:'Loan'},tx);
+      const lines:JournalLineDto[]=[{account:MEMBER_WALLET,debit:dto.amount}];
+      if(allocation.principalP) lines.push({account:LOAN_PORTFOLIO,credit:toGhs(allocation.principalP)});
+      if(allocation.interestP) lines.push({account:FEE_INCOME,credit:toGhs(allocation.interestP)});
+      const entry=await this.journal.post(user.name,'Wallet loan repayment','loan_repayment',lines,user.sub,tx);
+      const receipt=await tx.loanRepayment.create({data:{loanId,requestId:dto.requestId,amountP,principalP:allocation.principalP,interestP:allocation.interestP,remainingP:allocation.remainingP,balanceAfterP:toP(debit.balanceAfter),reference,journalEntryNo:entry.entryNo}});
+      await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'loan.repay',entityType:'loan',entityId:loanId,detail:JSON.stringify({receiptId:receipt.id,reference,amountP,allocation,journal:entry.entryNo})}});
+      return {receipt,replayed:false};
     });
   }
 

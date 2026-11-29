@@ -266,5 +266,32 @@ for label,patch in [('FRACTIONAL-TERM',{'termMonths':2.5}),('FRACTIONAL-PESEWA',
     s,_=call('POST','/loans/apply',ama_token,{'type':'personal','productId':'lp-001','amount':500,'termMonths':3,'purpose':'Validation fixture',**patch})
     check('17 LOAN-REJECT-'+label,s==400,str(s))
 
+# Wallet repayment: exact allocation, replay safety, ownership and closing.
+from uuid import uuid4
+before=main_balance_for(ama_token)
+request={'amount':170.01,'requestId':str(uuid4())}
+s,r=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,request)
+receipt=r.get('receipt',{})
+check('18 REPAY-ALLOCATED',s==200 and receipt.get('principalP')==16666 and receipt.get('interestP')==335 and receipt.get('remainingP')==35499 and main_balance_for(ama_token)==before-17001,str(s))
+s,r=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,request)
+check('18b REPLAY-NO-SECOND-DEBIT',s==200 and r.get('replayed') is True and r.get('receipt',{}).get('id')==receipt.get('id') and main_balance_for(ama_token)==before-17001)
+s,_=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,{**request,'amount':170.02})
+check('18c REPLAY-AMOUNT-CONFLICT',s==400)
+s,_=call('POST',f'/loans/{loan_id}/repay-wallet',kt,{'amount':1,'requestId':str(uuid4())})
+check('18d OTHER-CUSTOMER-BLOCKED',s==404)
+s,_=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,{'amount':355,'requestId':str(uuid4())})
+check('18e OVERPAYMENT-ROLLBACK',s==400 and main_balance_for(ama_token)==before-17001)
+s,r=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,{'amount':354.99,'requestId':str(uuid4())})
+final_receipt=r.get('receipt',{})
+check('18f FINAL-SETTLEMENT',s==200 and final_receipt.get('remainingP')==0 and final_receipt.get('principalP',0)+receipt.get('principalP',0)==50000 and final_receipt.get('interestP',0)+receipt.get('interestP',0)==2500 and main_balance_for(ama_token)==before-52500)
+s,ls=call('GET','/loans',ama_token)
+closed=next((l for l in ls if l['id']==loan_id),{}) if isinstance(ls,list) else {}
+check('18g LOAN-CLOSED',s==200 and closed.get('status')=='repaid' and closed.get('remainingBalance')==0 and closed.get('totalPaid')==525)
+s,_=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,{'amount':1,'requestId':str(uuid4())})
+check('18h CLOSED-LOAN-NO-SECOND-PAYMENT',s==400)
+s,journal=call('GET','/journal?limit=100',kwesi_token)
+repay=[e for e in journal if e.get('source')=='loan_repayment'] if isinstance(journal,list) else []
+check('18i REPAYMENT-BOOKS',s==200 and len(repay)==2 and sum(round(l['credit']*100) for e in repay for l in e['lines'] if l['account'].startswith('1040'))==50000 and sum(round(l['credit']*100) for e in repay for l in e['lines'] if l['account'].startswith('4020'))==2500)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

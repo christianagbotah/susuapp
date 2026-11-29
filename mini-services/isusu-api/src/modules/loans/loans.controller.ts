@@ -6,7 +6,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LoansService } from './loans.service';
 import {
-  AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto,
+  AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto,
 } from './dto/loan.dto';
 
 @ApiTags('Loans')
@@ -31,7 +31,7 @@ export class LoansController {
 
   @Post('apply')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Apply for a loan (instant products disburse immediately)' })
+  @ApiOperation({ summary: 'Submit a loan application for review' })
   apply(@CurrentUser() user: { sub: string; name: string; phone: string; role: string }, @Body() dto: ApplyLoanDto) {
     return this.loans.apply(user as never, dto);
   }
@@ -50,6 +50,14 @@ export class LoansController {
   @ApiOperation({ summary: 'Disburse an approved loan — credits the wallet, posts the journal, writes audit' })
   disburse(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: DisburseLoanDto) {
     return this.loans.disburse(id, user as never, dto);
+  }
+
+  @Post(':id/repay-wallet')
+  @HttpCode(HttpStatus.OK)
+  @Roles('customer')
+  @ApiOperation({ summary: 'Repay own loan from available internal wallet balance' })
+  repay(@CurrentUser() user: {sub:string;name:string;role:string}, @Param('id') id: string, @Body() dto: RepayLoanDto) {
+    return this.loans.repayWallet(id,user as never,dto);
   }
 
   @Post(':id/advance')

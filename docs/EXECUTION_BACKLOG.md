@@ -74,3 +74,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Internal wallet funding is distinct from provider settlement; external bank/MoMo requests fail closed until durable provider workflow. Wallet posting uses gross principal, net wallet liability and fee income as provisional chart-of-accounts treatment requiring accountant approval.
 - Schema adds nullable quote snapshot; old loans must be reviewed, not inferred or retroactively rewritten. Migration and UI integration pending before deployment.
 - Continue with authoritative repayment allocation, account mapping, interest recognition, approval atomicity, reconciliation, idempotency and PostgreSQL.
+
+### Repayment checkpoint
+- Add server-side wallet repayment against the persisted quote, oldest installment first and principal before interest within each installment (provisional policy). Atomic loan balance, wallet debit, receipt, journal and audit; unique request IDs for repeat submission. Reject overpayment, legacy unquoted loans and unrelated customers. No external settlement, penalty or early settlement discount is inferred.
+- Require UI confirmation, repayment receipt retrieval, concurrency and insufficient funds regression, accounting policy approval, and additive database migration before deploying.
