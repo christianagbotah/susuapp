@@ -63,8 +63,7 @@ export function ManualStandalone() {
 
   const focusRole = useCallback((next: string) => {
     setOverride(next);
-    // Persist the choice so a refresh (or another manual tab) keeps it.
-    try { window.localStorage.setItem(PORTAL_KEY, next); } catch { /* private mode */ }
+    // The documentation filter must never modify the app session role.
   }, []);
 
   const label = PORTALS.find((p) => p.id === portal)?.label ?? 'Customer';

@@ -34,3 +34,12 @@ Baseline: 81cbc8353cbb65095b28d4f323cb114d589b0787. First hardening slice: trans
 - Mobile run 46300959513: unsigned iOS IPA produced; Android SDK setup failed on obsolete tools package. Explicit SDK packages configured for next run.
 - Public DNS/TLS and access gate remain outstanding; do not expose preview or accept real customers.
 - Regulatory review: assess Bank of Ghana 2026 revised microfinance sector framework, digital credit licensing, payment services licensing and Ghana data protection obligations before any live operation.
+
+### QA checkpoint — 29 November 2026
+- Keep repository public, confirmed by GitHub. No production credentials or customer data in git.
+- Android debug APK and unsigned AAB/iOS IPA built successfully in run 46301303247; direct APK published as prerelease qa-20261129.1.
+- Synthetic read-only HTTPS preview: home and manual return 200 through Cloudflare; financial writes and live integrations disabled.
+- Help & Manual present in 10/10 portal menus. All 65 navigable portal pages documented with screenshots; 68/68 JPEG assets served successfully. Existing PDF has 78 pages. Add automated manual coverage, screenshot recapture and release-version labeling for changed screens.
+- Reviewed Variety Groceries payment/refund authority and Shiloh hosted checkout, verification and SMS patterns. Adopt separate merchant accounts, persisted reference, authoritative status proof, durable idempotency and reconciliation.
+- Hubtel: implement current direct receive/send, hosted checkout, refund (original order and 45-day eligibility), bank transfer, SMS, OTP and approved payroll batch processing from merchant contracts; no automatic retries of ambiguous requests. Do not reuse credentials from other applications.
+- Provider adapter implementation remains open pending safe execution and tests.
