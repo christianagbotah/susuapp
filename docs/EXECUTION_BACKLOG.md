@@ -28,3 +28,9 @@ Release policy: no real funds, live credentials or real customer identity data u
 
 ## Checkpoint
 Baseline: 81cbc8353cbb65095b28d4f323cb114d589b0787. First hardening slice: transaction boundaries, production configuration and integration release gate. Initial domain suite: 38/38 checks passed. Web type-check and production build verified at 928b489, with both runtime packages generated. Native artifact generation and VPS preview verification remain pending. Do not release to real customers.
+
+### 2026-11-29 verification checkpoint
+- Release `6ca666d` passed web and domain verification (run 46300965411); checksum-verified runtime deployed on VPS loopback only. Synthetic fixture only; payment route returns HTTP 503. RHEL OpenSSL 3 query engine explicitly selected at deployment.
+- Mobile run 46300959513: unsigned iOS IPA produced; Android SDK setup failed on obsolete tools package. Explicit SDK packages configured for next run.
+- Public DNS/TLS and access gate remain outstanding; do not expose preview or accept real customers.
+- Regulatory review: assess Bank of Ghana 2026 revised microfinance sector framework, digital credit licensing, payment services licensing and Ghana data protection obligations before any live operation.
