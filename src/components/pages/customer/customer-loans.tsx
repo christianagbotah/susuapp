@@ -450,24 +450,24 @@ export function CustomerLoans() {
           ============================== */}
       <motion.div variants={itemVariants}>
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="h-10 w-full rounded-lg bg-slate-100 p-1 sm:w-auto">
+          <TabsList className="h-auto min-h-10 w-full max-w-full flex-wrap rounded-lg bg-slate-100 p-1 sm:w-auto">
             <TabsTrigger
               value="my-loans"
-              className="gap-1.5 rounded-md px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+              className="min-w-0 whitespace-normal gap-1 rounded-md px-1.5 sm:px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
             >
               <Landmark className="h-3.5 w-3.5" />
               My Loans
             </TabsTrigger>
             <TabsTrigger
               value="apply"
-              className="gap-1.5 rounded-md px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+              className="min-w-0 whitespace-normal gap-1 rounded-md px-1.5 sm:px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
             >
               <Plus className="h-3.5 w-3.5" />
               Apply for Loan
             </TabsTrigger>
             <TabsTrigger
               value="calculator"
-              className="gap-1.5 rounded-md px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+              className="min-w-0 whitespace-normal gap-1 rounded-md px-1.5 sm:px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
             >
               <Calculator className="h-3.5 w-3.5" />
               Loan Calculator

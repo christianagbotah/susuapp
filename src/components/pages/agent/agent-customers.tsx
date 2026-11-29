@@ -306,7 +306,7 @@ export function AgentCustomers() {
       </motion.div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3 lg:gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 lg:gap-4 min-[480px]:grid-cols-3">
         {statsCards.map((stat, i) => (
           <motion.div
             key={stat.title}
@@ -349,7 +349,7 @@ export function AgentCustomers() {
                   className="pl-9 h-11 lg:h-10"
                 />
               </div>
-              <div className="flex gap-2 overflow-x-auto overscroll-x-contain scrollbar-hide">
+              <div className="flex min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain scrollbar-hide">
                 {(['all', 'full', 'basic', 'none'] as const).map((level) => (
                   <Button
                     key={level}
