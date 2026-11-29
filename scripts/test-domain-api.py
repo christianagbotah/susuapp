@@ -425,5 +425,13 @@ check('28f REPEAT-REVIEW-DENIED',s==409)
 s,_=call('GET','/payroll/runs/'+run_id,ama_token)
 check('28g CUSTOMER-DENIED',s==403)
 
+# Draft payslip reads the immutable run, not mutable salary master data.
+s,slip=call('GET','/payroll/runs/'+run_id+'/payslips/'+employee['id'],kwesi_token)
+check('29 DRAFT-PAYSLIP',s==200 and slip.get('status')=='draft_not_authorized' and slip.get('netP')==448487 and slip['remittances']['tier2P']==22500 and slip['remittances']['memberId']=='QA-MEMBER-01')
+s,_=call('GET','/payroll/runs/'+run_id+'/payslips/unknown',kwesi_token)
+check('29b UNKNOWN-STAFF-DENIED',s==404)
+s,_=call('GET','/payroll/runs/'+run_id+'/payslips/'+employee['id'],ama_token)
+check('29c CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

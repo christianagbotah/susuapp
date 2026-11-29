@@ -9,6 +9,7 @@ import {Roles} from '../../common/decorators/roles.decorator';
 import {CurrentUser} from '../../common/decorators/current-user.decorator';
 import {JwtPayload} from '../../data/types';
 import {draftPensionReport} from './tier2-report';
+import {draftPayslip,PayrollSnapshot} from './draft-payslip';
 import {payrollPolicy} from './payroll-calculation';
 class CreateRunDto {@Matches(/^2026-(09|10|11|12)$/) period:string;}
 class ReviewRunDto {@IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';@IsString() @MinLength(5) @MaxLength(500) note:string;}
@@ -20,6 +21,13 @@ export class PayrollRunController {
  async list(){return prisma.payrollDraftRun.findMany({orderBy:{period:'desc'},select:{id:true,period:true,status:true,policyId:true,preparedBy:true,reviewedBy:true,reviewedAt:true,createdAt:true}});}
  @Get(':id') @Roles('admin','accountant')
  async detail(@Param('id') id:string){const r=await prisma.payrollDraftRun.findUnique({where:{id}});if(!r)throw new NotFoundException('Draft run not found');const {snapshotJson,...meta}=r;return {...meta,snapshot:JSON.parse(snapshotJson)};}
+ @Get(':id/payslips/:staffId') @Roles('admin','accountant')
+ async payslip(@Param('id') id:string,@Param('staffId') staffId:string){
+  const run=await prisma.payrollDraftRun.findUnique({where:{id}});if(!run)throw new NotFoundException('Draft run not found');
+  let slip:ReturnType<typeof draftPayslip>;
+  try{slip=draftPayslip(JSON.parse(run.snapshotJson) as PayrollSnapshot,run,staffId);}catch{throw new BadRequestException('Saved calculation requires reconciliation');}
+  if(!slip)throw new NotFoundException('Staff not in this run');return slip;
+ }
  @Post() @Roles('admin')
  async prepare(@CurrentUser() user:JwtPayload,@Body() dto:CreateRunDto){
   try{return await prisma.$transaction(async tx=>{
