@@ -1,4 +1,5 @@
 'use client';
+import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState, useMemo } from 'react';
 import { useAdminExtendedStore } from '@/store/app-store';
@@ -56,7 +57,7 @@ const chartConfig = {
 };
 
 export function AdminSSNIT() {
-  const { ssnitContributions, ssnitFilings, createSSNITFiling } = useAdminExtendedStore();
+  const { ssnitContributions, ssnitFilings } = useAdminExtendedStore();
   const [activeTab, setActiveTab] = useState('filings');
   const [periodFilter, setPeriodFilter] = useState('all');
   const [receiptFiling, setReceiptFiling] = useState<SSNITFiling | null>(null);
@@ -130,24 +131,14 @@ export function AdminSSNIT() {
 
   // ---- Handlers ----
   const handleNewFiling = () => {
-    const now = new Date();
-    const monthName = now.toLocaleDateString('en-US', { month: 'long' });
-    const year = now.getFullYear();
-    const period = `${monthName} ${year}`;
-    const alreadyExists = ssnitFilings.some(
-      (f) => f.period.toLowerCase() === period.toLowerCase(),
-    );
-    if (alreadyExists) {
-      toast.warning(`A filing for ${period} already exists`);
-      return;
-    }
-    createSSNITFiling(period);
-    toast.success(`Draft filing created for ${period}`);
+    toast.error('No filing was created. Use the reconciled payroll run to prepare statutory contributions.');
   };
 
   // ---- Render ----
   return (
     <div className="space-y-6">
+      <div role="note" className="rounded-lg border p-3 text-sm text-muted-foreground">Sample pension history only. No SSNIT receipt, payment or filing is verified here. Use the saved payroll run for the reconciled Tier 1 and Tier 2 breakdown.</div>
+      <PayrollRunReview role="admin"/>
       {/* Page Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">SSNIT Payments</h1>
@@ -308,7 +299,7 @@ export function AdminSSNIT() {
                                 className="h-7 px-2 text-xs"
                                 onClick={(e) => { e.stopPropagation(); setReceiptFiling(filing); }}
                               >
-                                <Receipt className="mr-1 h-3 w-3" /> View Receipt
+                                <Receipt className="mr-1 h-3 w-3" /> View sample record
                               </Button>
                             )}
                           </TableCell>
@@ -369,7 +360,7 @@ export function AdminSSNIT() {
                           className="w-full h-9 text-xs min-h-[44px] lg:min-h-0"
                           onClick={(e) => { e.stopPropagation(); setReceiptFiling(filing); }}
                         >
-                          <Receipt className="mr-1 h-3 w-3" /> View Receipt
+                          <Receipt className="mr-1 h-3 w-3" /> View sample record
                         </Button>
                       )}
                     </div>
@@ -822,16 +813,16 @@ export function AdminSSNIT() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Receipt className="h-5 w-5 text-emerald-600" />
-              SSNIT Payment Receipt
+              Sample SSNIT payment record
             </DialogTitle>
-            <DialogDescription>Payment confirmation details for this filing period</DialogDescription>
+            <DialogDescription>Illustrative record; not proof of payment</DialogDescription>
           </DialogHeader>
           {receiptFiling && (
             <div className="space-y-4">
               <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/30 p-4 border border-emerald-200 dark:border-emerald-800">
                 <div className="flex items-center gap-2 mb-3">
                   <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                  <span className="font-semibold text-emerald-800 dark:text-emerald-300">Payment Confirmed</span>
+                  <span className="font-semibold text-emerald-800 dark:text-emerald-300">Sample — not confirmed</span>
                 </div>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
@@ -874,7 +865,7 @@ export function AdminSSNIT() {
                   </div>
                   <Separator />
                   <div className="flex justify-between text-base">
-                    <span className="font-semibold">Grand Total Paid</span>
+                    <span className="font-semibold">Sample total</span>
                     <span className="font-bold text-emerald-700 dark:text-emerald-400">{formatGHS(receiptFiling.grandTotal)}</span>
                   </div>
                 </div>
@@ -955,7 +946,7 @@ export function AdminSSNIT() {
                   className="w-full bg-emerald-600 hover:bg-emerald-700 min-h-[44px]"
                   onClick={() => { setReceiptFiling(detailFiling); setDetailFiling(null); }}
                 >
-                  <Receipt className="mr-2 h-4 w-4" /> View Payment Receipt
+                  <Receipt className="mr-2 h-4 w-4" /> View sample record
                 </Button>
               )}
             </div>

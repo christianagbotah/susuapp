@@ -1674,29 +1674,10 @@ export const useAdminExtendedStore = create<AdminExtendedState>((set) => ({
     }));
   },
 
-  createSSNITFiling: (period) => {
-    const newFiling: SSNITFiling = {
-      id: `sf-${Date.now()}`,
-      period,
-      totalEmployees: 8,
-      totalEmployeeContributions: 1989,
-      totalEmployerContributions: 4884,
-      totalTier2: 1810,
-      grandTotal: 8683,
-      filingDate: new Date().toISOString().split('T')[0],
-      status: 'draft',
-      reference: `SSF-${period.replace(/\s/g, '')}`,
-    };
-    set((s) => ({ ssnitFilings: [newFiling, ...s.ssnitFilings] }));
-  },
+  // Official statutory filing requires verified server authority.
+  createSSNITFiling: () => undefined,
+  submitTAXFiling: () => undefined,
 
-  submitTAXFiling: (filingId) => {
-    set((s) => ({
-      taxFilings: s.taxFilings.map(f =>
-        f.id === filingId ? { ...f, status: 'filed' as const, filingDate: new Date().toISOString().split('T')[0] } : f
-      ),
-    }));
-  },
 }));
 
 // ============================================
