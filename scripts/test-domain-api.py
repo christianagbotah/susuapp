@@ -10,6 +10,9 @@ audit) -> accountant reads balanced books -> instant loan disburses on
 apply. Every step asserts server state.
 """
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import sys
 import urllib.request
 
@@ -459,7 +462,21 @@ assert s==200
 salary_version=next(v for st in registry['staff'] if st['id']==employee['id'] for v in st['salaries'] if v['effectiveMonth']=='2026-12')
 s,amend=call('POST',base+'/salary-amendments',daniel_token,{'salaryVersionId':salary_version['id'],'basicP':520000,'housingP':60000,'transportP':40000,'otherCashP':20000,'reason':'Synthetic salary correction'})
 check('31a SALARY-AMENDMENT-APPENDED',s==201 and amend.get('revision')==1)
-s,r=call('POST','/payroll/runs/'+old_id+'/correct',daniel_token,{'reason':'Synthetic replacement after review'})
+def simultaneous_posts(path,token,body):
+    barrier=Barrier(2)
+    def submit(_):
+        barrier.wait(timeout=5)
+        return call('POST',path,token,body)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        return list(pool.map(submit,range(2)))
+
+# Concurrency tests execute only in the disposable PostgreSQL CI job.
+if os.getenv('ISUSU_CI_POSTGRES_RACES')=='1':
+    results=simultaneous_posts('/payroll/runs/'+old_id+'/correct',daniel_token,{'reason':'Synthetic replacement after review'})
+    check('31a CONCURRENT-CORRECTION-SINGLE-WINNER',sorted(status for status,_ in results)==[201,409])
+    s,r=next(((status,body) for status,body in results if status==201),(0,{}))
+else:
+    s,r=call('POST','/payroll/runs/'+old_id+'/correct',daniel_token,{'reason':'Synthetic replacement after review'})
 check('31b CORRECTION-CREATED',s==201 and r.get('revision')==2 and r.get('id')!=old_id)
 new_id=r['id']
 s,updated=call('GET','/payroll/runs/'+new_id,kwesi_token)
@@ -468,10 +485,20 @@ s,r=call('GET','/payroll/runs/'+old_id,kwesi_token)
 check('31c ORIGINAL-RETAINED',s==200 and r.get('status')=='rejected' and r.get('reviewNote')=='Synthetic correction required' and r['snapshot']['rows'][0]['basicP']==500000)
 s,_=call('POST','/payroll/runs/'+old_id+'/correct',daniel_token,{'reason':'Duplicate synthetic replacement'})
 check('31d DUPLICATE-SUCCESSOR-DENIED',s==409)
-s,r=call('POST','/payroll/runs/'+new_id+'/review',kwesi_token,{'decision':'reviewed','note':'Synthetic replacement reviewed'})
+if os.getenv('ISUSU_CI_POSTGRES_RACES')=='1':
+    results=simultaneous_posts('/payroll/runs/'+new_id+'/review',kwesi_token,{'decision':'reviewed','note':'Synthetic replacement reviewed'})
+    check('31d CONCURRENT-REVIEW-SINGLE-WINNER',sorted(status for status,_ in results)==[200,409])
+    s,r=next(((status,body) for status,body in results if status==200),(0,{}))
+else:
+    s,r=call('POST','/payroll/runs/'+new_id+'/review',kwesi_token,{'decision':'reviewed','note':'Synthetic replacement reviewed'})
 check('31e CORRECTION-INDEPENDENTLY-REVIEWED',s==200 and r.get('status')=='reviewed')
 s,_=call('POST','/payroll/runs/'+new_id+'/correct',daniel_token,{'reason':'Not a rejected draft'})
 check('31f REVIEWED-RUN-REPLACEMENT-DENIED',s==409)
+
+if os.getenv('ISUSU_CI_POSTGRES_RACES')=='1':
+    s,r=call('GET','/payroll/runs',kwesi_token)
+    successors=[v for v in r if v.get('supersedesId')==old_id] if s==200 and isinstance(r,list) else []
+    check('31g CONCURRENT-ONE-PERSISTED-SUCCESSOR',len(successors)==1 and successors[0]['id']==new_id and successors[0]['status']=='reviewed')
 
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

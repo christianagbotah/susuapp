@@ -156,3 +156,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - This tests engine compatibility, not data migration or production concurrency. Pending: versioned PostgreSQL migrations, copy and verify non-synthetic source data only in authorized environment, constraint/transaction stress testing, tenant-scoped schema, backups/restore, and controlled cutover.
 
 - PostgreSQL fixture seed now explicitly restricted to the local CI database identity and CI environment; no production database wipe command is introduced. Mobile portal regression verifies the QA warning and absence of unsupported license/finalization claims.
+
+### PostgreSQL concurrency checkpoint
+- Initial PostgreSQL 16 domain job in CI 46320830522 succeeded alongside the SQLite domain job. Compatibility proven for existing synthetic domain regressions, not production cutover.
+- Add concurrent correction/review requests in disposable PostgreSQL CI and assert one successful revision, one conflict, one persisted successor and one independent review. SQLite sequential regression retained. Results pending. Broader transaction concurrency, restore rehearsal and tenant separation remain open.

@@ -93,6 +93,8 @@ jobs:
       - name: Apply schema to disposable CI database and load synthetic fixtures
         run: npx prisma db push --schema prisma/schema.postgresql.ci.prisma && npx ts-node --transpile-only src/data/seed-db.ts
       - name: Domain regression on PostgreSQL
+        env:
+          ISUSU_CI_POSTGRES_RACES: "1"
         run: |
           node dist/main.js > /tmp/isusu-pg-ci.log 2>&1 &
           pid=$!
