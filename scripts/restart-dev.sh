@@ -12,6 +12,12 @@
 #     .env lookup by walking up from the API cwd, so the root .env wins.
 #   * DATABASE_URL is exported explicitly below: env vars beat every .env
 #     file lookup, making db push / seed / API startup deterministic.
+#   * Sandbox boot init may recreate db/custom.db with the ROOT scaffold
+#     schema (Post/User only, 0 users). Existence alone proves nothing:
+#     verify the isusu schema + seed (users > 0) before trusting the file.
+#   * Daemons from a previous session can outlive their db (deleted-inode
+#     SQLite handle → HTTP 500 on every route) and still hold :4000, making
+#     a fresh bind fail with EADDRINUSE. Kill them before restarting.
 #
 # Idempotent: safe to run anytime. Usage: bash scripts/restart-dev.sh
 set -u
@@ -48,19 +54,35 @@ wait_for() { # wait_for <url> <timeout_sec>
 # --- 1. API runtime (root .env + db, wiped by recycles) ---------------------
 [ -f "$ROOT/.env" ] || echo "DATABASE_URL=$DATABASE_URL" > "$ROOT/.env"
 
-if [ ! -f "$DB_FILE" ]; then
-  echo "[db] $DB_FILE missing — creating schema + seed..."
+db_is_seeded() { # true iff the isusu schema exists AND has users
+  ( cd "$API_DIR" && DATABASE_URL="file:$DB_FILE" node -e '
+    const {PrismaClient} = require("@prisma/client");
+    const p = new PrismaClient();
+    p.user.count()
+      .then(n => { process.exit(n > 0 ? 0 : 1); })
+      .catch(() => process.exit(1));
+  ' ) >/dev/null 2>&1
+}
+
+if [ ! -f "$DB_FILE" ] || ! db_is_seeded; then
+  echo "[db] $DB_FILE missing or unseeded — creating schema + seed..."
+  rm -f "$DB_FILE"
   mkdir -p "$ROOT/db"
   ( cd "$API_DIR" \
       && npx prisma db push --skip-generate \
       && npx ts-node --transpile-only src/data/seed-db.ts ) \
     || red "[db] rebuild FAILED — run prisma db push manually"
+else
+  green "[db] seeded ($DB_FILE)"
 fi
 
 # --- 2. API process ---------------------------------------------------------
 if curl -sf -o /dev/null --max-time 3 "$API_URL" 2>/dev/null; then
   green "[api] already healthy on :4000"
 else
+  # A zombie ts-node-dev (e.g. previous session's daemon holding a deleted
+  # db inode) blocks :4000 with EADDRINUSE — kill it before rebinding.
+  pkill -f 'ts-node-dev' 2>/dev/null && sleep 1
   echo "[api] starting ts-node-dev daemon..."
   daemon "/tmp/api.log" "$API_DIR" \
     "npx ts-node-dev --respawn --transpile-only --exit-child src/main.ts"
@@ -72,6 +94,7 @@ fi
 if curl -sf -o /dev/null --max-time 3 "$WEB_URL" 2>/dev/null; then
   green "[web] already serving on :3000"
 else
+  pkill -f 'next dev' 2>/dev/null; pkill -f 'next-server' 2>/dev/null; sleep 1
   echo "[web] starting next dev daemon..."
   daemon "/tmp/frontend.log" "$ROOT" "npm run dev"
   if wait_for "$WEB_URL" 90; then green "[web] serving on :3000"
