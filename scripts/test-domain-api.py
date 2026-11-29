@@ -375,6 +375,15 @@ s,r=call('GET','/susu/cycle-drafts',pt)
 check('20o CYCLE-HISTORY-PRESERVED',s==200 and len(r)==2 and r[0]['snapshot']['rounds'][0]['beneficiaryId']=='usr-001' and r[1]['status']=='rejected')
 s,_=call('GET','/susu/cycle-drafts',ama_token)
 check('20p CYCLE-CUSTOMER-DENIED',s==403)
+s,_=call('POST','/susu/cycle-drafts/'+replacement_id+'/authorize-schedule',kwesi_token,{'note':'Synthetic unauthorized authorizer'})
+check('20q CYCLE-REVIEWER-CANNOT-AUTHORIZE',s==403)
+s,_=call('POST','/susu/cycle-drafts/'+cycle_id+'/authorize-schedule',daniel_token,{'note':'Synthetic rejected proposal test'})
+check('20r REJECTED-SCHEDULE-NOT-AUTHORIZED',s==409)
+s,r=call('POST','/susu/cycle-drafts/'+replacement_id+'/authorize-schedule',daniel_token,{'note':'Synthetic schedule authorization only'})
+check('20s SCHEDULE-AUTHORIZED-NO-PAYOUT',s==200 and r.get('scheduleStatus')=='authorized' and r.get('payoutAuthority') is False)
+s,_=call('POST','/susu/cycle-drafts/'+replacement_id+'/authorize-schedule',daniel_token,{'note':'Synthetic duplicate authorization test'})
+check('20t DUPLICATE-SCHEDULE-AUTHORIZATION-DENIED',s==409)
+
 
 # Authoritative contractual schedules and receipt reconciliation.
 s,schedule=call('GET',f'/loans/{loan_id}/schedule',ama_token)

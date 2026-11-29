@@ -8,7 +8,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {planCycle} from './cycle-plan';
 import { assessPayout } from './payout-readiness';
-import { ContributeDto, PayoutReadinessDto, CyclePlanDto, SaveCyclePlanDto, ReviewCyclePlanDto } from './dto/contribute.dto';
+import { ContributeDto, PayoutReadinessDto, CyclePlanDto, SaveCyclePlanDto, ReviewCyclePlanDto, AuthorizeCycleScheduleDto } from './dto/contribute.dto';
 
 // Ghana uses UTC year-round. Weekly period begins Monday; a provisional
 // fixed-contribution policy until an approved group schedule is implemented.
@@ -60,9 +60,9 @@ export class SusuController {
 
   @Get('cycle-drafts')
   async cycleDrafts(@CurrentUser() user:{sub:string;role:string}){
-    if(!['treasurer','accountant'].includes(user.role))throw new ForbiddenException('Cycle review access required');
+    if(!['treasurer','accountant','admin'].includes(user.role))throw new ForbiddenException('Cycle review access required');
     const groupFilter=user.role==='treasurer'?{group:{memberships:{some:{userId:user.sub,role:'treasurer',status:'active'}}}}:{};
-    const rows=await prisma.susuCycleDraft.findMany({where:groupFilter,orderBy:[{groupId:'asc'},{revision:'desc'}],include:{group:{select:{name:true}}},take:501});
+    const rows=await prisma.susuCycleDraft.findMany({where:groupFilter,orderBy:[{groupId:'asc'},{revision:'desc'}],include:{group:{select:{name:true}},scheduleAuthorization:{select:{id:true,authorizedAt:true,authorizedBy:true}}},take:501});
     if(rows.length>500)throw new BadRequestException('Cycle review list exceeds supported size');
     return rows.map(({snapshotJson,...r})=>({...r,snapshot:JSON.parse(snapshotJson),authorization:'not_authorized'}));
   }
@@ -106,6 +106,29 @@ export class SusuController {
       await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.cycle.review',entityType:'susu_cycle_draft',entityId:id,detail:JSON.stringify({decision:dto.decision,authorization:'not_authorized'})}});
       return {id,status:dto.decision,authorization:'not_authorized'};
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2034')throw new ConflictException('Cycle records changed; reload before retrying');throw e;}
+  }
+
+  @Post('cycle-drafts/:id/authorize-schedule') @HttpCode(200)
+  async authorizeSchedule(@CurrentUser() user:{sub:string;role:string;name:string},@Param('id') id:string,@Body() dto:AuthorizeCycleScheduleDto){
+    if(user.role!=='admin')throw new ForbiddenException('Administrator schedule authorization required');
+    const note=dto.note.trim();if(note.length<5)throw new BadRequestException('Authorization note required');
+    try{return await prisma.$transaction(async tx=>{
+      const r=await tx.susuCycleDraft.findUnique({where:{id}});
+      if(!r)throw new NotFoundException('Cycle proposal not found');
+      if(r.status!=='reviewed'||!r.reviewedBy||!r.reviewedAt)throw new ConflictException('Independent review required before authorization');
+      if(r.preparedBy===user.sub||r.reviewedBy===user.sub||r.preparedBy===r.reviewedBy)throw new ForbiddenException('Distinct maker, reviewer and authorizer required');
+      const g=await tx.susuGroup.findUnique({where:{id:r.groupId},include:{cycleAuthorization:true}});
+      const latest=await tx.susuCycleDraft.findFirst({where:{groupId:r.groupId},orderBy:{revision:'desc'}});
+      if(!g||g.cycleAuthorization||latest?.id!==id||g.status!=='active'||g.currentRound!==1||await tx.contribution.count({where:{groupId:r.groupId}}))throw new ConflictException('Group is not eligible for a new schedule');
+      const members=await tx.susuMembership.findMany({where:{groupId:r.groupId,status:'active',user:{role:'customer'}},select:{userId:true}});
+      const snapshot=JSON.parse(r.snapshotJson) as ReturnType<typeof planCycle>;
+      let fresh:ReturnType<typeof planCycle>;
+      try{fresh=planCycle({members:members.map(m=>m.userId),order:snapshot.rounds.map(v=>v.beneficiaryId),memberCount:g.memberCount,totalRounds:g.totalRounds,frequency:g.contributionFrequency,amountP:g.contributionAmountP,firstPeriod:snapshot.firstPeriod,periodsPerRound:snapshot.periodsPerRound,today:new Date().toISOString().slice(0,10)});}catch{throw new ConflictException('Reviewed plan no longer matches current group');}
+      if(JSON.stringify(fresh)!==JSON.stringify(snapshot))throw new ConflictException('Reviewed plan terms changed');
+      const row=await tx.susuCycleAuthorization.create({data:{groupId:r.groupId,draftId:id,authorizedBy:user.sub,note}});
+      await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.cycle.schedule_authorize',entityType:'susu_cycle_draft',entityId:id,detail:JSON.stringify({scheduleAuthorizationId:row.id,payoutAuthority:false})}});
+      return {id:row.id,draftId:id,scheduleStatus:'authorized',payoutAuthority:false};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('Schedule records changed; reload');throw e;}
   }
 
   @Post('payout-readiness')

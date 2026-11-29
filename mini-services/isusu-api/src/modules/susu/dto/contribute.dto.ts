@@ -41,3 +41,7 @@ export class ReviewCyclePlanDto {
  @IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';
  @IsString() @MinLength(5) @MaxLength(500) note:string;
 }
+
+export class AuthorizeCycleScheduleDto {
+ @IsString() @MinLength(5) @MaxLength(500) note:string;
+}

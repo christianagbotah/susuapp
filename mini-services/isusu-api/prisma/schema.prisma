@@ -89,6 +89,7 @@ model SusuGroup {
   status                String  @default("active")
   memberships           SusuMembership[]
   cycleDrafts           SusuCycleDraft[]
+  cycleAuthorization    SusuCycleAuthorization?
 }
 
 model SusuMembership {
@@ -482,5 +483,18 @@ model SusuCycleDraft {
   snapshotJson String
   createdAt DateTime @default(now())
   group SusuGroup @relation(fields:[groupId],references:[id])
+  scheduleAuthorization SusuCycleAuthorization?
   @@unique([groupId,revision])
+}
+
+// Schedule authority only. Not authority to pay out, fund, or settle externally.
+model SusuCycleAuthorization {
+  id String @id @default(cuid())
+  groupId String @unique
+  draftId String @unique
+  authorizedBy String
+  note String
+  authorizedAt DateTime @default(now())
+  group SusuGroup @relation(fields:[groupId],references:[id])
+  draft SusuCycleDraft @relation(fields:[draftId],references:[id])
 }
