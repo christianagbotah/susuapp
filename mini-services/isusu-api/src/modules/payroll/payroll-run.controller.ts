@@ -13,47 +13,65 @@ import {statutorySummary} from './statutory-summary';
 import {draftPayslip,PayrollSnapshot} from './draft-payslip';
 import {payrollPolicy} from './payroll-calculation';
 class CreateRunDto {@Matches(/^2026-(09|10|11|12)$/) period:string;}
+class CorrectionDto {@IsString() @MinLength(5) @MaxLength(500) reason:string;}
 class ReviewRunDto {@IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';@IsString() @MinLength(5) @MaxLength(500) note:string;}
+async function findRun(tx:Prisma.TransactionClient,id:string){
+ const original=await tx.payrollDraftRun.findUnique({where:{id}});
+ if(original)return {...original,rootId:original.id,revision:1,supersedesId:null,correctionReason:null,kind:'original' as const};
+ const correction=await tx.payrollDraftCorrection.findUnique({where:{id}});
+ return correction?{...correction,kind:'correction' as const}:null;
+}
 const fields=['grossP','employeePensionP','employerPensionP','tier1P','tier2P','payeP','netP','employerCostP'] as const;
 @ApiTags('Payroll draft runs') @ApiBearerAuth() @UseGuards(JwtAuthGuard,RolesGuard)
 @Controller('payroll/runs')
 export class PayrollRunController {
  @Get() @Roles('admin','accountant')
- async list(){return prisma.payrollDraftRun.findMany({orderBy:{period:'desc'},select:{id:true,period:true,status:true,policyId:true,preparedBy:true,reviewedBy:true,reviewedAt:true,createdAt:true}});}
+ async list(){const [originals,corrections]=await Promise.all([prisma.payrollDraftRun.findMany(),prisma.payrollDraftCorrection.findMany()]);const superseded=new Set(corrections.map(c=>c.supersedesId));return [...originals.map(r=>({...r,revision:1,rootId:r.id,supersedesId:null})),...corrections].sort((a,b)=>b.period.localeCompare(a.period)||b.revision-a.revision).map(({snapshotJson,reviewNote,...r})=>({...r,superseded:superseded.has(r.id)}));}
  @Get(':id') @Roles('admin','accountant')
- async detail(@Param('id') id:string){const r=await prisma.payrollDraftRun.findUnique({where:{id}});if(!r)throw new NotFoundException('Draft run not found');const {snapshotJson,...meta}=r;return {...meta,snapshot:JSON.parse(snapshotJson)};}
+ async detail(@Param('id') id:string){const r=await findRun(prisma,id);if(!r)throw new NotFoundException('Draft run not found');const {snapshotJson,...meta}=r;return {...meta,snapshot:JSON.parse(snapshotJson)};}
  @Get(':id/statutory-summary') @Roles('admin','accountant')
- async statutory(@Param('id') id:string){const run=await prisma.payrollDraftRun.findUnique({where:{id}});if(!run)throw new NotFoundException('Draft run not found');try{return statutorySummary(JSON.parse(run.snapshotJson) as PayrollSnapshot,run);}catch{throw new BadRequestException('Statutory calculations require reconciliation');}}
+ async statutory(@Param('id') id:string){const run=await findRun(prisma,id);if(!run)throw new NotFoundException('Draft run not found');try{return statutorySummary(JSON.parse(run.snapshotJson) as PayrollSnapshot,run);}catch{throw new BadRequestException('Statutory calculations require reconciliation');}}
  @Get(':id/payslips/:staffId') @Roles('admin','accountant')
  async payslip(@Param('id') id:string,@Param('staffId') staffId:string){
-  const run=await prisma.payrollDraftRun.findUnique({where:{id}});if(!run)throw new NotFoundException('Draft run not found');
+  const run=await findRun(prisma,id);if(!run)throw new NotFoundException('Draft run not found');
   let slip:ReturnType<typeof draftPayslip>;
   try{slip=draftPayslip(JSON.parse(run.snapshotJson) as PayrollSnapshot,run,staffId);}catch{throw new BadRequestException('Saved calculation requires reconciliation');}
   if(!slip)throw new NotFoundException('Staff not in this run');return slip;
  }
  @Post() @Roles('admin')
- async prepare(@CurrentUser() user:JwtPayload,@Body() dto:CreateRunDto){
+ async prepare(@CurrentUser() user:JwtPayload,@Body() dto:CreateRunDto){return this.createRun(user,dto.period);}
+ @Post(':id/correct') @Roles('admin')
+ async correct(@Param('id') id:string,@CurrentUser() user:JwtPayload,@Body() dto:CorrectionDto){
+  const reason=dto.reason.trim();if(reason.length<5)throw new BadRequestException('Enter a correction reason');
+  return this.createRun(user,undefined,{id,reason});
+ }
+ private async createRun(user:JwtPayload,requestedPeriod?:string,correction?:{id:string;reason:string}){
   try{return await prisma.$transaction(async tx=>{
-   const staff=await tx.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{memberships:{include:{provider:true}},salaries:{where:{effectiveMonth:{lte:dto.period}},orderBy:{effectiveMonth:'desc'},take:1},eligibility:{where:{effectiveMonth:{lte:dto.period}},orderBy:{effectiveMonth:'desc'},take:1},statutoryIdentities:{where:{effectiveMonth:{lte:dto.period}},orderBy:{effectiveMonth:'desc'},take:1}}});
+   const prior=correction?await findRun(tx,correction.id):null;
+   if(correction&&!prior)throw new NotFoundException('Draft run not found');
+   if(prior&&(prior.status!=='rejected'||await tx.payrollDraftCorrection.findUnique({where:{supersedesId:prior.id}})))throw new ConflictException('Only the latest rejected draft can be replaced');
+   const period=prior?.period??requestedPeriod;if(!period)throw new BadRequestException('Missing payroll month');
+   const staff=await tx.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{memberships:{include:{provider:true}},salaries:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1},eligibility:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1},statutoryIdentities:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1}}});
    if(!staff.length||staff.length>500)throw new BadRequestException('Register a reviewed roster of 1–500 employees first');
    if(staff.some(s=>!s.eligibility[0]||s.eligibility[0].status==='requires_review'))throw new BadRequestException('Each registered employee requires resolved payroll eligibility for the selected month');
    const included=staff.filter(s=>s.eligibility[0].status==='eligible');
    if(!included.length)throw new BadRequestException('No eligible employees in the selected month');
    if(included.some(s=>!s.salaries[0]))throw new BadRequestException('Every registered employee needs an applicable salary structure');
    const earnings=included.map(s=>{const v=s.salaries[0];return {staffId:s.id,basicP:v.basicP,cashAllowancesP:v.housingP+v.transportP+v.otherCashP};});
-   let report:ReturnType<typeof draftPensionReport>;try{report=draftPensionReport(dto.period,included,earnings);}catch{throw new BadRequestException('Roster calculation failed');}
+   let report:ReturnType<typeof draftPensionReport>;try{report=draftPensionReport(period,included,earnings);}catch{throw new BadRequestException('Roster calculation failed');}
    if(report.missingMembershipCount)throw new BadRequestException('Every employee needs an applicable Tier 2 membership');
    const totals=Object.fromEntries(fields.map(f=>[f,report.rows.reduce((sum,r)=>sum+r[f],0)])) as Record<typeof fields[number],number>;
    if(Object.values(totals).some(n=>!Number.isSafeInteger(n))||totals.netP+totals.payeP+totals.tier1P+totals.tier2P!==totals.employerCostP)throw new BadRequestException('Payroll totals do not reconcile');
    const snapshot={...report,scope:'eligible_registered_roster',totals,statutoryIdentitySnapshot:included.map(s=>({staffId:s.id,identityVersionId:s.statutoryIdentities[0]?.id??null,ssnitNumber:s.statutoryIdentities[0]?.ssnitNumber??null,taxpayerReference:s.statutoryIdentities[0]?.taxpayerReference??null,verification:'unverified'})),eligibilitySnapshot:staff.map(s=>({staffId:s.id,staffCode:s.staffCode,status:s.eligibility[0].status,eligibilityVersionId:s.eligibility[0].id})),sourceSalaryVersions:included.map(s=>({staffId:s.id,salaryVersionId:s.salaries[0].id})),limitation:'Draft arithmetic only; employment eligibility and statutory policy require review. Not authorized to post or pay.'};
-   const run=await tx.payrollDraftRun.create({data:{period:dto.period,policyId:payrollPolicy.id,preparedBy:user.sub,snapshotJson:JSON.stringify(snapshot)}});
-   await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'payroll.run.prepare',entityType:'payroll_run',entityId:run.id,detail:'Draft snapshot created; no financial posting'}});
-   return {id:run.id,period:run.period,status:run.status};
+   const data={period,policyId:payrollPolicy.id,preparedBy:user.sub,snapshotJson:JSON.stringify(snapshot)};
+   const run=prior&&correction?await tx.payrollDraftCorrection.create({data:{...data,rootId:prior.rootId,supersedesId:prior.id,revision:prior.revision+1,correctionReason:correction.reason}}):await tx.payrollDraftRun.create({data});
+   await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:prior?'payroll.run.correct':'payroll.run.prepare',entityType:'payroll_run',entityId:run.id,detail:JSON.stringify({supersedesId:prior?.id??null,authorization:'no financial posting'})}});
+   return {id:run.id,period:run.period,status:run.status,revision:prior?prior.revision+1:1};
   });}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new ConflictException('A draft already exists for this month');throw e;}
  }
  @Post(':id/review') @HttpCode(200) @Roles('accountant')
  async review(@Param('id') id:string,@CurrentUser() user:JwtPayload,@Body() dto:ReviewRunDto){
   const note=dto.note.trim();if(note.length<5)throw new BadRequestException('Enter a review note');
-  return prisma.$transaction(async tx=>{const r=await tx.payrollDraftRun.findUnique({where:{id}});if(!r)throw new NotFoundException('Draft run not found');if(r.preparedBy===user.sub)throw new ForbiddenException('Independent reviewer required');if(r.status!=='draft')throw new ConflictException('Run already reviewed');const changed=await tx.payrollDraftRun.updateMany({where:{id,status:'draft'},data:{status:dto.decision,reviewedBy:user.sub,reviewedAt:new Date(),reviewNote:note}});if(changed.count!==1)throw new ConflictException('Run changed during review');await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'payroll.run.review',entityType:'payroll_run',entityId:id,detail:JSON.stringify({decision:dto.decision})}});return {id,status:dto.decision,authorization:'not_authorized_to_post_or_pay'};});
+  return prisma.$transaction(async tx=>{const r=await findRun(tx,id);if(!r)throw new NotFoundException('Draft run not found');if(r.preparedBy===user.sub)throw new ForbiddenException('Independent reviewer required');if(r.status!=='draft')throw new ConflictException('Run already reviewed');const data={status:dto.decision,reviewedBy:user.sub,reviewedAt:new Date(),reviewNote:note};const changed=r.kind==='original'?await tx.payrollDraftRun.updateMany({where:{id,status:'draft'},data}):await tx.payrollDraftCorrection.updateMany({where:{id,status:'draft'},data});if(changed.count!==1)throw new ConflictException('Run changed during review');await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'payroll.run.review',entityType:'payroll_run',entityId:id,detail:JSON.stringify({decision:dto.decision})}});return {id,status:dto.decision,authorization:'not_authorized_to_post_or_pay'};});
  }
 }

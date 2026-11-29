@@ -448,5 +448,23 @@ check('30 STATUTORY-SUMMARY-RECONCILES',s==200 and r.get('payeP')==96763 and r.g
 s,_=call('GET','/payroll/runs/'+run_id+'/statutory-summary',ama_token)
 check('30b STATUTORY-CUSTOMER-DENIED',s==403)
 
+# A rejected draft can be replaced, without overwriting its snapshot or review.
+s,dec=call('POST','/payroll/runs',daniel_token,{'period':'2026-12'})
+assert s==201
+old_id=dec['id']
+s,r=call('POST','/payroll/runs/'+old_id+'/review',kwesi_token,{'decision':'rejected','note':'Synthetic correction required'})
+check('31 ORIGINAL-REJECTED',s==200 and r.get('status')=='rejected')
+s,r=call('POST','/payroll/runs/'+old_id+'/correct',daniel_token,{'reason':'Synthetic replacement after review'})
+check('31b CORRECTION-CREATED',s==201 and r.get('revision')==2 and r.get('id')!=old_id)
+new_id=r['id']
+s,r=call('GET','/payroll/runs/'+old_id,kwesi_token)
+check('31c ORIGINAL-RETAINED',s==200 and r.get('status')=='rejected' and r.get('reviewNote')=='Synthetic correction required')
+s,_=call('POST','/payroll/runs/'+old_id+'/correct',daniel_token,{'reason':'Duplicate synthetic replacement'})
+check('31d DUPLICATE-SUCCESSOR-DENIED',s==409)
+s,r=call('POST','/payroll/runs/'+new_id+'/review',kwesi_token,{'decision':'reviewed','note':'Synthetic replacement reviewed'})
+check('31e CORRECTION-INDEPENDENTLY-REVIEWED',s==200 and r.get('status')=='reviewed')
+s,_=call('POST','/payroll/runs/'+new_id+'/correct',daniel_token,{'reason':'Not a rejected draft'})
+check('31f REVIEWED-RUN-REPLACEMENT-DENIED',s==409)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

@@ -399,6 +399,7 @@ model PayrollDraftRun {
   reviewNote String?
   snapshotJson String
   createdAt DateTime @default(now())
+  corrections PayrollDraftCorrection[]
 }
 
 // Explicit whole-month regular payroll eligibility; exceptional cases require review.
@@ -426,4 +427,24 @@ model PayrollStatutoryIdentityVersion {
   @@unique([staffId,effectiveMonth])
   @@index([ssnitNumber])
   @@index([taxpayerReference])
+}
+
+// Immutable successor to a rejected draft; the original record is retained.
+model PayrollDraftCorrection {
+  id String @id @default(cuid())
+  rootId String
+  supersedesId String @unique
+  period String
+  revision Int
+  status String @default("draft")
+  policyId String
+  preparedBy String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  correctionReason String
+  snapshotJson String
+  createdAt DateTime @default(now())
+  root PayrollDraftRun @relation(fields:[rootId],references:[id])
+  @@unique([rootId,revision])
 }
