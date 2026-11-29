@@ -293,5 +293,27 @@ s,journal=call('GET','/journal?limit=100',kwesi_token)
 repay=[e for e in journal if e.get('source')=='loan_repayment'] if isinstance(journal,list) else []
 check('18i REPAYMENT-BOOKS',s==200 and len(repay)==2 and sum(round(l['credit']*100) for e in repay for l in e['lines'] if l['account'].startswith('1040'))==50000 and sum(round(l['credit']*100) for e in repay for l in e['lines'] if l['account'].startswith('4020'))==2500)
 
+# Synthetic group fixture: membership is authoritative, not a client role label.
+s,gs=call('GET','/susu/groups',ama_token)
+check('19 MEMBER-GROUPS',s==200 and {g['id'] for g in gs}=={'grp-001','grp-002'} and all(g['myRole']=='member' for g in gs))
+s,gs=call('GET','/susu/groups',kt)
+check('19b NONMEMBER-GROUPS-HIDDEN',s==200 and gs==[])
+req={'groupId':'grp-001','amount':500,'requestId':str(uuid4())}
+a0,k0=main_balance_for(ama_token),main_balance_for(kt)
+s,_=call('POST','/susu/contribute',kt,req)
+check('19c NONMEMBER-CONTRIBUTION-BLOCKED',s==404 and main_balance_for(kt)==k0)
+s,_=call('POST','/susu/contribute',ama_token,{**req,'amount':499.99})
+check('19d WRONG-SCHEDULE-AMOUNT',s==400 and main_balance_for(ama_token)==a0)
+s,r=call('POST','/susu/contribute',ama_token,req)
+sc=r.get('contribution',{})
+check('19e CONTRIBUTION-RECEIPT',s==201 and sc.get('amountP')==50000 and sc.get('journalEntryNo') and main_balance_for(ama_token)==a0-50000)
+s,r=call('POST','/susu/contribute',ama_token,req)
+check('19f CONTRIBUTION-REPLAY',s==201 and r.get('replayed') is True and r.get('contribution',{}).get('id')==sc.get('id') and main_balance_for(ama_token)==a0-50000)
+s,_=call('POST','/susu/contribute',ama_token,{**req,'requestId':str(uuid4())})
+check('19g DUPLICATE-PERIOD-BLOCKED',s==400 and main_balance_for(ama_token)==a0-50000)
+s,j=call('GET','/journal?limit=100',kwesi_token)
+e=next((e for e in j if e['entryNo']==sc.get('journalEntryNo')), {})
+check('19h CONTRIBUTION-JOURNAL',s==200 and e.get('source')=='susu_contribution' and sum(l['debit'] for l in e.get('lines',[]) if l['account'].startswith('2030'))==500 and sum(l['credit'] for l in e.get('lines',[]) if l['account'].startswith('2010'))==500)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

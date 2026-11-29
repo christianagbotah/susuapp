@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsNumber, IsString, Min } from 'class-validator';
+import { IsIn, IsNumber, IsString, IsUUID, Max, Min } from 'class-validator';
 
 export class ContributeDto {
   @ApiProperty({ example: 'grp-001' })
@@ -8,10 +8,14 @@ export class ContributeDto {
 
   @ApiProperty({ example: 500, minimum: 1 })
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(1)
+  @Min(0.01)
+  @Max(21474836.47)
   amount: number;
 
   @ApiProperty({ enum: ['self', 'agent'], default: 'self', required: false })
-  @IsIn(['self', 'agent'])
-  collectedBy: 'self' | 'agent' = 'self';
+  @IsIn(['self'])
+  collectedBy: 'self' = 'self';
+
+  @IsUUID('4')
+  requestId: string;
 }

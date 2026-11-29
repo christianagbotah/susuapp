@@ -78,3 +78,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Repayment checkpoint
 - Add server-side wallet repayment against the persisted quote, oldest installment first and principal before interest within each installment (provisional policy). Atomic loan balance, wallet debit, receipt, journal and audit; unique request IDs for repeat submission. Reject overpayment, legacy unquoted loans and unrelated customers. No external settlement, penalty or early settlement discount is inferred.
 - Require UI confirmation, repayment receipt retrieval, concurrency and insufficient funds regression, accounting policy approval, and additive database migration before deploying.
+
+### Susu collection checkpoint
+- Explicit membership and role-scoped group list; new contributions require active customer membership, exact configured amount and active group round. Fixed daily/weekly period (Monday UTC) is provisional; no unapproved top-ups, split payments, agent cash or backdated posting.
+- Atomic wallet debit, membership liability journal, receipt and audit; duplicate request and period constraints. Legacy records without a receipt are not backfilled automatically. Membership administration, real member count, approved schedule, reconciliation, group payouts and migration acceptance remain open.

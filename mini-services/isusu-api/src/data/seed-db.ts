@@ -37,9 +37,11 @@ async function main() {
   await prisma.loanAppraisal.deleteMany();
   await prisma.loanApplication.deleteMany();
   await prisma.txn.deleteMany();
+  await prisma.loanRepayment.deleteMany();
   await prisma.loan.deleteMany();
   await prisma.loanProduct.deleteMany();
   await prisma.contribution.deleteMany();
+  await prisma.susuMembership.deleteMany();
   await prisma.susuGroup.deleteMany();
   await prisma.wallet.deleteMany();
   await prisma.apiNotification.deleteMany();
@@ -100,6 +102,7 @@ async function main() {
       { id: 'grp-002', name: 'Kaneshie Traders Union', description: 'Weekly susu group for Kaneshie traders', contributionFrequency: 'weekly', contributionAmountP: toP(3000), memberCount: 8, currentRound: 4, totalRounds: 8, nextPayoutDate: daysAhead(9), myRole: 'treasurer', status: 'active' },
     ],
   });
+  await prisma.susuMembership.createMany({data:[{groupId:"grp-001",userId:"usr-001",role:"member"},{groupId:"grp-002",userId:"usr-001",role:"member"},{groupId:"grp-002",userId:"usr-003",role:"treasurer"}]});
   await prisma.contribution.createMany({
     data: [
       { id: 'sc-001', groupId: 'grp-001', groupName: 'Makola Market Women', memberId: 'usr-001', memberName: 'Ama Mensah', amountP: toP(500), date: daysAgo(2, 9), status: 'paid', collectedByName: 'Self Payment', round: 11 },

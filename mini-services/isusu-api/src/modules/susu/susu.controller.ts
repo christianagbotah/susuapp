@@ -1,63 +1,65 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, NotFoundException, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpStatus, NotFoundException, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DataStoreService } from '../../data/data-store.service';
-import { prisma } from '../../data/persistence';
+import { prisma, toP, toGhs } from '../../data/persistence';
+import { JournalService } from '../../data/journal.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ContributeDto } from './dto/contribute.dto';
+
+// Ghana uses UTC year-round. Weekly period begins Monday; a provisional
+// fixed-contribution policy until an approved group schedule is implemented.
+export function contributionPeriod(date:Date, frequency:string):string {
+  const d=new Date(date.getTime());
+  if(frequency==='weekly') d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));
+  else if(frequency!=='daily') throw new BadRequestException('Unsupported contribution frequency');
+  return d.toISOString().slice(0,10);
+}
 
 @ApiTags('Susu')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('susu')
 export class SusuController {
-  constructor(
-    private readonly store: DataStoreService,
-  ) {}
+  constructor(private readonly store:DataStoreService,private readonly journal:JournalService) {}
 
   @Get('groups')
-  @ApiOperation({ summary: 'List susu groups of the authenticated user' })
-  groups() {
-    return this.store.listGroups();
+  @ApiOperation({summary:'List active memberships of the authenticated user'})
+  async groups(@CurrentUser('sub') userId:string) {
+    const rows=await prisma.susuMembership.findMany({where:{userId,status:'active'},include:{group:true},orderBy:{groupId:'asc'}});
+    return rows.map(({group:g,role})=>({id:g.id,name:g.name,description:g.description,contributionFrequency:g.contributionFrequency,contributionAmount:toGhs(g.contributionAmountP),memberCount:g.memberCount,currentRound:g.currentRound,totalRounds:g.totalRounds,nextPayoutDate:g.nextPayoutDate??'',myRole:role,status:g.status}));
   }
 
   @Get('contributions')
-  @ApiOperation({ summary: 'List my susu contributions' })
-  contributions(@CurrentUser('sub') userId: string) {
-    return this.store.listContributionsFor(userId);
-  }
+  contributions(@CurrentUser('sub') userId:string) {return this.store.listContributionsFor(userId);}
 
   @Post('contribute')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Make a susu contribution from the main wallet' })
-  async contribute(@CurrentUser() user: { sub: string; name: string; role: string }, @Body() dto: ContributeDto) {
-    const group = await this.store.findGroup(dto.groupId);
-    if (!group) throw new NotFoundException('Susu group not found');
-
-    return prisma.$transaction(async tx => {
-    const txn = await this.store.debit(user.sub, dto.amount, {
-      type: 'susu_contribution',
-      description: `Contribution to ${group.name}`,
-      reference: this.store.generateReference(),
-      category: 'Susu',
-    }, tx);
-
-    const contribution = await this.store.addContribution({
-      id: this.store.nextId('sc'),
-      groupId: group.id,
-      groupName: group.name,
-      memberId: user.sub,
-      memberName: user.name,
-      amount: dto.amount,
-      date: new Date().toISOString(),
-      status: 'paid' as const,
-      collectedByName: dto.collectedBy === 'agent' ? 'Agent Collection' : 'Self Payment',
-      round: group.currentRound,
-    }, tx);
-
-    await tx.auditLog.create({ data: { actorId: user.sub, actorName: user.name, actorRole: user.role, action: 'susu.contribute', entityType: 'susu_group', entityId: group.id, detail: JSON.stringify({ amount: dto.amount, round: group.currentRound, reference: txn.reference }) } });
-
-    return { contribution, transaction: txn, group };
+  async contribute(@CurrentUser() user:{sub:string;name:string;role:string},@Body() dto:ContributeDto) {
+    if(user.role!=='customer') throw new ForbiddenException('Self contribution requires a customer account');
+    return prisma.$transaction(async tx=>{
+      const membership=await tx.susuMembership.findUnique({where:{groupId_userId:{groupId:dto.groupId,userId:user.sub}},include:{group:true}});
+      if(!membership||membership.status!=='active') throw new NotFoundException('Active group membership not found');
+      const group=membership.group;
+      const amountP=toP(dto.amount);
+      const prior=await tx.contribution.findUnique({where:{groupId_memberId_requestId:{groupId:group.id,memberId:user.sub,requestId:dto.requestId}}});
+      if(prior){
+        if(prior.amountP!==amountP) throw new BadRequestException('Request ID already used with a different amount');
+        return {contribution:prior,replayed:true};
+      }
+      if(group.status!=='active'||group.currentRound<1||group.currentRound>group.totalRounds) throw new BadRequestException('Group not collecting');
+      if(amountP!==group.contributionAmountP||amountP<=0) throw new BadRequestException('Contribution must equal the scheduled amount');
+      const now=new Date(), periodKey=contributionPeriod(now,group.contributionFrequency);
+      const periodStart=new Date(periodKey+'T00:00:00Z');
+      const periodEnd=new Date(periodStart.getTime()+(group.contributionFrequency==='weekly'?7:1)*86400000);
+      const existing=await tx.contribution.findFirst({where:{groupId:group.id,memberId:user.sub,round:group.currentRound,OR:[{periodKey},{periodKey:null,date:{gte:periodStart,lt:periodEnd},status:'paid'}]}});
+      if(existing) throw new BadRequestException('Scheduled contribution already paid');
+      const reference='SUSU-'+group.id+'-'+user.sub+'-'+dto.requestId;
+      const txn=await this.store.debit(user.sub,dto.amount,{type:'susu_contribution',description:'Scheduled susu contribution',reference,category:'Susu'},tx);
+      const journal=await this.journal.post(user.name,'Wallet-funded susu contribution','susu_contribution',[{account:'2030 Member Wallet Liability',debit:dto.amount},{account:'2010 Member Savings Deposits (Susu)',credit:dto.amount}],user.sub,tx);
+      const row=await tx.contribution.create({data:{groupId:group.id,groupName:group.name,memberId:user.sub,memberName:user.name,amountP,date:now,status:'paid',collectedByName:'Self Payment',round:group.currentRound,periodKey,requestId:dto.requestId,transactionRef:reference,journalEntryNo:journal.entryNo}});
+      await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.contribute',entityType:'susu_group',entityId:group.id,detail:JSON.stringify({receiptId:row.id,amountP,periodKey,round:row.round,reference,journal:journal.entryNo})}});
+      return {contribution:row,transaction:txn,replayed:false};
     });
   }
 }
