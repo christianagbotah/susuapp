@@ -384,3 +384,17 @@ model PayrollSalaryVersion {
   staff PayrollStaff @relation(fields:[staffId],references:[id])
   @@unique([staffId,effectiveMonth])
 }
+
+// Immutable calculation snapshot. Review is not authority to pay or post.
+model PayrollDraftRun {
+  id String @id @default(cuid())
+  period String @unique
+  status String @default("draft")
+  policyId String
+  preparedBy String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  snapshotJson String
+  createdAt DateTime @default(now())
+}

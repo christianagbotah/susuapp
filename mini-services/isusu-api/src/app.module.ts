@@ -13,6 +13,7 @@ import { LoansModule } from './modules/loans/loans.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { JournalModule } from './modules/journal/journal.module';
 import { Tier2Controller } from './modules/payroll/tier2.controller';
+import { PayrollRunController } from './modules/payroll/payroll-run.controller';
 import { PayrollController } from './modules/payroll/payroll.controller';
 import { AuditModule } from './modules/audit/audit.module';
 
@@ -31,6 +32,6 @@ import { AuditModule } from './modules/audit/audit.module';
   JournalModule,
   AuditModule,
   ],
-  controllers: [HealthController,PayrollController,Tier2Controller],
+  controllers: [HealthController,PayrollController,Tier2Controller,PayrollRunController],
 })
 export class AppModule {}

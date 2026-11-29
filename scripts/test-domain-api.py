@@ -408,5 +408,22 @@ check('27e STORED-DECEMBER-SALARY',s==200 and r.get('totalTier2P')==25000)
 s,_=call('GET',base+'/stored-draft-report?period=2026-11',ama_token)
 check('27f CUSTOMER-DENIED',s==403)
 
+# Immutable draft pay run and independent review, no settlement or posting.
+s,r=call('POST','/payroll/runs',daniel_token,{'period':'2026-11'})
+check('28 PAYROLL-DRAFT-SAVED',s==201 and r.get('status')=='draft')
+run_id=r['id']
+s,detail=call('GET','/payroll/runs/'+run_id,kwesi_token)
+check('28b DRAFT-TOTALS-RECONCILE',s==200 and detail['snapshot']['totals']['netP']==448487 and detail['snapshot']['totals']['employerCostP']==628500)
+s,_=call('POST','/payroll/runs',daniel_token,{'period':'2026-11'})
+check('28c DUPLICATE-RUN-DENIED',s==409)
+s,_=call('POST','/payroll/runs/'+run_id+'/review',daniel_token,{'decision':'reviewed','note':'Synthetic arithmetic check'})
+check('28d MAKER-CANNOT-REVIEW',s==403)
+s,r=call('POST','/payroll/runs/'+run_id+'/review',kwesi_token,{'decision':'reviewed','note':'Synthetic arithmetic check'})
+check('28e INDEPENDENT-REVIEW',s==200 and r.get('authorization')=='not_authorized_to_post_or_pay')
+s,_=call('POST','/payroll/runs/'+run_id+'/review',kwesi_token,{'decision':'reviewed','note':'Duplicate review attempt'})
+check('28f REPEAT-REVIEW-DENIED',s==409)
+s,_=call('GET','/payroll/runs/'+run_id,ama_token)
+check('28g CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
