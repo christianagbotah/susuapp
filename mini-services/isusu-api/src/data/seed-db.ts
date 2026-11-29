@@ -27,6 +27,12 @@ async function main() {
   if (process.env.NODE_ENV === 'production' || process.env.ISUSU_ALLOW_DEMO_SEED !== '1') {
     throw new Error('Demo seed requires explicit opt-in and a non-production database');
   }
+  // PostgreSQL fixture seeding is only permitted against the disposable CI service.
+  const dbUrl=process.env.DATABASE_URL??'';
+  if(/^postgres(?:ql)?:/i.test(dbUrl)) {
+    const url=new URL(dbUrl);
+    if(process.env.CI!=='true'||url.hostname!=='127.0.0.1'||url.port!=='5432'||url.pathname!=='/isusu_ci'||url.username!=='isusu_ci'||url.searchParams.get('schema')!=='public') throw new Error('PostgreSQL demo seed restricted to isolated CI fixture');
+  }
   console.log('Seeding iSusuPro database…');
 
   // Wipe in FK-safe order

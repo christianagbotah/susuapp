@@ -17,10 +17,13 @@ const roles = [
       else await route.fulfill({status:503,json:{message:'UI fixture only'}});
     });
     await page.goto('http://127.0.0.1:3333/',{waitUntil:'domcontentloaded'});
+    await page.getByText('QA preview — sample accounts only.',{exact:false}).waitFor();
+    assert.equal(await page.getByText(/Licensed by Bank of Ghana/).count(),0,'No unsupported licensing claim');
     await page.getByRole('combobox').click();
     await page.getByRole('option').filter({hasText:name}).click();
     await page.getByRole('button',{name:'Sign In',exact:true}).click();
     const root=page.getByTestId('portal-page'); await root.waitFor();
+    await page.getByText('QA preview · Sample data only · Financial operations disabled',{exact:true}).waitFor();
     const check=async(tag)=>{
       await page.waitForTimeout(450);
       const m=await page.evaluate(()=>{const sc=document.querySelector('[data-testid="portal-scroll"]');const r=document.documentElement;const body=document.body;return {viewport:r.clientWidth,root:r.scrollWidth,body:body.scrollWidth,page:sc.clientWidth,scroll:sc.scrollWidth};});
@@ -46,6 +49,7 @@ const roles = [
       if(i>0) await page.getByRole('button',{name:'Open menu'}).click();
       await menu.getByRole('button',{name:labels[i],exact:true}).click(); await menu.waitFor({state:'hidden'});
       await check(labels[i]);
+      if(role==='accountant'&&/statement/i.test(labels[i])) {await page.getByText('Sample statement previews only.',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Finalize',exact:true}).count(),0,'Sample statements must not be finalized');}
       if(role==='admin'&&labels[i]==='Agents') {await page.getByRole('button',{name:'View Profile',exact:true}).last().click(); await dialog('Agent Profile');}
     }
     console.log(`${width}px ${role}: ${labels.length} menu pages checked`); await page.close();

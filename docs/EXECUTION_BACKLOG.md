@@ -154,3 +154,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### PostgreSQL compatibility checkpoint
 - Add isolated PostgreSQL 16 service to GitHub CI with ephemeral credentials and synthetic seed. Generate a CI-only schema from the canonical Prisma models, validate/generate/build, and run existing domain regressions. No deployment artifact from this job; preview continues on SQLite.
 - This tests engine compatibility, not data migration or production concurrency. Pending: versioned PostgreSQL migrations, copy and verify non-synthetic source data only in authorized environment, constraint/transaction stress testing, tenant-scoped schema, backups/restore, and controlled cutover.
+
+- PostgreSQL fixture seed now explicitly restricted to the local CI database identity and CI environment; no production database wipe command is introduced. Mobile portal regression verifies the QA warning and absence of unsupported license/finalization claims.
