@@ -387,5 +387,12 @@ check('25f ACCOUNTANT-READS-PERSISTED-ASSIGNMENT',s==200 and any(st['id']==emplo
 s,_=call('GET',base,ama_token)
 check('25g CUSTOMER-DENIED',s==403)
 
+# Pension reports are draft calculations for explicitly selected synthetic staff.
+report_input={'period':'2026-11','earnings':[{'staffId':employee['id'],'basicP':450000,'cashAllowancesP':0}]}
+s,r=call('POST',base+'/draft-report',kwesi_token,report_input)
+check('26 TIER2-DRAFT-REPORT',s==200 and r.get('totalTier2P')==22500 and r.get('providers',[{}])[0].get('tier2P')==22500 and r.get('status')=='draft_not_approved')
+s,_=call('POST',base+'/draft-report',ama_token,report_input)
+check('26b CUSTOMER-REPORT-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

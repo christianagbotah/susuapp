@@ -1,6 +1,8 @@
-import {BadRequestException, Body, ConflictException, Controller, Get, Post, UseGuards} from '@nestjs/common';
+import {BadRequestException, Body, ConflictException, Controller, Get, Post, HttpCode, UseGuards} from '@nestjs/common';
 import {ApiBearerAuth,ApiTags} from '@nestjs/swagger';
-import {IsString,MaxLength,MinLength,Matches} from 'class-validator';
+import {IsString,MaxLength,MinLength,Matches,IsArray,ArrayMinSize,ArrayMaxSize,ValidateNested,IsInt,Min,Max} from 'class-validator';
+import {Type} from 'class-transformer';
+import {draftPensionReport} from './tier2-report';
 import {Prisma} from '@prisma/client';
 import {prisma} from '../../data/persistence';
 import {JwtAuthGuard} from '../../common/guards/jwt-auth.guard';
@@ -23,6 +25,15 @@ class MembershipDto {
  @IsString() @Matches(/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,99}$/) memberId:string;
  @IsString() @Matches(/^20\d{2}-(0[1-9]|1[0-2])$/) effectiveMonth:string;
 }
+class EarningsDto {
+ @IsString() @MaxLength(100) staffId:string;
+ @IsInt() @Min(0) @Max(2147483647) basicP:number;
+ @IsInt() @Min(0) @Max(2147483647) cashAllowancesP:number;
+}
+class ReportDto {
+ @Matches(/^2026-(09|10|11|12)$/) period:string;
+ @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({each:true}) @Type(()=>EarningsDto) earnings:EarningsDto[];
+}
 const clean=(s:string)=>{const v=s.trim();if(v.length<2)throw new BadRequestException('Enter a valid name');return v;};
 const key=(s:string)=>s.trim().toUpperCase();
 function duplicate(error:unknown):never {if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==='P2002')throw new ConflictException('This reference or assignment already exists');throw error;}
@@ -32,6 +43,8 @@ async function audit(tx:Prisma.TransactionClient,user:JwtPayload,action:string,e
 export class Tier2Controller {
  @Get() @Roles('admin','accountant')
  async list(){const [providers,staff]=await Promise.all([prisma.tier2Provider.findMany({orderBy:{name:'asc'}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},include:{memberships:{orderBy:{effectiveMonth:'desc'},include:{provider:true}}}})]);return {providers,staff};}
+ @Post('draft-report') @HttpCode(200) @Roles('admin','accountant')
+ async report(@Body() dto:ReportDto){const staff=await prisma.payrollStaff.findMany({where:{id:{in:dto.earnings.map(e=>e.staffId)}},include:{memberships:{include:{provider:true}}}});try{return draftPensionReport(dto.period,staff,dto.earnings);}catch{throw new BadRequestException('Invalid draft roster, period or earnings');}}
  @Post('providers') @Roles('admin')
  async provider(@CurrentUser() user:JwtPayload,@Body() dto:ProviderDto){try{return await prisma.$transaction(async tx=>{const row=await tx.tier2Provider.create({data:{name:clean(dto.name),schemeName:clean(dto.schemeName),schemeReference:key(dto.schemeReference)}});await audit(tx,user,'payroll.tier2.provider.create',row.id);return row;});}catch(e){duplicate(e);}}
  @Post('staff') @Roles('admin')
