@@ -28,6 +28,7 @@ export const adminGroup: ManualGroup = {
       id: 'users',
       title: 'Users',
       summary: 'The user register: roles, KYC levels, status and role editing.',
+      screenshot: '/manual/admin-users.jpg',
       overview: [
         'Every account on the platform is registered here — customers, agents, treasurers and admins — with role, branch, location, KYC level (none/basic/full) and status (Active, Suspended).',
         'The KYC Status Distribution shows how complete your identity coverage is. Search by name, email or phone; open any user for their full profile; edit their role when their job changes.',
@@ -45,6 +46,7 @@ export const adminGroup: ManualGroup = {
       id: 'loans',
       title: 'Loans',
       summary: 'Every loan on the platform: status pipeline, AI credit analysis, disbursement and repayments.',
+      screenshot: '/manual/admin-loans.jpg',
       overview: [
         'The full loan book with statuses — Pending, Active, Repaid, Rejected — filterable and searchable by applicant. Each loan opens to the complete file: amount, rate, term, monthly payment, disbursement method and number, repayment progress, next payment and remaining balance.',
         'Susu AI credit analysis runs on every file: credit grade, score, confidence, strengths, risks and conditions to apply. Gateway rails show the disbursement channel (MoMo or bank) with its status — funds delivered, transfer in flight.',
@@ -64,6 +66,7 @@ export const adminGroup: ManualGroup = {
       id: 'agents',
       title: 'Agents',
       summary: 'The agent network: territories, ratings, collections, commissions and status.',
+      screenshot: '/manual/admin-agents.jpg',
       overview: [
         'Every field agent with their code, territory, branch, customer count, total collections, commission and rating. Status shows Active or Suspended.',
         'Agent profiles carry the full performance picture — last active, rating history, collection totals — used for territory planning and commission reviews.',
@@ -77,6 +80,7 @@ export const adminGroup: ManualGroup = {
       id: 'susu-groups',
       title: 'Susu',
       summary: 'All susu groups: pools, rounds, progress, treasurers and next payout recipients.',
+      screenshot: '/manual/admin-susu-groups.jpg',
       overview: [
         'Every susu group on the platform with contribution amount and frequency, total pool, current round, round progress and start date. The branch, treasurer and member count are shown with each group.',
         'Group profiles show the full member list and the next payout recipient, so you always know who is due and whether the pool covers it.',
@@ -90,6 +94,7 @@ export const adminGroup: ManualGroup = {
       id: 'payroll',
       title: 'Payroll',
       summary: 'Monthly payroll: gross to net per employee, PAYE, SSNIT and payslip approval.',
+      screenshot: '/manual/admin-payroll.jpg',
       overview: [
         'Payroll lists every employee with basic salary, allowances (housing, transport, other), gross pay, deductions (PAYE, SSNIT employee share) and net pay, per period. Filter by period to open any month.',
         'The payroll summary totals gross, deductions and net for the period, and payslip generation issues each employee their slip. Employer contributions (SSNIT 13.5% + Tier 2 5%) are shown separately from employee deductions.',
@@ -107,6 +112,7 @@ export const adminGroup: ManualGroup = {
       id: 'ssnit',
       title: 'SSNIT',
       summary: 'Social security contributions: Tier 1 and Tier 2 per employee, filings and receipts.',
+      screenshot: '/manual/admin-ssnit.jpg',
       overview: [
         'SSNIT tracks every employee\'s social security: Tier 1 mandatory (employer 13.5% + employee 5.5%) and Tier 2 occupational pension (employer 5%), with the assessable income cap applied. Period totals and the grand total are calculated per filing period.',
         'Each filing records the period, filing date, payment method, receipt number and status. The monthly filing deadline and late-payment penalties are flagged so nothing slips.',
@@ -123,6 +129,7 @@ export const adminGroup: ManualGroup = {
       id: 'tax',
       title: 'Tax & GRA',
       summary: 'GRA filings: PAYE bands, annual tax estimates and tax payments register.',
+      screenshot: '/manual/admin-tax.jpg',
       overview: [
         'The tax module covers GRA obligations: PAYE tax bands (the Ghana 2024 bands are built in), each employee\'s annual taxable income and PAYE, and the filings register with type, period, due date, amount, status and GRA receipt number.',
         'Statuses run Draft → Filed → Paid; overdue filings count down their days left and show any penalty. Totals track total tax and effective rates.',
@@ -137,6 +144,7 @@ export const adminGroup: ManualGroup = {
       id: 'analytics',
       title: 'Analytics',
       summary: 'Platform performance: revenue trend, branch comparison, KYC completion, portfolio.',
+      screenshot: '/manual/admin-analytics.jpg',
       overview: [
         'Analytics is the management view: revenue trend over time, daily collections, loan portfolio health, KYC completion across the customer base, and branch-by-branch comparison (customers per agent, groups, region).',
         'Branch Comparison surfaces which branches over- and under-perform; drill into any branch for its full metrics.',
@@ -150,6 +158,7 @@ export const adminGroup: ManualGroup = {
       id: 'kyc-verification',
       title: 'KYC Verification',
       summary: 'The identity queue: Ghana Card OCR, NIA check, facial match and system recommendation.',
+      screenshot: '/manual/admin-kyc-verification.jpg',
       overview: [
         'Every KYC submission lands in this queue: applicant, date, ID number, OCR confidence, NIA verification, document validity, facial match score and the system recommendation (Approve / Reject with reason).',
         'Review the extracted data against the card images, check the facial match score, then approve or reject with a reason. Approved applicants move to Full KYC and unlock higher transaction limits.',
@@ -167,6 +176,7 @@ export const adminGroup: ManualGroup = {
       id: 'compliance',
       title: 'Compliance',
       summary: 'Compliance reports: suspicious activities, KYC completion, default rates and investigations.',
+      screenshot: '/manual/admin-compliance.jpg',
       overview: [
         'The admin compliance view summarises suspicious activities, KYC completion rate, default rate against the 5% threshold, and open investigations with severity and assignment.',
         'Each report carries a description and status (Open, Investigating, Resolved, Escalated); investigation notes record what was found and what was done.',
@@ -180,6 +190,7 @@ export const adminGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Platform settings: company profile, branding, registrations, limits, gateways and security.',
+      screenshot: '/manual/admin-settings.jpg',
       overview: [
         'Platform Settings configure the whole business: company profile (registered name, registration number, TIN, industry, address), trading/brand name, default language (English, Twi, Fante), currency and timezone.',
         'Transaction limits and susu rules set the guardrails — min/max susu contribution, max daily transaction, max single transaction, OTP expiry and retries, daily SMS limit. Payment gateways (Hubtel live, Paystack live) hold the API key, webhook and callback URLs, and one is the active rail.',

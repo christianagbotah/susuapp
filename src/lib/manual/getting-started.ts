@@ -13,6 +13,7 @@ export const gettingStartedGroup: ManualGroup = {
       id: 'welcome',
       title: 'Welcome to iSusuPro',
       summary: 'What iSusuPro is, who it serves, and the 10 portals in one place.',
+      screenshot: '/manual/login.jpg',
       overview: [
         'iSusuPro is a microfinance and susu savings platform built for Ghana. It digitises the traditional susu system — where market women, traders and workers contribute daily or weekly into a group pot and take turns receiving the full amount — and adds wallets, loans, bill payments, airtime, budgeting and compliance tools on top.',
         'Everyone in the business works in the same system through ten portals: Customer, Field Agent, Group Treasurer, Teller, Loan Officer, Field Supervisor, Branch Manager, Accountant, Compliance Officer and System Admin. Each staff role sees only what their job needs, so a teller never touches compliance reports and a field agent never sees payroll.',
@@ -27,6 +28,7 @@ export const gettingStartedGroup: ManualGroup = {
       id: 'signing-in',
       title: 'Signing In & Your PIN',
       summary: 'Phone number + 6-digit PIN, biometric unlock, and what to do if you forget.',
+      screenshot: '/manual/login.jpg',
       overview: [
         'You sign in with the phone number registered to your account and a 6-digit PIN. On the login screen you can also pick one of the demo accounts to explore a portal before using your own credentials.',
         'Customers and agents can enable biometric login (fingerprint or face) from their Settings page, so daily sign-in is one touch. Staff accounts sign in with the same phone + PIN and always land on their staff dashboard.',
@@ -49,6 +51,7 @@ export const gettingStartedGroup: ManualGroup = {
       id: 'susu-basics',
       title: 'Susu Basics — Groups, Rounds & Payouts',
       summary: 'How the susu pot works: contributions, rounds, position and payout day.',
+      screenshot: '/manual/customer-susu.jpg',
       overview: [
         'A susu group is a circle of members (typically 10–30 market traders or workers) who each contribute a fixed amount on a schedule — daily, weekly or monthly. The combined money is the "pot". Every contribution cycle, one member receives the whole pot: that event is a payout, and a complete turn of all members is a set of rounds.',
         'The order of payouts is the contribution position list. iSusuPro tracks each member\'s position, how much of the current round has been collected, who the next recipient is, and when their payout day falls. Treasurers manage groups day to day; customers can watch their own groups, contributions and upcoming payout from the Susu page.',
@@ -63,6 +66,7 @@ export const gettingStartedGroup: ManualGroup = {
       id: 'wallet-and-momo',
       title: 'Your Wallet & Mobile Money',
       summary: 'Deposits, withdrawals, providers, fees and processing times.',
+      screenshot: '/manual/customer-wallet.jpg',
       overview: [
         'Your iSusuPro wallet is the account money moves through — loan disbursements land here, susu payouts arrive here, and you spend from it to transfer, buy airtime or pay bills. You can hold several wallets (e.g. a main MoMo wallet) and mark one as default.',
         'Deposits come in by mobile money (MTN MoMo, Telecel Cash, AT Money) or bank transfer; withdrawals go back out the same way. Fees are shown before you confirm: e.g. Paystack 1.5% or Hubtel 1% + ₵0.50 per deposit, and withdrawals to MoMo are free.',
@@ -81,6 +85,7 @@ export const gettingStartedGroup: ManualGroup = {
       id: 'loan-lifecycle',
       title: 'Loans from Start to Finish',
       summary: 'The full journey: apply → appraisal → approvals → disbursement → repayment.',
+      screenshot: '/manual/customer-loans.jpg',
       overview: [
         'Small instant loans (e.g. ₵300–₵2,000) are auto-approved on the customer side: pick the amount and duration, see the full repayment schedule, and the money lands in your wallet immediately. Larger loans follow the full credit journey.',
         'The full journey has five stages. (1) APPLY — the customer submits purpose, amount, duration, disbursement method and an optional guarantor. (2) APPRAISAL — a Loan Officer scores the application using the 5C method (Character, Capacity, Capital, Collateral, Conditions), helped by an AI-assisted appraisal. (3) APPROVALS — the application passes four loan-officer checkpoints, then the 5C committee, then the Branch Manager for high value, and finally admin sign-off. (4) DISBURSEMENT — once approved, funds are released to the customer\'s wallet or MoMo in a single atomic transaction. (5) REPAYMENT — the customer pays daily or monthly per the schedule; officers follow up on arrears from their Portfolio page.',
@@ -99,6 +104,7 @@ export const gettingStartedGroup: ManualGroup = {
       id: 'security',
       title: 'Security & Your Account',
       summary: 'PIN hygiene, passwords, 2FA, sessions and notification controls.',
+      screenshot: '/manual/customer-settings.jpg',
       overview: [
         'Every money movement in iSusuPro is recorded in an append-only audit trail, and staff actions (approvals, journal entries, payouts) are logged with the actor and timestamp — nothing can be silently edited later.',
         'On your side: keep your PIN private, change it regularly from Settings, and enable Two-Factor Authentication where offered. Customers can manage notification channels (SMS, in-app, email) and alert types so they hear about every login and transaction.',
@@ -114,6 +120,7 @@ export const gettingStartedGroup: ManualGroup = {
       id: 'susu-ai-assistant',
       title: 'Susu AI — Your In-App Assistant',
       summary: 'The floating assistant that answers money questions in 6 Ghanaian languages, by voice.',
+      screenshot: '/manual/customer-ai-assistant.jpg',
       overview: [
         'Susu AI is the green button floating at the bottom-right of every portal. It answers questions about your real balances, susu rounds, loans and spending — grounded in your live data, so the figures it quotes are yours.',
         'It speaks six languages — English, Twi, Ga, Ewe, Hausa and Ghanaian Pidgin — and supports voice: hold the mic to ask by speech and hear the answer read back. Staff portals get tailored briefings too (e.g. a teller\'s morning drawer summary or a compliance triage list).',
@@ -128,6 +135,7 @@ export const gettingStartedGroup: ManualGroup = {
       id: 'getting-help',
       title: 'Getting Help in the App',
       summary: 'Where to find the manual, search it, download the PDF, and use the AI Page Guide.',
+      screenshot: '/manual/manual-page.jpg',
       overview: [
         'Two help surfaces are built into every portal. The Help & Manual page (bottom of the sidebar, or "More" on mobile) is the full documentation: Getting Started guides, a chapter for every portal, and a glossary. It opens focused on your own role, and you can switch to any other portal\'s chapter.',
         'Search the manual with the search bar at the top — it matches page titles, button labels, tips and FAQs, and shows the matching line for each result. The Download PDF button exports either the complete manual or just your own portal\'s chapter for offline reading and printing.',

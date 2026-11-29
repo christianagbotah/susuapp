@@ -27,6 +27,7 @@ export const accountantGroup: ManualGroup = {
       id: 'ledger',
       title: 'Ledger',
       summary: 'The double-entry journal: post, review and reverse entries with JV references.',
+      screenshot: '/manual/accountant-ledger.jpg',
       overview: [
         'Every money event in iSusuPro lands here as a double-entry journal item — debit account, credit account, amount, narration, reference and status. System-generated entries are marked Auto (JV-…); manual entries start as Draft.',
         'Post Journal Entry records a manual double entry; the system refuses an unbalanced entry (debits must equal credits). Posted entries are append-only — corrections are made by a reversal entry, never by editing history, so the audit trail stays intact.',
@@ -44,6 +45,7 @@ export const accountantGroup: ManualGroup = {
       id: 'statements',
       title: 'Statements',
       summary: 'Trial balance and financial statements straight from the chart of accounts.',
+      screenshot: '/manual/accountant-statements.jpg',
       overview: [
         'Statements build the live trial balance from the chart of accounts — every account with its debit or credit balance, and the net. Groups of accounts roll up into the statement sets: Assets, Liabilities, Equity, Revenue and Expenses.',
         'Choose the reporting period and open any account for its detail; totals (Total assets, Total liabilities, Total equity, Net income) verify the books balance.',
@@ -57,6 +59,7 @@ export const accountantGroup: ManualGroup = {
       id: 'reconciliation',
       title: 'Reconcile',
       summary: 'Match the books against bank and MoMo statements; close the difference.',
+      screenshot: '/manual/accountant-reconciliation.jpg',
       overview: [
         'Reconciliation compares your book balance against each external statement (bank accounts, MoMo settlement accounts). Statement balance, book balance and the difference are shown side by side.',
         'Work the unmatched items — outstanding deposits, unrecorded charges, timing differences — until the difference closes to zero, then close the reconciliation for the period.',
@@ -73,6 +76,7 @@ export const accountantGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Accountant profile, PIN and notification preferences.',
+      screenshot: '/manual/accountant-settings.jpg',
       overview: [
         'Your accountant profile (name, phone, email, assigned branch), your 6-digit PIN, and which alerts you receive.',
       ],
@@ -111,6 +115,7 @@ export const complianceGroup: ManualGroup = {
       id: 'aml-alerts',
       title: 'AML Alerts',
       summary: 'Investigate anti-money-laundering alerts and file suspicious transactions.',
+      screenshot: '/manual/compliance-officer-aml-alerts.jpg',
       overview: [
         'AML alerts are raised automatically by trigger rules — structuring just under reporting thresholds, rapid in-and-out movements, unusual patterns for the customer\'s profile. Each alert carries the customer, amount involved, suspicious pattern and risk level.',
         'Investigate the pattern, then either close the alert or escalate it by filing a Suspicious Transaction Report with the Financial Intelligence Centre. Everything is logged: who handled it, when, and what they decided.',
@@ -127,6 +132,7 @@ export const complianceGroup: ManualGroup = {
       id: 'str-reports',
       title: 'STR Register',
       summary: 'The register of suspicious transaction reports: filed, linked records, status.',
+      screenshot: '/manual/compliance-officer-str-reports.jpg',
       overview: [
         'Every STR filed with the Financial Intelligence Centre is kept in the register with the suspicion category, narrative, amount involved, reported date, filing status and the linked records behind it.',
         'The register is your evidence of compliance at inspection — every alert that became a filing, and every filing\'s outcome.',
@@ -139,6 +145,7 @@ export const complianceGroup: ManualGroup = {
       id: 'bog-returns',
       title: 'BoG Returns',
       summary: 'Bank of Ghana NBFRI returns: completion, due dates and submission.',
+      screenshot: '/manual/compliance-officer-bog-returns.jpg',
       overview: [
         'Non-Bank Financial Institution returns due to the Bank of Ghana are tracked here — return type, reporting period, due date, completion progress, status and preparer.',
         'Update completion as figures are gathered; submit before the due date. Notes capture anything the reviewer needs to know about a period.',
@@ -155,6 +162,7 @@ export const complianceGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Compliance officer profile, PIN and notification preferences.',
+      screenshot: '/manual/compliance-officer-settings.jpg',
       overview: [
         'Your compliance officer profile (name, phone, email, assigned branch), your 6-digit PIN, and which alerts you receive.',
       ],

@@ -461,10 +461,10 @@ function renderBody(
   const r = new BodyRenderer(doc, images, entries);
   for (const group of groups) {
     r.chapter(group.title, group.subtitle);
-    const shot = group.pages.find((p) => p.screenshot)?.screenshot;
-    r.screenshot(shot);
     for (const doc2 of group.pages) {
       r.docHeading(doc2.title, doc2.summary, group.title);
+      // Every documented page shows the real screen it describes
+      r.screenshot(doc2.screenshot);
       r.paragraphs(doc2.overview);
       if (doc2.actions && doc2.actions.length > 0) {
         r.subHeading('Buttons & what they do');

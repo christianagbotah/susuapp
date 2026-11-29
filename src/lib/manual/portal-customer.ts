@@ -30,6 +30,7 @@ export const customerGroup: ManualGroup = {
       id: 'susu',
       title: 'Susu',
       summary: 'Your susu groups, rounds, contributions and savings goals in one place.',
+      screenshot: '/manual/customer-susu.jpg',
       overview: [
         'The Susu page has two halves. "My Susu Groups" lists every group you belong to with its contribution frequency, total pool, current round and the next recipient. "Your Goals" tracks personal savings goals (e.g. Shop Rent Fund) with progress toward the target.',
         'Open any group to see its details — members, treasurer, branch, round progress bar and your next payout date. Each goal shows Saved vs Target with an On Track / Behind / Needs Attention status so you know instantly where you stand.',
@@ -52,6 +53,7 @@ export const customerGroup: ManualGroup = {
       id: 'loans',
       title: 'Loans',
       summary: 'Apply for a loan, watch it move through approval, and repay on schedule.',
+      screenshot: '/manual/customer-loans.jpg',
       overview: [
         'The Loans page lists every loan you have ever taken with status colour-coding — Pending, Approved/Active, Rejected or Repaid — plus totals for borrowed, outstanding and next payment.',
         'Loan Products are the shelves you shop from: Quick Susu Loan (instant, small), Business, Personal, Education, Emergency and Susu-backed loans, each with its own amount range, rate and term. Pick a product and the application dialog opens with the calculator ready.',
@@ -73,6 +75,7 @@ export const customerGroup: ManualGroup = {
       id: 'wallet',
       title: 'Wallet',
       summary: 'Your money in iSusuPro: balances, deposits, withdrawals and wallet activity.',
+      screenshot: '/manual/customer-wallet.jpg',
       overview: [
         'The Wallet page shows every wallet you hold, its balance, currency and provider, and marks your default wallet. The activity feed below lists every wallet transaction with type, counterparty, fee and balance-after.',
         'Money comes in through Quick Deposit (MoMo or card via Paystack/Hubtel) and goes out through Quick Withdraw — both show the fee and your balance-after before you confirm, so there are no surprises.',
@@ -91,6 +94,7 @@ export const customerGroup: ManualGroup = {
       id: 'transfers',
       title: 'Transfer',
       summary: 'Send money from your wallet to any MoMo number or bank account.',
+      screenshot: '/manual/customer-transfers.jpg',
       overview: [
         'The Transfer page moves money out of your wallet to other people. Pick the recipient by phone number or saved contact, choose the method (MTN MoMo, Telecel Cash, AT Money or bank transfer), enter the amount and a note.',
         'Every transfer gets a reference and a downloadable receipt. The fees panel is upfront — transfers to MoMo numbers are free — and the history below lists everything you sent, with totals for the month.',
@@ -108,6 +112,7 @@ export const customerGroup: ManualGroup = {
       id: 'budgeting',
       title: 'Budget',
       summary: 'Create budgets, log expenses and see where your money actually goes.',
+      screenshot: '/manual/customer-budgeting.jpg',
       overview: [
         'Budgeting has two sides: budgets (a pot of money allocated per category, e.g. Monthly Groceries ₵800) and expenses (every cedi you log against a category). Progress bars show Spent vs Allocated and warn when you go Over Budget.',
         'The analytics cards break your spending down by category, show your average daily spend, highest-spend day and top category — so by month-end you can see exactly where the money went and tighten next month\'s plan.',
@@ -126,6 +131,7 @@ export const customerGroup: ManualGroup = {
       id: 'airtime',
       title: 'Airtime',
       summary: 'Buy airtime and data bundles for any number, paid from your wallet.',
+      screenshot: '/manual/customer-airtime.jpg',
       overview: [
         'Top up credit for yourself or any Ghana number: choose the provider (MTN, Telecel, AT), pick the amount or a data bundle, and pay from your wallet instantly.',
         'Each purchase records the recipient, product, validity and a reference, and the history below shows everything you have bought with totals.',
@@ -142,6 +148,7 @@ export const customerGroup: ManualGroup = {
       id: 'bills',
       title: 'Bills',
       summary: 'Pay ECG, water, DSTV, school fees and other Ghanaian billers from one page.',
+      screenshot: '/manual/customer-bills.jpg',
       overview: [
         'Bills groups Ghanaian billers by category — Electricity (ECG), Water (GWCL), TV (DStv/GOtv), Internet, School Fees and more. Pick the biller, enter the account or customer number on your bill, and the amount is fetched or typed.',
         'Each payment carries a service fee (1.5%) shown before you confirm, and returns a payment receipt with a reference — plus a prepaid token for electricity, with a Copy token button so you can key it into your meter.',
@@ -159,6 +166,7 @@ export const customerGroup: ManualGroup = {
       id: 'ussd',
       title: 'USSD *713#',
       summary: 'Use iSusuPro from any phone with no data — the USSD short codes.',
+      screenshot: '/manual/customer-ussd.jpg',
       overview: [
         'Not every trader has data every day. Dial the iSusuPro short code (*713#) on any phone — smartphone or yahoo — to check balances, contribute to susu and repay loans straight from MoMo, with no internet needed.',
         'This page lists the available short codes with each menu path (e.g. *713*1# for balance) and shows the USSD simulator — try every menu on screen exactly as it appears on a basic phone. Menus are available in Twi, Ga, Ewe, Hausa and English.',
@@ -175,6 +183,7 @@ export const customerGroup: ManualGroup = {
       id: 'referrals',
       title: 'Refer',
       summary: 'Invite friends and earn ₵50 each — your code, your rewards, your history.',
+      screenshot: '/manual/customer-referrals.jpg',
       overview: [
         'Your referral code earns you ₵50 when a friend signs up with it and completes their KYC — they earn ₵50 too. The page shows your code, total referrals, how many registered, pending rewards and total earned.',
         'Share the code one tap via WhatsApp or SMS, or copy it for anything else. Rewards move from Pending to Successful once the friend\'s account is verified; there is no cap on referrals.',
@@ -193,6 +202,7 @@ export const customerGroup: ManualGroup = {
       id: 'transactions',
       title: 'History',
       summary: 'Every cedi in and out — filterable, searchable, disputable.',
+      screenshot: '/manual/customer-transactions.jpg',
       overview: [
         'The complete ledger of your account activity: deposits, withdrawals, transfers, susu contributions and payouts, loan payments, airtime and bills. Each row shows type, counterpart, amount, fee, balance-after and reference.',
         'Filter by type or status (Completed, Pending, Failed), or search by any word. Open any transaction for its full details — and if something looks wrong, the Dispute flow flags it to support with a reason.',
@@ -210,6 +220,7 @@ export const customerGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Your personal information, password, notifications and account controls.',
+      screenshot: '/manual/customer-settings.jpg',
       overview: [
         'Settings holds your personal information (name, phone, email, address, next of kin), your password, and your security and notification preferences.',
         'Notification Channels and Alert Types control exactly which events reach you (SMS, in-app, email) — deposits, payouts, loan reminders, security alerts. Verification Documents shows your KYC documents and their verification status.',

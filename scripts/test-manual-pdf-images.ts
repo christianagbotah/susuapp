@@ -36,12 +36,15 @@ const { writeFileSync } = await import('fs');
 const pdf = await buildManualPdf({ scope: 'full', portal: 'customer' });
 const buf = Buffer.from(pdf.output('arraybuffer'));
 writeFileSync('/tmp/render/manual-with-images.pdf', buf);
-console.log(`PDF with images: ${pdf.getNumberOfPages()} pages, ${(buf.length / 1024).toFixed(0)} KB`);
+
+// Every documented page embeds its screenshot — count the embedded images.
+const imageCount = (buf.toString('latin1').match(/\/Subtype\s*\/Image/g) ?? []).length;
+console.log(`PDF with images: ${pdf.getNumberOfPages()} pages, ${(buf.length / 1024).toFixed(0)} KB, ${imageCount} embedded images`);
 server.close();
-// 10 embedded JPEG screenshots (≈1.1MB) push the manual to ~45 pages and
-// roughly 1.5-3 MB. 34+ MB (raw PNG embeds) or <48-page counts are failures.
-if (pdf.getNumberOfPages() < 45 || buf.length < 1_500_000 || buf.length > 6_000_000) {
-  console.error('FAIL: unexpected PDF size/page count — check image embedding');
+// 64+ embedded JPEG screenshots (~60-100 KB each) push the manual to 60+
+// pages and roughly 4-8 MB. Tiny page counts or missing images are failures.
+if (imageCount < 64 || pdf.getNumberOfPages() < 60 || buf.length < 3_000_000 || buf.length > 9_000_000) {
+  console.error(`FAIL: expected 64+ embedded images / 60+ pages / 3-9 MB — got ${imageCount} images, ${pdf.getNumberOfPages()} pages, ${(buf.length / 1024).toFixed(0)} KB`);
   process.exit(1);
 }
-console.log('PASS: images embedded at a sane size');
+console.log('PASS: every page screenshot embedded at a sane size');

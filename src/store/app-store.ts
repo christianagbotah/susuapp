@@ -56,13 +56,23 @@ interface NavigationState {
 export const useNavigationStore = create<NavigationState>((set) => ({
   currentPortal: null,
   sidebarOpen: false,
-  setPortal: (portal) => set({ currentPortal: portal, sidebarOpen: false }),
+  setPortal: (portal) => {
+    // Remember the portal so the standalone /manual tab (same origin, new
+    // tab) can focus the reader's own role chapter.
+    if (typeof window !== 'undefined') {
+      try { localStorage.setItem('isusupro-portal', portal); } catch { /* private mode */ }
+    }
+    set({ currentPortal: portal, sidebarOpen: false });
+  },
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   logout: () => {
     // Clear the API session so the next login re-authenticates cleanly.
     if (typeof window !== 'undefined') {
-      try { localStorage.removeItem('isusupro-api-token'); } catch { /* private mode */ }
+      try {
+        localStorage.removeItem('isusupro-api-token');
+        localStorage.removeItem('isusupro-portal');
+      } catch { /* private mode */ }
     }
     // 1) Reset volatile per-portal session state in memory (seeded demo
     //    entities are intentionally kept so demo data survives re-login).

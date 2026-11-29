@@ -28,6 +28,7 @@ export const agentGroup: ManualGroup = {
       id: 'collections',
       title: 'Collections',
       summary: 'Work your daily route stop-by-stop: record cash, mark absentees, close the route.',
+      screenshot: '/manual/agent-collections.jpg',
       overview: [
         'Collections is the heart of the agent\'s day. Your active route lists every customer stop with the expected susu amount. At each stop you record the collected cash — or mark the customer absent with a required note.',
         'A route summary shows Total Expected, Total Collected and the gap, updating live as you work. Completed routes stay available with their full history, and every stop keeps a reference ID and visit notes.',
@@ -47,6 +48,7 @@ export const agentGroup: ManualGroup = {
       id: 'customers',
       title: 'Customers',
       summary: 'Your customer book: profiles, KYC capture with Ghana Card, and who is fully verified.',
+      screenshot: '/manual/agent-customers.jpg',
       overview: [
         'Every customer you serve has a profile here: phone, location, member-since, active susu groups and KYC level (Not Verified → Basic → Fully Verified). Search or filter to find anyone instantly.',
         'Opening a customer shows their full details and next of kin, and lets you capture their Ghana Card (front, back, selfie) for full verification — OCR reads the card and facial match scores the selfie.',
@@ -64,6 +66,7 @@ export const agentGroup: ManualGroup = {
       id: 'commissions',
       title: 'Commissions',
       summary: 'What you have earned: every commission line, payout schedule and pay dates.',
+      screenshot: '/manual/agent-commissions.jpg',
       overview: [
         'Every cedi you earn appears here — daily collection commissions, new-customer bonuses, loan referrals — with type, date and status (Pending or Paid).',
         'The Payout Schedule shows when pending commissions are paid (e.g. Friday, Apr 25) and the payment method (MTN MoMo). Totals update as you earn.',
@@ -79,6 +82,7 @@ export const agentGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Your profile, PIN, collection targets and working hours.',
+      screenshot: '/manual/agent-settings.jpg',
       overview: [
         'Agent settings cover your profile (name, phone, email, territory and assigned branch — the branch and code are read-only), your daily collection target, and your PIN.',
         'Working hours (Morning Collection / Evening Collection) tell the system when to expect your routes active. Biometric authentication lets you sign in on the road with a fingerprint.',
@@ -119,6 +123,7 @@ export const treasurerGroup: ManualGroup = {
       id: 'groups',
       title: 'Groups',
       summary: 'Manage each susu group: rounds, contributions and collection summary.',
+      screenshot: '/manual/treasurer-groups.jpg',
       overview: [
         'Every group has a card with its contribution amount, current round, total pool and the collection summary for the current round — who has contributed, who is pending, who is overdue.',
         'Round Management lets you advance a group to its next round once all contributions are in — the payout order rotates and the next recipient is announced to the members.',
@@ -135,6 +140,7 @@ export const treasurerGroup: ManualGroup = {
       id: 'payouts',
       title: 'Payouts',
       summary: 'Release susu pots to members by MoMo or bank, with receipts.',
+      screenshot: '/manual/treasurer-payouts.jpg',
       overview: [
         'The payout queue lists every scheduled susu payout with member, group, round, amount, method and status (Pending, Completed). Confirming a release sends the money to the member\'s MoMo number or bank account.',
         'Every completed payout keeps a payment receipt you can open or share — proof of exactly what was paid to whom, when and by which method.',
@@ -151,6 +157,7 @@ export const treasurerGroup: ManualGroup = {
       id: 'members',
       title: 'Members',
       summary: 'The member book: contribution history by group, who is overdue, who collected.',
+      screenshot: '/manual/treasurer-members.jpg',
       overview: [
         'Every member across your groups with their contribution history: amounts, dates, status (New, Active, Overdue) and which agent collected each contribution.',
         'Filters narrow by group or status, and search finds any member by name, phone or group. Total contributed per member tells you instantly who your most reliable savers are.',
@@ -167,6 +174,7 @@ export const treasurerGroup: ManualGroup = {
       id: 'reports',
       title: 'Reports',
       summary: 'Collection and payout reports per group, exportable for meetings and audit.',
+      screenshot: '/manual/treasurer-reports.jpg',
       overview: [
         'Two report sets: Contributions (expected vs collected, collection rate, overdue members, by group and member) and Payouts (processed, totals paid out, method and reference).',
         'Set the report period, drill into any group\'s detail, and Export Reports for the monthly meeting, the branch or the auditor.',
@@ -180,6 +188,7 @@ export const treasurerGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Treasurer profile, PIN, payout method defaults and small-payout auto-approval.',
+      screenshot: '/manual/treasurer-settings.jpg',
       overview: [
         'Treasurer settings hold your profile (name, phone, email, assigned branch), your PIN, and your default payout method.',
         'Auto-approve Small Payouts lets payouts below a threshold you set be released automatically instead of waiting for you — handy for trusted groups, and every auto-release is still logged and receipted.',
@@ -220,6 +229,7 @@ export const tellerGroup: ManualGroup = {
       id: 'counter',
       title: 'Counter',
       summary: 'Serve walk-ins: deposits, withdrawals and repayments with instant receipts.',
+      screenshot: '/manual/teller-counter.jpg',
       overview: [
         'The counter screen runs every walk-in transaction: look up the customer by phone or name, choose the service type (deposit, withdrawal, loan repayment, susu contribution), enter the amount and post.',
         'Fees and the total are calculated before posting, and a customer receipt is generated on completion — printed or shared by SMS/MoMo reference.',
@@ -237,6 +247,7 @@ export const tellerGroup: ManualGroup = {
       id: 'reconciliation',
       title: 'Reconcile',
       summary: 'Count your drawer against system totals and save the day\'s result.',
+      screenshot: '/manual/teller-reconciliation.jpg',
       overview: [
         'At close, Count Cash Drawer lets you enter the counted cash per denomination or category. The screen compares your Counted total against the System total (all channels — counter, MoMo, agent) and shows the Variance.',
         'A clean count (variance zero) closes the day; any difference must be explained in notes before saving. Saved counts are timestamped and kept for audit.',
@@ -253,6 +264,7 @@ export const tellerGroup: ManualGroup = {
       id: 'vault',
       title: 'Vault',
       summary: 'Request and track cash transfers between your drawer, the vault and the bank.',
+      screenshot: '/manual/teller-vault.jpg',
       overview: [
         'When your drawer holds too much (or too little) cash, request a transfer to or from the vault or bank. Each request shows direction, amount, bank, status, who requested it and who approved it.',
         'The status timeline tracks the request until the cash physically moves — nothing lands in your drawer without an approved transfer.',
@@ -266,6 +278,7 @@ export const tellerGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Teller profile, PIN and notification preferences.',
+      screenshot: '/manual/teller-settings.jpg',
       overview: [
         'Your teller profile (name, phone, email, assigned branch), your 6-digit PIN, and which system alerts you receive.',
       ],
@@ -304,6 +317,7 @@ export const fieldSupervisorGroup: ManualGroup = {
       id: 'agents',
       title: 'Agents',
       summary: 'Your agent roster: performance, float, KYC queue and status.',
+      screenshot: '/manual/field-supervisor-agents.jpg',
       overview: [
         'Every agent you supervise with their code, area, collection rate, customers, expected collections today and float balance. Status shows who is active, and Pending verify lists customers waiting on KYC review.',
         'Search by name, code or area to pull up any agent instantly.',
@@ -320,6 +334,7 @@ export const fieldSupervisorGroup: ManualGroup = {
       id: 'routes',
       title: 'Routes',
       summary: 'Assign and reassign collection routes when agents are absent or overloaded.',
+      screenshot: '/manual/field-supervisor-routes.jpg',
       overview: [
         'Every collection route with its stops, expected amounts and status (pending, collected, missed). When an agent is absent or a route is overloaded, reassign it in two taps.',
         'Reassignment keeps the day\'s collections moving and the audit trail shows exactly who covered which stops.',
@@ -333,6 +348,7 @@ export const fieldSupervisorGroup: ManualGroup = {
       id: 'spot-checks',
       title: 'Spot Checks',
       summary: 'Surprise checks that physical cash matches the app — with a rating.',
+      screenshot: '/manual/field-supervisor-spot-checks.jpg',
       overview: [
         'A spot check verifies an agent in the field: does the physical cash in hand equal the passbook plus app entries? Customers checked, receipts issued and cash matched are recorded, plus any issues found — one per line.',
         'Each check gets a rating (Excellent to Poor) and is timestamped with the agent and verifier. Spot checks are unannounced by design; the history keeps every result for patterns.',
@@ -350,6 +366,7 @@ export const fieldSupervisorGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Supervisor profile, PIN and notification preferences.',
+      screenshot: '/manual/field-supervisor-settings.jpg',
       overview: [
         'Your supervisor profile (name, phone, email, assigned branch), your 6-digit PIN, and which alerts you receive.',
       ],

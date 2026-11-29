@@ -659,6 +659,32 @@ export function AppLayout() {
       : 'iSusuPro Ghana — Micro Finance & Susu Platform';
   }, [activePageKey]);
 
+  // Deep link: /?page=<id> jumps straight to that page after login (used by
+  // the standalone /manual tab's "Open this page in the app" button).
+  React.useEffect(() => {
+    if (!currentPortal) return;
+    try {
+      const page = new URLSearchParams(window.location.search).get('page');
+      if (!page) return;
+      const stores: Record<string, { setActivePage: (p: string) => void }> = {
+        customer: customerStore,
+        agent: agentStore,
+        admin: adminStore,
+        treasurer: treasurerStore,
+        'branch-manager': branchManagerStore,
+        'loan-officer': loanOfficerStore,
+        teller: tellerStore,
+        'field-supervisor': fieldSupervisorStore,
+        accountant: accountantStore,
+        'compliance-officer': complianceStore,
+      };
+      const target = stores[currentPortal];
+      const known = getNavItems(currentPortal).some((n) => n.id === page);
+      if (target && known) target.setActivePage(page);
+      window.history.replaceState({}, '', '/');
+    } catch { /* SSR / private mode */ }
+  }, [currentPortal]);
+
   // Login state
   if (!currentPortal) {
     return <LoginPage />;
@@ -706,6 +732,12 @@ export function AppLayout() {
 
   // Navigation handler
   const handleNavigate = (page: string) => {
+    // The manual is a standalone tab at /manual — no app navigation.
+    if (page === 'manual') {
+      window.open('/manual', '_blank');
+      setSidebarOpen(false);
+      return;
+    }
     store.setActivePage(page);
     setSidebarOpen(false);
   };

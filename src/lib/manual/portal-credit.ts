@@ -28,6 +28,7 @@ export const branchManagerGroup: ManualGroup = {
       id: 'staff',
       title: 'Staff',
       summary: 'Every branch employee: roles, portal permissions, performance and records.',
+      screenshot: '/manual/branch-manager-staff.jpg',
       overview: [
         'The staff register lists every employee in the branch with their role, staff ID, joined date and performance score. Search by name, role or branch to find anyone.',
         'Each staff record shows which portal permissions they hold — so you always know who can approve what — and their performance trend for coaching conversations.',
@@ -44,6 +45,7 @@ export const branchManagerGroup: ManualGroup = {
       id: 'loan-approvals',
       title: 'Approvals',
       summary: 'Approve or reject high-value loans after appraisal and loan-officer review.',
+      screenshot: '/manual/branch-manager-loan-approvals.jpg',
       overview: [
         'High-value loans that pass appraisal and loan-officer checkpoints land here for branch-manager sign-off. Each file shows the applicant, requested amount, purpose, term, risk grade and the AI-assisted appraisal summary with the loan officer\'s recommendation.',
         'Approve releases the loan to disbursement; Reject requires a written rejection reason that is shown to the applicant — be specific and fair.',
@@ -61,6 +63,7 @@ export const branchManagerGroup: ManualGroup = {
       id: 'targets',
       title: 'Targets',
       summary: 'Set and track branch targets — collections, loans, MoMo value and attainment.',
+      screenshot: '/manual/branch-manager-targets.jpg',
       overview: [
         'Branch targets are the numbers the branch is judged by: collection value, loan disbursement value, MoMo transaction value and counts, each with a period and deadline window.',
         'Attainment bars show achieved-to-date against each target, per owner or team, so you can see early in the month which numbers are in danger.',
@@ -77,6 +80,7 @@ export const branchManagerGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Manager profile, PIN and notification preferences.',
+      screenshot: '/manual/branch-manager-settings.jpg',
       overview: [
         'Your branch manager profile (name, phone, email, assigned branch), your 6-digit PIN, and which system alerts you receive.',
       ],
@@ -115,6 +119,7 @@ export const loanOfficerGroup: ManualGroup = {
       id: 'pipeline',
       title: 'Pipeline',
       summary: 'Work applications stage by stage from New to Disbursed.',
+      screenshot: '/manual/loan-officer-pipeline.jpg',
       overview: [
         'Every application moves through stages — New → Field visit → Appraisal → 5C committee → Branch manager → Admin → Disbursed (or Rejected). The pipeline board lists applications per stage with requested amount, term, product and purpose.',
         'Advance Application moves a file to its next stage once its conditions are met — field visit done, documents received, appraisal scored. Notes are optional but valuable for whoever handles it next.',
@@ -132,6 +137,7 @@ export const loanOfficerGroup: ManualGroup = {
       id: 'appraisals',
       title: 'Appraisals',
       summary: 'Score applications with the 5C method, helped by an AI-assisted appraisal.',
+      screenshot: '/manual/loan-officer-appraisals.jpg',
       overview: [
         'Appraisals awaiting you are listed with applicant, amount, purpose and tenor. The appraisal scores the 5Cs — Character, Capacity, Capital, Collateral, Conditions — using field-visit facts: business type and location, existing loans and outstanding amounts, field notes.',
         'The AI-assisted appraisal proposes a total score, a recommendation and a recommended amount. You stay the decision-maker: adjust, then Approve, Reduce amount, or Reject with reasons.',
@@ -150,6 +156,7 @@ export const loanOfficerGroup: ManualGroup = {
       id: 'portfolio',
       title: 'Portfolio',
       summary: 'Every active loan you manage: outstanding, arrears days, PAR 30 and follow-ups.',
+      screenshot: '/manual/loan-officer-portfolio.jpg',
       overview: [
         'Your portfolio lists every disbursed loan with outstanding, repaid-to-date, last payment and arrears days. Classification (Current / In arrears / Default) and the branch-level PAR 30 tell you where the risk sits.',
         'Loans that slip are your follow-up list: log every contact attempt so the record shows what was done and when.',
@@ -166,6 +173,7 @@ export const loanOfficerGroup: ManualGroup = {
       id: 'settings',
       title: 'Settings',
       summary: 'Officer profile, PIN and notification preferences.',
+      screenshot: '/manual/loan-officer-settings.jpg',
       overview: [
         'Your loan officer profile (name, phone, email, assigned branch), your 6-digit PIN, and which alerts you receive.',
       ],
