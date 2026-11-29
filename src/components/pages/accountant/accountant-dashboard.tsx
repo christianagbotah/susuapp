@@ -1,4 +1,5 @@
 'use client';
+import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState } from 'react';
 import { useAccountantStore } from '@/store/staff-stores';
@@ -41,6 +42,7 @@ export function AccountantDashboard() {
 
   return (
     <div className="space-y-6">
+      <PayrollRunReview role="accountant"/>
       {/* Welcome */}
       <motion.div {...fadeUp}>
         <Card className="overflow-hidden border-0 bg-gradient-to-r from-slate-700 via-slate-800 to-zinc-800 text-white">
