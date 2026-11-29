@@ -170,7 +170,6 @@ import { ComplianceBogReturns } from '@/components/pages/compliance-officer/comp
 import { NotificationPanel, agentNotifications, adminNotifications, treasurerNotifications } from '@/components/shared/notification-panel';
 import { SusuAiChat } from '@/components/shared/susu-ai-chat';
 import { StaffSettings } from '@/components/shared/staff-settings';
-import { UserManual } from '@/components/pages/shared/user-manual';
 import { PageGuideAi } from '@/components/shared/page-guide-ai';
 import { staffNotifications } from '@/lib/staff-data';
 import { PwaProvider } from '@/components/shared/pwa-provider';
@@ -685,6 +684,28 @@ export function AppLayout() {
     } catch { /* SSR / private mode */ }
   }, [currentPortal]);
 
+  // Repair stale persisted navigation: the manual is a standalone /manual
+  // tab now, but the persisted staff stores can still carry
+  // activePage === 'manual' from a pre-standalone session. Reset those to
+  // the dashboard so the manual can never render inside the app chrome.
+  React.useEffect(() => {
+    const stores: Record<string, { setActivePage: (p: string) => void }> = {
+      customer: customerStore,
+      agent: agentStore,
+      admin: adminStore,
+      treasurer: treasurerStore,
+      'branch-manager': branchManagerStore,
+      'loan-officer': loanOfficerStore,
+      teller: tellerStore,
+      'field-supervisor': fieldSupervisorStore,
+      accountant: accountantStore,
+      'compliance-officer': complianceStore,
+    };
+    Object.entries(portalActivePages).forEach(([portal, page]) => {
+      if (page === 'manual') stores[portal]?.setActivePage('dashboard');
+    });
+  }, [activePageKey]);
+
   // Login state
   if (!currentPortal) {
     return <LoginPage />;
@@ -705,7 +726,11 @@ export function AppLayout() {
   };
   const store = storeMap[currentPortal];
   if (!store) return <LoginPage />;
-  const activePage = store.activePage;
+  // Staff stores persist their whole state, so a session from before the
+  // manual became a standalone /manual tab can rehydrate with
+  // activePage === 'manual' — no longer an in-app page. Sanitize here (the
+  // effect above repairs the persisted value).
+  const activePage = store.activePage === 'manual' ? 'dashboard' : store.activePage;
   const user = store.user;
   const initials = getInitials(user.name);
   const navItems = getNavItems(currentPortal);
@@ -744,10 +769,6 @@ export function AppLayout() {
 
   // Render current page
   const renderCurrentPage = () => {
-    // Help & Manual — one shared, searchable manual page across all portals
-    if (activePage === 'manual') {
-      return <UserManual portal={currentPortal} onNavigate={handleNavigate} />;
-    }
     switch (currentPortal) {
       case 'customer':
         switch (activePage) {
@@ -1029,9 +1050,8 @@ export function AppLayout() {
           hasBottomNav ? 'pb-20 lg:pb-0' : ''
         }`}>
           <div className="px-4 py-5 md:px-6 md:py-6 lg:px-8 lg:py-6 xl:px-10 max-w-7xl mx-auto w-full">
-            {/* Desktop page title (shown in top bar on mobile) — hidden on the
-                manual page, which renders its own header */}
-            {activePage !== 'manual' && <h2 className="hidden lg:block font-semibold text-xl mb-5">{pageTitle}</h2>}
+            {/* Desktop page title (shown in top bar on mobile) */}
+            <h2 className="hidden lg:block font-semibold text-xl mb-5">{pageTitle}</h2>
             <PageTransition pageKey={activePage}>
               {renderCurrentPage()}
             </PageTransition>
