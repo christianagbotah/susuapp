@@ -134,3 +134,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Statutory payroll reconciliation checkpoint
 - Saved-run read-only summary revalidates each immutable payslip, rejects duplicate employee IDs and corrupted deductions, reconciles gross/net, employee/employer pension, PAYE, Tier 1/Tier 2 and total employer cost, and groups Tier 2 liabilities by scheme. Draft summary and CSV export available in run review; no posting or settlement.
 - SSNIT/TIN identifiers, Tier 3 policies, provider-specific statutory layouts, reviewed approvals, actual journal liability posting, settlement evidence and formal filing remain outstanding.
+
+### Staff statutory references checkpoint
+- Effective-dated SSNIT and GRA taxpayer references with cross-staff conflict check, admin-managed form, masked history display, and audit records without personal reference values. Snapshot captures applicable references and explicitly unverified status; statutory summary flags missing identities. No agency verification, returns, or remittance. SQLite concurrency/database enforcement and institution isolation, identity-data encryption and access review remain outstanding before real staff data is used.
