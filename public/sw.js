@@ -1,15 +1,18 @@
 /* ============================================================
-   iSusuPro Ghana — Service Worker (PWA v2)
+   iSusuPro Ghana — Service Worker (PWA v3)
    Offline-first shell for Android/iOS (via PWA or Capacitor),
    Windows/macOS (via Tauri webview or browser install), and web.
    Strategy:
-     - App shell & static assets: cache-first with background refresh
-     - Next.js static chunks: stale-while-revalidate
+     - App shell: network-first, offline fallback
+     - Next.js static chunks (content-hashed URLs): stale-while-revalidate
+     - Images & other assets: network-first with cache fallback —
+       a URL like /manual/foo.jpg is NOT content-hashed, so serving it
+       cache-first would show outdated screenshots after every re-capture
      - API calls: network-only (financial data must be live)
      - Offline fallback: /offline.html
    ============================================================ */
 
-const VERSION = 'isusupro-v2';
+const VERSION = 'isusupro-v3';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 const OFFLINE_URL = '/offline.html';
@@ -66,12 +69,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets (Next.js chunks, fonts, images): stale-while-revalidate
-  if (
-    url.pathname.startsWith('/_next/static/') ||
-    url.pathname.startsWith('/_next/image') ||
-    /\.(css|js|woff2?|png|jpg|jpeg|svg|webp|ico)$/.test(url.pathname)
-  ) {
+  // Content-hashed Next.js chunks (URL changes when bytes change):
+  // stale-while-revalidate is safe and instant.
+  if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
       caches.open(ASSET_CACHE).then(async (cache) => {
         const cached = await cache.match(request);
@@ -82,6 +82,29 @@ self.addEventListener('fetch', (event) => {
           })
           .catch(() => cached);
         return cached || network;
+      })
+    );
+    return;
+  }
+
+  // Everything else (images, fonts, the manual screenshots, /_next/image
+  // variants): network-first — the reader always sees current bytes, and the
+  // cached copy is only the offline fallback.
+  if (
+    url.pathname.startsWith('/_next/image') ||
+    /\.(css|js|woff2?|png|jpg|jpeg|svg|webp|ico)$/.test(url.pathname)
+  ) {
+    event.respondWith(
+      caches.open(ASSET_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        try {
+          const response = await fetch(request);
+          if (response.ok) cache.put(request, response.clone()).catch(() => {});
+          return response;
+        } catch {
+          if (cached) return cached;
+          return Response.error();
+        }
       })
     );
   }

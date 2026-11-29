@@ -8,6 +8,28 @@ import { adminGroup } from './portal-admin';
 
 export * from './types';
 
+// ---------------------------------------------------------------------------
+// Screenshot URLs — cache-busted
+// ---------------------------------------------------------------------------
+
+/**
+ * Version of the screenshot set in `public/manual/`. Bump whenever the
+ * screenshots are re-taken: the version query makes every layer (browser
+ * cache, service worker, Next image optimizer) treat the new files as
+ * brand-new URLs, so no reader can ever be served a stale manual image.
+ */
+export const SCREENSHOT_VERSION = '2026-11-29-2';
+
+/**
+ * `/manual/foo.jpg` → `/manual/foo.jpg?v=2026-11-29-2`.
+ * Use for EVERY render of a manual screenshot (web viewer, AI Page Guide,
+ * PDF export) so all three load the same never-stale URL.
+ */
+export function screenshotSrc(path: string): string {
+  if (!path) return path;
+  return path.includes('?') ? path : `${path}?v=${SCREENSHOT_VERSION}`;
+}
+
 /** The complete manual, in reading order (PDF & sidebar follow this). */
 export const MANUAL_GROUPS: ManualGroup[] = [
   gettingStartedGroup,

@@ -36,6 +36,7 @@ import {
   groupForPortal,
   searchManual,
   manualStats,
+  screenshotSrc,
 } from '@/lib/manual';
 import type { ManualDoc, ManualGroup } from '@/lib/manual';
 
@@ -158,7 +159,7 @@ function DocView({
         <figure className="mb-5">
           <div className="rounded-xl overflow-hidden border bg-muted/40">
             <Image
-              src={doc.screenshot}
+              src={screenshotSrc(doc.screenshot)}
               alt={`${doc.title} — ${group.title} screenshot`}
               width={1440}
               height={900}

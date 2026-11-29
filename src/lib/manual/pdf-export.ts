@@ -20,6 +20,7 @@ import {
   MANUAL_UPDATED,
   groupForPortal,
   manualStats,
+  screenshotSrc,
 } from '.';
 import type { ManualGroup } from './types';
 
@@ -268,7 +269,7 @@ class BodyRenderer {
 
   screenshot(path: string | undefined, caption: string | undefined) {
     if (!path) return;
-    const img = this.images.get(path);
+    const img = this.images.get(screenshotSrc(path));
     if (!img) return;
     const d = this.doc;
     const w = CONTENT_W;
@@ -523,7 +524,7 @@ export async function buildManualPdf(options: ExportOptions): Promise<jsPDF> {
   // Preload screenshots once so both layout passes are identical
   const images = new Map<string, { data: string; format: 'PNG' | 'JPEG' }>();
   const paths = new Set<string>();
-  for (const g of groups) for (const p of g.pages) if (p.screenshot) paths.add(p.screenshot);
+  for (const g of groups) for (const p of g.pages) if (p.screenshot) paths.add(screenshotSrc(p.screenshot));
   await Promise.all([...paths].map(async (p) => {
     const img = await loadImage(p);
     if (img) images.set(p, img);

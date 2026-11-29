@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { getDocForPage, MANUAL_GROUPS } from '@/lib/manual';
+import { getDocForPage, MANUAL_GROUPS, screenshotSrc } from '@/lib/manual';
 import type { ManualDoc } from '@/lib/manual';
 
 /**
@@ -220,7 +220,7 @@ export function PageGuideAi({
                 <section className="px-4 pb-4">
                   <div className="rounded-xl overflow-hidden border bg-muted/40">
                     <Image
-                      src={doc.screenshot}
+                      src={screenshotSrc(doc.screenshot)}
                       alt={`${doc.title} screenshot`}
                       width={1440}
                       height={900}
