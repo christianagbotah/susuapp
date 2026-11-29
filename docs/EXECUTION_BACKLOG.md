@@ -150,3 +150,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Financial statement presentation checkpoint
 - Removed local-only statement finalization and misleading period-lock success. Sample statement cards, details, trial-balance illustration and CSV exports explicitly identify unverified sample content. Server-authoritative statements and approved accounting-period closure remain outstanding; no regulatory report may be submitted from sample data.
+
+### PostgreSQL compatibility checkpoint
+- Add isolated PostgreSQL 16 service to GitHub CI with ephemeral credentials and synthetic seed. Generate a CI-only schema from the canonical Prisma models, validate/generate/build, and run existing domain regressions. No deployment artifact from this job; preview continues on SQLite.
+- This tests engine compatibility, not data migration or production concurrency. Pending: versioned PostgreSQL migrations, copy and verify non-synthetic source data only in authorized environment, constraint/transaction stress testing, tenant-scoped schema, backups/restore, and controlled cutover.

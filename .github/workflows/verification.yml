@@ -54,6 +54,55 @@ jobs:
             ${{ runner.temp }}/isusu-preview.db
             ${{ runner.temp }}/isusu-api-SHA256SUMS
           if-no-files-found: error
+  postgres-domain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: isusu_ci
+          POSTGRES_PASSWORD: isusu_ci_ephemeral
+          POSTGRES_DB: isusu_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U isusu_ci -d isusu_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: mini-services/isusu-api
+    env:
+      DATABASE_URL: postgresql://isusu_ci:isusu_ci_ephemeral@127.0.0.1:5432/isusu_ci?schema=public
+      ISUSU_ALLOW_DEMO_SEED: '1'
+      JWT_SECRET: ci-only-ephemeral-key-not-for-deployment-0000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mini-services/isusu-api/package-lock.json
+      - run: npm ci
+      - name: Generate PostgreSQL schema from canonical models
+        run: python3 ../../scripts/prepare-postgres-ci-schema.py prisma/schema.prisma prisma/schema.postgresql.ci.prisma
+      - run: npx prisma validate --schema prisma/schema.postgresql.ci.prisma
+      - run: npx prisma generate --schema prisma/schema.postgresql.ci.prisma && npm run build
+      - name: Apply schema to disposable CI database and load synthetic fixtures
+        run: npx prisma db push --schema prisma/schema.postgresql.ci.prisma && npx ts-node --transpile-only src/data/seed-db.ts
+      - name: Domain regression on PostgreSQL
+        run: |
+          node dist/main.js > /tmp/isusu-pg-ci.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/isusu-pg-ci.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:4000/api/v1/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:4000/api/v1/health
+          python3 ../../scripts/test-domain-api.py
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

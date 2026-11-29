@@ -1,7 +1,7 @@
 // ============================================================
 // iSusuPro Ghana API — Domain Schema
-// Dev: SQLite (file DB). Production: swap provider to postgresql
-// and point DATABASE_URL at the cluster — no model changes needed.
+// SQLite synthetic preview; PostgreSQL compatibility is tested in isolated CI.
+// Production migration requires a separately verified data transfer and acceptance.
 //
 // Money rule: every monetary column is an INTEGER in pesewas
 // (GHS 1.00 = 100p). Conversion to GHS happens only at the API
