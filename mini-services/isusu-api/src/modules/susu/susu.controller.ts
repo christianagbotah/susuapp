@@ -1,12 +1,13 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpStatus, NotFoundException, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpStatus, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DataStoreService } from '../../data/data-store.service';
 import { prisma, toP, toGhs } from '../../data/persistence';
 import { JournalService } from '../../data/journal.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import {planCycle} from './cycle-plan';
 import { assessPayout } from './payout-readiness';
-import { ContributeDto, PayoutReadinessDto } from './dto/contribute.dto';
+import { ContributeDto, PayoutReadinessDto, CyclePlanDto } from './dto/contribute.dto';
 
 // Ghana uses UTC year-round. Weekly period begins Monday; a provisional
 // fixed-contribution policy until an approved group schedule is implemented.
@@ -33,6 +34,26 @@ export class SusuController {
 
   @Get('contributions')
   contributions(@CurrentUser('sub') userId:string) {return this.store.listContributionsFor(userId);}
+
+  @Get('groups/:id/planning-roster')
+  async planningRoster(@CurrentUser() user:{sub:string;role:string},@Param('id') id:string){
+    if(user.role!=='treasurer')throw new ForbiddenException('Treasurer access required');
+    return prisma.$transaction(async tx=>{
+      const m=await tx.susuMembership.findUnique({where:{groupId_userId:{groupId:id,userId:user.sub}},include:{group:true}});
+      if(!m||m.status!=='active'||m.role!=='treasurer')throw new NotFoundException('Managed group not found');
+      const members=await tx.susuMembership.findMany({where:{groupId:id,status:'active',user:{role:'customer'}},select:{user:{select:{id:true,name:true}}},orderBy:{userId:'asc'}});
+      const g=m.group;
+      const prior=await tx.contribution.count({where:{groupId:id}});
+      return {groupId:id,name:g.name,memberCount:g.memberCount,totalRounds:g.totalRounds,currentRound:g.currentRound,frequency:g.contributionFrequency,amountP:g.contributionAmountP,members:members.map(v=>v.user),canPlan:g.status==='active'&&g.currentRound===1&&prior===0&&members.length===g.memberCount&&g.totalRounds===g.memberCount&&members.length>=2&&members.length<=100,authorization:'not_authorized'};
+    });
+  }
+
+  @Post('cycle-plan-preview') @HttpCode(200)
+  async cyclePreview(@CurrentUser() user:{sub:string;role:string},@Body() dto:CyclePlanDto){
+    const roster=await this.planningRoster(user,dto.groupId);
+    if(!roster.canPlan)throw new BadRequestException('Group is not ready for new cycle planning; reconcile roster and prior collections');
+    try{return {...planCycle({members:roster.members.map(m=>m.id),order:dto.order,memberCount:roster.memberCount,totalRounds:roster.totalRounds,frequency:roster.frequency,amountP:roster.amountP,firstPeriod:dto.firstPeriod,periodsPerRound:dto.periodsPerRound,today:new Date().toISOString().slice(0,10)}),groupId:roster.groupId,status:'preview_not_saved'};}catch(e){throw new BadRequestException(e instanceof Error?e.message:'Invalid plan');}
+  }
 
   @Post('payout-readiness')
   @HttpCode(HttpStatus.OK)

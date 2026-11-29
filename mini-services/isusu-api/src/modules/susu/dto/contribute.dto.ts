@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsNumber, IsString, IsUUID, Max, Min, IsArray, ArrayMinSize, ArrayMaxSize, MaxLength } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsString, IsUUID, Max, Min, IsArray, ArrayMinSize, ArrayMaxSize, MaxLength } from 'class-validator';
 
 export class ContributeDto {
   @ApiProperty({ example: 'grp-001' })
@@ -24,4 +24,11 @@ export class PayoutReadinessDto {
   @IsString() @MaxLength(100) groupId: string;
   @IsString() @MaxLength(100) beneficiaryId: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(366) @IsString({each:true}) @MaxLength(10,{each:true}) periods: string[];
+}
+
+export class CyclePlanDto {
+ @IsString() @MaxLength(100) groupId:string;
+ @IsArray() @ArrayMinSize(2) @ArrayMaxSize(100) @IsString({each:true}) @MaxLength(100,{each:true}) order:string[];
+ @IsString() @MaxLength(10) firstPeriod:string;
+ @IsInt() @Min(1) @Max(366) periodsPerRound:number;
 }

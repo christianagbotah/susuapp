@@ -342,6 +342,16 @@ balance=main_balance_for(ama_token)
 s,r=call('POST','/susu/payout-readiness',pt,proposal)
 check('20c LEGACY-POOL-NOT-AUTHORIZED',s==200 and r.get('eligible') is False and 'ROSTER_NOT_RECONCILED' in r.get('reasons',[]) and r.get('authorization')=='not_authorized' and main_balance_for(ama_token)==balance)
 
+# Scoped read-only cycle planning rejects unreconciled legacy group rosters.
+s,r=call('GET','/susu/groups/grp-002/planning-roster',pt)
+check('20d PLAN-LEGACY-ROSTER-BLOCKED',s==200 and r.get('canPlan') is False and len(r.get('members',[]))==1)
+s,_=call('GET','/susu/groups/grp-001/planning-roster',pt)
+check('20e PLAN-UNMANAGED-GROUP-DENIED',s==404)
+s,_=call('GET','/susu/groups/grp-002/planning-roster',ama_token)
+check('20f PLAN-CUSTOMER-DENIED',s==403)
+s,_=call('POST','/susu/cycle-plan-preview',pt,{'groupId':'grp-002','order':['usr-001','usr-002'],'firstPeriod':(today+timedelta(days=7)).isoformat(),'periodsPerRound':1})
+check('20g LEGACY-CYCLE-PREVIEW-DENIED',s==400)
+
 # Authoritative contractual schedules and receipt reconciliation.
 s,schedule=call('GET',f'/loans/{loan_id}/schedule',ama_token)
 check('21 SCHEDULE-CLOSED-AND-RECONCILED',s==200 and schedule.get('status')=='available' and schedule.get('remainingP')==0 and schedule.get('arrearsP')==0 and len(schedule.get('receipts',[]))==2 and all(r['status']=='paid' for r in schedule.get('installments',[])))
