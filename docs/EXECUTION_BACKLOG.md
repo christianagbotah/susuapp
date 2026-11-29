@@ -137,3 +137,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Staff statutory references checkpoint
 - Effective-dated SSNIT and GRA taxpayer references with cross-staff conflict check, admin-managed form, masked history display, and audit records without personal reference values. Snapshot captures applicable references and explicitly unverified status; statutory summary flags missing identities. No agency verification, returns, or remittance. SQLite concurrency/database enforcement and institution isolation, identity-data encryption and access review remain outstanding before real staff data is used.
+
+### Rejected payroll correction checkpoint
+- Deployment ac57142 passed CI 46318615648, verified archives and additive migration preserving 21 original tables. Both services active; health OK; manual 200, payment gate 503 and payroll write gate 405.
+- Rejected runs support an append-only successor snapshot with distinct ID and revision number. Original calculation and review retained; only latest rejected draft eligible; one successor per rejected ID, independent review on replacement. UI displays revision and superseded status. No payout or accounting authorization. Current master-record correction restrictions remain; further controlled correction of same-month salary or statutory input is outstanding. CI and additive migration for correction table pending.
