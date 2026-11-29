@@ -87,11 +87,16 @@ jobs:
           cache-dependency-path: mini-services/isusu-api/package-lock.json
       - run: npm ci
       - name: Generate PostgreSQL schema from canonical models
-        run: python3 ../../scripts/prepare-postgres-ci-schema.py prisma/schema.prisma prisma/schema.postgresql.ci.prisma
-      - run: npx prisma validate --schema prisma/schema.postgresql.ci.prisma
-      - run: npx prisma generate --schema prisma/schema.postgresql.ci.prisma && npm run build
-      - name: Apply schema to disposable CI database and load synthetic fixtures
-        run: npx prisma db push --schema prisma/schema.postgresql.ci.prisma && npx ts-node --transpile-only src/data/seed-db.ts
+        run: python3 ../../scripts/prepare-postgres-ci-schema.py prisma/schema.prisma prisma/postgresql/schema.postgresql.ci.prisma
+      - run: npx prisma validate --schema prisma/postgresql/schema.postgresql.ci.prisma
+      - run: npx prisma generate --schema prisma/postgresql/schema.postgresql.ci.prisma && npm run build
+      - name: Apply versioned PostgreSQL migrations in disposable CI database
+        run: |
+          npx prisma migrate deploy --schema prisma/postgresql/schema.postgresql.ci.prisma
+          npx prisma migrate status --schema prisma/postgresql/schema.postgresql.ci.prisma
+          npx prisma migrate diff --from-schema-datasource prisma/postgresql/schema.postgresql.ci.prisma --to-schema-datamodel prisma/postgresql/schema.postgresql.ci.prisma --exit-code
+      - name: Load synthetic fixtures
+        run: npx ts-node --transpile-only src/data/seed-db.ts
       - name: Domain regression on PostgreSQL
         env:
           ISUSU_CI_POSTGRES_RACES: "1"

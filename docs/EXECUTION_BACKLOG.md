@@ -168,3 +168,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Statutory portal safeguards
 - Retired obsolete local annual PAYE calculator in GRA portal; directs to server salary calculator and embeds saved-run reconciliation. SSNIT portal also exposes saved payroll runs. Disabled simulated filing creation/submission in UI and store; sample receipts clearly identified as unverified. Formal return creation, statutory format approval and verified agency payment evidence remain open.
+
+### Versioned PostgreSQL migration checkpoint
+- Latest PostgreSQL CI 46322188720: 128 domain assertions passed, zero failures; recovery verified 26 tables and 133 synthetic rows with identical column, constraint and index definitions. SQLite and web also passed.
+- Generated initial PostgreSQL schema migration offline using Prisma 6.19.2, from empty to canonical datamodel. 26 CREATE TABLE statements, no DROP/TRUNCATE/DELETE statements. Migration lives in separate PostgreSQL directory; CI generates its schema beside the versioned migrations, applies them to disposable service, checks migration status and verifies no schema drift before seeding and regression. This is an empty-database baseline, not permission to apply it to an existing database. New CI result pending. Production data transfer and institution isolation still require separate acceptance.
