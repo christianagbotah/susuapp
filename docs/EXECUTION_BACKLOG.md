@@ -130,3 +130,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Payroll eligibility checkpoint
 - Explicit whole-month eligibility history per staff member: eligible, excluded, or requires review, with effective month and reason. Missing or unresolved decisions block draft-run preparation. Excluded staff are recorded in the snapshot without invented earnings; eligible staff must have salary and scheme details.
 - Admin eligibility form and history, accountant visibility of exclusions, regression fixtures for missing eligibility and explicit exclusion. This is a restricted full-month eligibility workflow, not complete employment lifecycle/prorating. Additive migration and CI pending.
+
+### Statutory payroll reconciliation checkpoint
+- Saved-run read-only summary revalidates each immutable payslip, rejects duplicate employee IDs and corrupted deductions, reconciles gross/net, employee/employer pension, PAYE, Tier 1/Tier 2 and total employer cost, and groups Tier 2 liabilities by scheme. Draft summary and CSV export available in run review; no posting or settlement.
+- SSNIT/TIN identifiers, Tier 3 policies, provider-specific statutory layouts, reviewed approvals, actual journal liability posting, settlement evidence and formal filing remain outstanding.
