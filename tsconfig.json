@@ -41,6 +41,7 @@
     "mini-services",
     "examples",
     "capacitor.config.ts",
-    "src-tauri"
+    "src-tauri",
+    "skills"
   ]
 }

@@ -258,7 +258,7 @@ export function LoginPage() {
         const matchedDemo = demoAccounts.find(
           (a) => !a.live && a.phone === normalizedPhone,
         );
-        if (matchedDemo && pin === DEMO_PIN) {
+        if (process.env.NODE_ENV !== 'production' && matchedDemo && pin === DEMO_PIN) {
           setSelectedId(matchedDemo.id);
           await demoLogin(true, matchedDemo.portal, matchedDemo);
           return;
@@ -282,7 +282,12 @@ export function LoginPage() {
         /* fall through to demo */
       }
       // 3) Offline → demo mode
-      await demoLogin(true);
+      if (process.env.NODE_ENV !== 'production' && pin === DEMO_PIN && demoAccounts.some(a => a.phone === normalizedPhone)) {
+        await demoLogin(true);
+      } else {
+        setIsLoading(false);
+        toast.error('Sign-in service unavailable. Please reconnect and retry.');
+      }
     }
   };
 
