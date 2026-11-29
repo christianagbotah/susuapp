@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react';
 import { useAdminExtendedStore } from '@/store/app-store';
 import { formatGHS, formatDate } from '@/lib/formatters';
+import {apiFetch} from '@/lib/api-client';
 import { motion } from 'framer-motion';
 import {
   Users, Wallet, Banknote, PlayCircle, CheckCircle, Eye,
@@ -88,6 +89,24 @@ export function AdminPayroll() {
 
   // ---- Local State ----
   const [activeTab, setActiveTab] = useState('runs');
+  const [draftOpen,setDraftOpen]=useState(false);
+  const [draftPeriod,setDraftPeriod]=useState('2026-11');
+  const [draftBasic,setDraftBasic]=useState('');
+  const [draftAllowance,setDraftAllowance]=useState('');
+  const [draftBusy,setDraftBusy]=useState(false);
+  const [draftResult,setDraftResult]=useState<Record<string,number>|null>(null);
+  const [draftError,setDraftError]=useState('');
+  async function calculateDraft(){
+    setDraftResult(null);setDraftError('');
+    const minor=(value:string)=>/^\d+(\.\d{1,2})?$/.test(value)?Math.round(Number(value)*100):NaN;
+    const basicP=minor(draftBasic),cashAllowancesP=minor(draftAllowance||'0');
+    if(!Number.isSafeInteger(basicP)||!Number.isSafeInteger(cashAllowancesP)){setDraftError('Enter nonnegative amounts to two decimal places.');return;}
+    setDraftBusy(true);
+    try{const params=new URLSearchParams({period:draftPeriod,basicP:String(basicP),cashAllowancesP:String(cashAllowancesP)});const r=await apiFetch<Record<string,number>>('/api/v1/payroll/draft-calculation?'+params);setDraftResult(r);}
+    catch{setDraftError('Calculation not confirmed. Check the period and pension earnings range or consult payroll support.');}
+    finally{setDraftBusy(false);}
+  }
+
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
   const [empStatusFilter, setEmpStatusFilter] = useState('all');
@@ -206,6 +225,8 @@ export function AdminPayroll() {
 
   return (
     <div className="space-y-6">
+      <Card><CardContent className="space-y-3 p-3 sm:p-4"><p className="text-sm font-semibold">Payroll preparation</p><p className="text-sm text-muted-foreground">Existing employee records and pay runs are sample data, not approved payroll. Use the server-calculated draft estimate for regular resident employees; no payment, filing or approval is performed.</p><Button variant="outline" className="max-w-full whitespace-normal h-auto min-h-10" onClick={()=>{setDraftResult(null);setDraftError('');setDraftOpen(true);}}>Calculate draft salary</Button></CardContent></Card>
+      <Dialog open={draftOpen} onOpenChange={setDraftOpen}><DialogContent className="max-w-xl"><DialogHeader><DialogTitle>Draft Ghana payroll calculation</DialogTitle><DialogDescription>September–December 2026 only. Regular monthly resident employee, cash salary and allowances, basic earnings between ₵587.80 and ₵69,000.00. Excludes special tax treatment and reliefs.</DialogDescription></DialogHeader><div className="space-y-3"><label className="block text-sm">Pay month<Input type="month" min="2026-09" max="2026-12" value={draftPeriod} disabled={draftBusy} onChange={e=>{setDraftPeriod(e.target.value);setDraftResult(null);}}/></label><label className="block text-sm">Basic salary (₵)<Input inputMode="decimal" value={draftBasic} disabled={draftBusy} onChange={e=>{setDraftBasic(e.target.value);setDraftResult(null);}}/></label><label className="block text-sm">Taxable cash allowances (₵)<Input inputMode="decimal" value={draftAllowance} disabled={draftBusy} onChange={e=>{setDraftAllowance(e.target.value);setDraftResult(null);}}/></label>{draftError&&<p role="alert" className="text-sm text-destructive">{draftError}</p>}{draftResult&&<div className="rounded-lg border p-3 space-y-2">{[['Gross pay','grossP'],['Employee pension','employeePensionP'],['Chargeable income','taxableP'],['PAYE','payeP'],['Net pay','netP'],['Employer pension','employerPensionP'],['SSNIT remittance','tier1P'],['Tier 2 remittance','tier2P'],['Total employer cost','employerCostP']].map(([label,key])=><div key={key} className="flex flex-wrap justify-between gap-2 text-sm"><span>{label}</span><span className="font-semibold">{formatGHS(draftResult[key]/100)}</span></div>)}<p className="text-xs text-muted-foreground">Draft only — statutory review and payroll approval still required.</p></div>}</div><DialogFooter><Button variant="outline" onClick={()=>setDraftOpen(false)}>Close</Button><Button disabled={draftBusy} onClick={()=>void calculateDraft()}>{draftBusy?'Calculating…':'Calculate'}</Button></DialogFooter></DialogContent></Dialog>
       {/* ===== Summary Stats Row ===== */}
       <div className="grid grid-cols-2 gap-3 lg:gap-4 sm:grid-cols-4">
         {summaryCards.map((card, i) => (
