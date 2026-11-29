@@ -52,3 +52,18 @@ Baseline: 81cbc8353cbb65095b28d4f323cb114d589b0787. First hardening slice: trans
 - Remove conflicting modal margins from all portal call sites; constrain shared dialog and alert dialog width and height, wrap labels and preserve close controls. Contain cards and table scroll areas.
 - Audit all ten portal menu views and the reported branch/agent dialogs through local browser fixture tests. Physical Android/iOS acceptance remains required.
 - Current Android/iOS packages use a remote Capacitor WebView; independently rendered native UI remains a separate backlog deliverable.
+
+## Commercial release gate — core web/API first
+Native mobile development and desktop packaging are deferred until financial acceptance. Keep the repository public and the deployed preview synthetic and read-only.
+
+- [ ] Lending: define explicit interest rate basis, repayment frequency, day count and fee policy; snapshot approved product terms; exact pesewa schedules with final-installment residual; independent appraisal and approval; atomic activation; partial repayment, early settlement, arrears and write-offs.
+- [ ] Member savings: institution and branch membership; collection receipts; savings and rotating group liabilities; payout entitlement; teller and agent cash custody; duplicate prevention and reconciled withdrawals.
+- [ ] Accounting: canonical chart of accounts, normal balances, source-linked journal entries, immutable operational reversals, period locks, trial balance, balance sheet, income statement, cash flow and general ledger-to-subledger reconciliation.
+- [ ] Treasury: durable payment intents, verified settlement evidence, reconciliation, refunds, payout approval, provider-specific test contracts and encrypted admin-configured secrets. No customer funds until verified.
+- [ ] Payroll and statutory reporting: persistent employee and pay-run records, effective-dated Ghana tax and SSNIT policies, approval, reconciliation and professional review.
+- [ ] Security: tenant isolation, scoped roles, revocable sessions, login throttling, access audit, data protection, masked credential configuration and key rotation.
+- [ ] Operations: PostgreSQL migration, backup/restore, concurrency and crash recovery tests, observability, accessible interfaces, physical-device UAT and accountant/compliance acceptance.
+
+Checkpoint: journal controls implemented at 0f66dae; backend verification passed in run 46306337502. Full portal layout audit (run 46305842661) covered 150 views and found six residual geometry failures; targeted corrections committed at dec8864 and require rerun. Do not claim the release is deployed or certified until evidence confirms it. Existing loan rules and local demo records are not approved production accounting policies.
+
+Platform decision: Android/iOS currently use Capacitor remote WebView; desktop uses Tauri remote bootstrap and Rust tray integration. After the financial API stabilizes, evaluate independently rendered cross-platform mobile UI, and a locally bundled desktop frontend with secure OS integration, printing, session locking and signed installers.
