@@ -105,6 +105,17 @@ jobs:
           done
           curl -fsS http://localhost:4000/api/v1/health
           python3 ../../scripts/test-domain-api.py
+      - name: Rehearse PostgreSQL backup and restore using synthetic records
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          test "$CI" = true
+          test -n "$ISUSU_POSTGRES_CI_CONTAINER"
+          umask 077
+          docker exec "$ISUSU_POSTGRES_CI_CONTAINER" pg_dump -U isusu_ci -d isusu_ci --format=custom --no-owner --no-privileges > "$RUNNER_TEMP/isusu-ci-restore.dump"
+          docker exec "$ISUSU_POSTGRES_CI_CONTAINER" createdb -U isusu_ci --template=template0 isusu_ci_restore
+          docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" pg_restore -U isusu_ci -d isusu_ci_restore --exit-on-error --no-owner --no-privileges < "$RUNNER_TEMP/isusu-ci-restore.dump"
+          python3 ../../scripts/verify-postgres-ci-restore.py
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

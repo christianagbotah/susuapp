@@ -160,3 +160,8 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### PostgreSQL concurrency checkpoint
 - Initial PostgreSQL 16 domain job in CI 46320830522 succeeded alongside the SQLite domain job. Compatibility proven for existing synthetic domain regressions, not production cutover.
 - Add concurrent correction/review requests in disposable PostgreSQL CI and assert one successful revision, one conflict, one persisted successor and one independent review. SQLite sequential regression retained. Results pending. Broader transaction concurrency, restore rehearsal and tenant separation remain open.
+
+### PostgreSQL recovery checkpoint
+- CI 46321062366 passed SQLite, PostgreSQL (concurrent revision/review tests), and web checks. Deployed checksum-verified SQLite preview runtime ccd0561 after backup and additive rehearsal; 26 original table counts preserved, both services active, manual 200, payment gate 503, payroll-write gate 405.
+- Loan quotation backend commit 2d74ecf passed both database domain jobs in run 46321769341; web pending at observation. Customer UI still has legacy estimate and requires completion; do not represent quotations as approved.
+- Add CI-only PostgreSQL custom-format backup/restore into a distinct disposable database, then compare all table contents by deterministic SHA-256 fingerprint and compare column, constraint and index definitions. No production database touched and no backup uploaded. CI result pending; production backup scheduling, encrypted retention and cutover rehearsal remain open.
