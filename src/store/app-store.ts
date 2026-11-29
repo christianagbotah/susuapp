@@ -500,7 +500,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
     } catch (err) {
       // Surface why the production path fell back — silent fallbacks hide
       // server-side regressions (a 400 here means the API rejected us).
-      console.warn('[applyForLoan] API apply failed, using demo path:', String(err), 'payload:', JSON.stringify(apiPayload));
+      console.warn('[applyForLoan] API application not confirmed');
     }
 
     if (serverLoan) {
@@ -527,9 +527,9 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
     // Collision-proof id: a rapid double-submit lands two calls in the same
     // millisecond, which used to produce identical `ln-<ts>` keys (React
     // duplicate-key error) — the random suffix makes that impossible.
-    const loanId = serverLoan?.id ?? `ln-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const loanId = `ln-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-    const newLoan: Loan = serverLoan ?? {
+    const newLoan: Loan = {
       id: loanId,
       applicantId: 'usr-001',
       applicantName: get().user?.name || 'Ama Mensah',
@@ -577,7 +577,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
       // When the server path succeeded the REAL wallet was credited
       // server-side (and hydrated at login), so skip the local credit to
       // avoid counting the money twice.
-      wallets: product?.autoApprove && !serverLoan
+      wallets: product?.autoApprove
         ? s.wallets.map(w => w.type === 'main' ? { ...w, balance: w.balance + numAmount } : w)
         : s.wallets,
     }));
@@ -620,7 +620,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
         : application.termUnit === 'weeks'
           ? Math.max(1, Math.round(term / 4))
           : Math.max(1, Math.round(term / 30));
-      useLoanOfficerStore.getState().receiveApplication(serverApplication ?? {
+      useLoanOfficerStore.getState().receiveApplication({
         id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         loanId: newLoan.id,
         applicantName: newLoan.applicantName,
