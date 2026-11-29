@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import { useCustomerStore } from '@/store/app-store';
 import { formatGHS, formatDate, getStatusColor, formatDuration, calculateLoanPayment } from '@/lib/formatters';
@@ -212,6 +212,20 @@ export function CustomerLoans() {
 
   // ---- Expanded row state ----
   const [expandedLoanId, setExpandedLoanId] = useState<string | null>(null);
+  type Schedule = {loanId:string;status:'available'|'unavailable';reason?:string;asOf?:string;remainingP?:number;arrearsP?:number;daysPastDue?:number;principalOutstandingP?:number;interestOutstandingP?:number;installments?:{number:number;dueDate:string;amountP:number;paidP:number;remainingP:number;status:string}[];receipts?:{id:string;reference:string;amountP:number;date:string}[]};
+  const [scheduleId,setScheduleId]=useState<string|null>(null);
+  const [schedule,setSchedule]=useState<Schedule|null>(null);
+  const [scheduleError,setScheduleError]=useState(false);
+  useEffect(()=>{
+    if(!scheduleId)return;
+    let cancelled=false;
+    setSchedule(null);setScheduleError(false);
+    apiFetch<Schedule>(`/api/v1/loans/${encodeURIComponent(scheduleId)}/schedule`).then(value=>{
+      if(!cancelled){if(value.loanId!==scheduleId)setScheduleError(true);else setSchedule(value);}
+    }).catch(()=>{if(!cancelled)setScheduleError(true);});
+    return ()=>{cancelled=true;};
+  },[scheduleId]);
+
 
   // ---- Apply dialog state ----
   const [applyDialogOpen, setApplyDialogOpen] = useState(false);
@@ -655,7 +669,7 @@ export function CustomerLoans() {
                                     {formatGHS(loan.amount)}
                                   </TableCell>
                                   <TableCell className="py-3.5 text-sm text-slate-600">
-                                    {loan.interestRate}% p.a.
+                                    {loan.interestRate}% (rate basis per contract)
                                   </TableCell>
                                   <TableCell className="hidden py-3.5 text-sm text-slate-600 sm:table-cell">
                                     {formatDuration(loan.term)}
@@ -806,6 +820,7 @@ export function CustomerLoans() {
                                         )}
                                       </div>
 
+                                      <Button variant="outline" className="mt-3 max-w-full whitespace-normal h-auto min-h-10" onClick={()=>setScheduleId(loan.id)}>View verified repayment schedule</Button>
                                       {/* Reject Reason */}
                                       {loan.status === 'rejected' && loan.rejectReason && (
                                         <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3">
@@ -858,7 +873,7 @@ export function CustomerLoans() {
                         label: 'Details',
                         icon: FileText,
                         bg: 'bg-blue-500',
-                        onClick: () => toggleExpand(loan.id),
+                        onClick: () => setScheduleId(loan.id),
                       },
                     ]}
                   >
@@ -1662,6 +1677,20 @@ export function CustomerLoans() {
             </DialogFooter>
           </DialogContent>
         )}
+      </Dialog>
+
+      <Dialog open={scheduleId!==null} onOpenChange={open=>{if(!open)setScheduleId(null);}}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Verified repayment schedule</DialogTitle><DialogDescription>Server-calculated contractual balances and recorded receipts. No unapproved penalties or rebates are included.</DialogDescription></DialogHeader>
+          {scheduleError ? <p role="alert">The server could not confirm this schedule. No estimated balances are displayed.</p> : !schedule || schedule.loanId!==scheduleId ? <p>Loading verified schedule…</p> : schedule.status!=='available' ? <p role="alert">{schedule.reason==='NOT_DISBURSED'?'A schedule becomes available after disbursement.':'This historical loan requires reconciliation before an authoritative schedule can be displayed.'}</p> : <div className="min-w-0 space-y-4">
+            <p className="text-sm text-muted-foreground">As of {schedule.asOf}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{[['Outstanding',schedule.remainingP],['Arrears',schedule.arrearsP],['Principal outstanding',schedule.principalOutstandingP],['Interest outstanding',schedule.interestOutstandingP]].map(([label,value])=><div key={String(label)} className="rounded-lg border p-3 min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="font-semibold break-words">{formatGHS(Number(value)/100)}</p></div>)}</div>
+            <p className="text-sm">Days past due: {schedule.daysPastDue}</p>
+            <div className="space-y-2">{schedule.installments?.map(row=><div key={row.number} className="rounded-lg border p-3 min-w-0 space-y-1"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium">Installment {row.number} · {row.dueDate}</span><Badge variant="outline">{row.status}</Badge></div><div className="flex flex-wrap justify-between gap-2 text-sm"><span>Due {formatGHS(row.amountP/100)}</span><span>Paid {formatGHS(row.paidP/100)}</span><span>Balance {formatGHS(row.remainingP/100)}</span></div></div>)}</div>
+            <h3 className="font-medium">Confirmed receipts</h3>{schedule.receipts?.length ? schedule.receipts.map(r=><div className="rounded-lg border p-3 min-w-0" key={r.id}><p className="font-medium">{formatGHS(r.amountP/100)} · {r.date.slice(0,10)}</p><p className="text-xs break-all text-muted-foreground">{r.reference}</p></div>):<p className="text-sm text-muted-foreground">No confirmed repayments yet.</p>}
+          </div>}
+          <DialogFooter><Button variant="outline" onClick={()=>setScheduleId(null)}>Done</Button></DialogFooter>
+        </DialogContent>
       </Dialog>
 
       {/* ---- MoMo Gateway Payment (loan repayment) ---- */}
