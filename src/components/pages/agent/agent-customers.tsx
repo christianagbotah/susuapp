@@ -505,11 +505,11 @@ export function AgentCustomers() {
                         <p className="text-xs text-muted-foreground">
                           Member since {formatDate(customer.memberSince)}
                         </p>
-                        <div className="flex gap-2 pt-1">
+                        <div className="grid grid-cols-2 min-w-0 gap-2 pt-1">
                           <Button
                             size="sm"
                             variant="outline"
-                            className="flex-1 min-h-[44px] lg:min-h-0"
+                            className="w-full min-w-0 min-h-[44px] h-auto whitespace-normal lg:min-h-0"
                             onClick={() => setSelectedCustomer(customer)}
                           >
                             <Eye className="mr-1 h-3.5 w-3.5" />
@@ -518,7 +518,7 @@ export function AgentCustomers() {
                           {needsKycVerification(customer) && (
                             <Button
                               size="sm"
-                              className="flex-1 min-h-[44px] lg:min-h-0 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white"
+                              className="w-full min-w-0 min-h-[44px] h-auto whitespace-normal lg:min-h-0 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white"
                               onClick={() => handleOpenKycVerify(customer)}
                             >
                               <Shield className="mr-1 h-3.5 w-3.5" />

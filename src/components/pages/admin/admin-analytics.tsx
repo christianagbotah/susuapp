@@ -129,7 +129,7 @@ export function AdminAnalytics() {
       </div>
 
       {/* Key Metrics */}
-      <div className="grid grid-cols-2 gap-3 lg:gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 min-w-0 gap-3 min-[480px]:grid-cols-2 lg:gap-4 xl:grid-cols-4">
         {keyMetrics.map((m, i) => (
           <motion.div key={m.label} custom={i} variants={fadeUp} initial="hidden" animate="visible">
             <Card className="mobile-card">
@@ -138,9 +138,9 @@ export function AdminAnalytics() {
                   <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${m.color}`}>
                     <m.icon className="h-5 w-5" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs text-muted-foreground">{m.label}</p>
-                    <p className="text-lg font-bold">{m.value}</p>
+                    <p className="text-lg font-bold [overflow-wrap:anywhere]">{m.value}</p>
                     <p className="text-xs text-emerald-600 dark:text-emerald-400">{m.change}</p>
                   </div>
                 </div>

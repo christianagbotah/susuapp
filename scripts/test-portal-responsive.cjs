@@ -24,7 +24,10 @@ const roles = [
     const check=async(tag)=>{
       await page.waitForTimeout(450);
       const m=await page.evaluate(()=>{const sc=document.querySelector('[data-testid="portal-scroll"]');const r=document.documentElement;const body=document.body;return {viewport:r.clientWidth,root:r.scrollWidth,body:body.scrollWidth,page:sc.clientWidth,scroll:sc.scrollWidth};});
-      if(m.root>m.viewport+1||m.body>m.viewport+1||m.scroll>m.page+1) failures.push(`${width} ${role} ${tag}: ${JSON.stringify(m)}`);
+      if(m.root>m.viewport+1||m.body>m.viewport+1||m.scroll>m.page+1) {
+        const offenders=await page.evaluate(()=>Array.from(document.querySelectorAll('[data-testid="portal-page"] *')).filter(el=>{const b=el.getBoundingClientRect(); return b.width>0&&b.right>document.documentElement.clientWidth+1&&!el.closest('[data-slot="table-container"],.overflow-x-auto');}).slice(0,15).map(el=>({tag:el.tagName,classes:typeof el.className==='string'?el.className.slice(0,120):'',right:Math.round(el.getBoundingClientRect().right)})));
+        failures.push(`${width} ${role} ${tag}: ${JSON.stringify(m)} offenders=${JSON.stringify(offenders)}`);
+      }
       count++;
     };
     const dialog=async(title)=>{
