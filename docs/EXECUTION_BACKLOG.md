@@ -86,3 +86,8 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Payout eligibility checkpoint
 - Evaluate explicit proposed periods, roster, beneficiary and configured amount against verified contribution transaction and two-sided journal evidence. Reject incomplete, duplicate, unrelated or legacy unreconciled collections and roster mismatches. Read-only treasurer-scoped assessment; a positive result is NOT payout authority.
 - Remove simulated payout completion, bulk completion and local round rotation from the treasurer interface. Pending: immutable approved cycle/round schedules and roster snapshots, independent maker-checker approval, once-only payout transaction, confirmed external settlement, next-round transition and positive end-to-end release tests. Existing synthetic groups are intentionally ineligible until reconciled.
+
+### Deployed QA and loan schedule checkpoint
+- Combined release 98e80a1 passed run 46309946611 and was deployed after verified backup and additive migration rehearsal. Both services active, HTTPS manual 200, payment gate 503, financial write gate 405. Existing synthetic records preserved; legacy memberships and quotes not inferred. Migration script cb986ad also passed CI.
+- Contractual schedule calculates exact installment balances, arrears and days past due in Ghana UTC; current receipts reconcile to cumulative principal and interest. Legacy or inconsistent records return explicit unavailable status. No penalty, grace period, rebate, restructure or automatic write-off assumed. UI integration and end-to-end CI required.
+- Server financial statement implementation remains open after blocked execution; do not treat mock statement totals as certified.

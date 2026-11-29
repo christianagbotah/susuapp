@@ -330,5 +330,15 @@ balance=main_balance_for(ama_token)
 s,r=call('POST','/susu/payout-readiness',pt,proposal)
 check('20c LEGACY-POOL-NOT-AUTHORIZED',s==200 and r.get('eligible') is False and 'ROSTER_NOT_RECONCILED' in r.get('reasons',[]) and r.get('authorization')=='not_authorized' and main_balance_for(ama_token)==balance)
 
+# Authoritative contractual schedules and receipt reconciliation.
+s,schedule=call('GET',f'/loans/{loan_id}/schedule',ama_token)
+check('21 SCHEDULE-CLOSED-AND-RECONCILED',s==200 and schedule.get('status')=='available' and schedule.get('remainingP')==0 and schedule.get('arrearsP')==0 and len(schedule.get('receipts',[]))==2 and all(r['status']=='paid' for r in schedule.get('installments',[])))
+s,_=call('GET',f'/loans/{loan_id}/schedule',kt)
+check('21b SCHEDULE-OTHER-CUSTOMER-BLOCKED',s==404)
+s,legacy=call('GET','/loans/ln-001/schedule',ama_token)
+check('21c LEGACY-SCHEDULE-NOT-INVENTED',s==200 and legacy.get('status')=='unavailable' and legacy.get('reason')=='LEGACY_QUOTE_NOT_RECONCILED')
+s,report=call('GET',f'/loans/{loan_id}/schedule',kwesi_token)
+check('21d ACCOUNTANT-SCHEDULE-ACCESS',s==200 and report.get('status')=='available' and report.get('paidP')==52500)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

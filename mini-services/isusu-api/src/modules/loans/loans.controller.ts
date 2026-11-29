@@ -29,6 +29,12 @@ export class LoansController {
     return this.loans.pipeline();
   }
 
+  @Get(':id/schedule')
+  @ApiOperation({summary:'Contractual installment schedule and repayment receipts; legacy exceptions are explicit'})
+  schedule(@CurrentUser() user:{sub:string;role:string},@Param('id') id:string) {
+    return this.loans.scheduleFor(id,user as never);
+  }
+
   @Post('apply')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Submit a loan application for review' })
