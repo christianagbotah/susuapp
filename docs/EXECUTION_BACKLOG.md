@@ -144,3 +144,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Salary correction checkpoint
 - Append-only same-effective-month salary amendments with correction reason and actor audit. Stored roster reports and new payroll revisions select latest amendment; source IDs captured. Historical runs remain unchanged. Admin form provides amendment history. No financial authority. Independent review required for new draft revisions; correction of eligibility, member IDs and statutory references remains outstanding.
+
+### Preview truthfulness checkpoint
+- Removed unsupported licensing identifier, transaction-security claims, member counts, transaction volume and USSD availability from login. Added explicit synthetic-data QA notices to login and all authenticated portal layouts. Regulatory approval and provider activation remain outstanding; no real customer/staff records or funds permitted in public preview. Browser layout CI pending.

@@ -358,7 +358,7 @@ export function LoginPage() {
             transition={{ delay: 0.18, duration: 0.5, ease: 'easeOut' as const }}
             className="mt-3 max-w-sm text-sm leading-relaxed text-white/65"
           >
-            Daily susu collections, micro-loans, MoMo floats and BoG-compliant reporting — one platform for branches, agents and their customers.
+            Designed for susu collections, microfinance, branch operations and statutory reporting. This is a synthetic-data testing release.
           </motion.p>
 
           <motion.ul
@@ -368,9 +368,9 @@ export function LoginPage() {
             className="mt-10 space-y-4 text-sm"
           >
             {[
-              { icon: ShieldCheck, text: 'Licensed by Bank of Ghana — BoG/MFI/2024/001' },
-              { icon: Lock, text: 'Bank-grade 256-bit encryption on every transaction' },
-              { icon: Smartphone, text: 'MTN MoMo · Telecel Cash · AT Money · USSD *713#' },
+              { icon: ShieldCheck, text: 'Regulatory acceptance required before live operations' },
+              { icon: Lock, text: 'Role-based access and server-side session controls' },
+              { icon: Smartphone, text: 'Payment integrations disabled in this preview' },
               { icon: Users, text: 'Built for susu groups, agents and branch teams' },
             ].map(({ icon: Icon, text }) => (
               <li key={text} className="flex items-center gap-3 text-white/85">
@@ -390,9 +390,9 @@ export function LoginPage() {
           className="relative z-10 grid grid-cols-3 gap-4 border-t border-white/10 pt-6"
         >
           {[
-            { value: '50k+', label: 'Members' },
-            { value: '₵12M+', label: 'Monthly susu volume' },
-            { value: '16', label: 'Regions covered' },
+            { value: 'QA', label: 'Testing environment' },
+            { value: 'Sample', label: 'Financial records' },
+            { value: 'Ghana', label: 'Target market' },
           ].map((stat) => (
             <div key={stat.label}>
               <p className="text-xl font-bold tracking-tight text-emerald-300">{stat.value}</p>
@@ -434,6 +434,8 @@ export function LoginPage() {
                 <p className="mt-1 text-sm text-muted-foreground">
                   Sign in to your iSusuPro account to continue
                 </p>
+
+                <div role="note" className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">QA preview — sample accounts only. Do not enter real customer, staff or payment information. Financial operations are disabled.</div>
 
                 {/* Phone Number with +233 prefix */}
                 <motion.div variants={formFieldVariants} className="mt-6 space-y-2">
@@ -592,7 +594,7 @@ export function LoginPage() {
             <Separator className="mx-auto mb-4 w-16" />
             <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <Shield className="h-3 w-3" />
-              Licensed by Bank of Ghana &bull; BoG/MFI/2024/001
+              Preview only &bull; No real financial transactions
             </p>
             <p className="mt-1 text-[10px] text-muted-foreground/60">
               Powered by iSusuPro &copy; {new Date().getFullYear()}

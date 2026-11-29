@@ -1045,6 +1045,8 @@ export function AppLayout() {
           </div>
         </div>
 
+        <div role="note" className="shrink-0 border-b border-amber-200 bg-amber-50 px-3 py-1 text-center text-[11px] font-medium leading-tight text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">QA preview · Sample data only · Financial operations disabled</div>
+
         {/* ---- Page Content ---- */}
         <div data-testid="portal-scroll" className={`flex-1 min-w-0 w-full max-w-full overflow-y-auto overflow-x-hidden no-pull-refresh ${
           hasBottomNav ? 'pb-20 lg:pb-0' : ''
