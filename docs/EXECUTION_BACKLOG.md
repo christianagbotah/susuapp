@@ -126,3 +126,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Draft payslip checkpoint
 - Server projection from immutable payroll snapshot validates the complete calculation and includes employee, period, earnings, mandatory pension, PAYE, net, employer contribution and Tier 2 provider/member ID. Reconciled draft only; no additional Tier 2 deduction. Admin/accountant access only.
 - Printable draft payslip with display branding, browser print/PDF option, explicit watermark/status. Company configuration is not yet authoritative employer identity; print on physical native devices remains unverified. Employee delivery, approved payslips and statutory submissions remain open.
+
+### Payroll eligibility checkpoint
+- Explicit whole-month eligibility history per staff member: eligible, excluded, or requires review, with effective month and reason. Missing or unresolved decisions block draft-run preparation. Excluded staff are recorded in the snapshot without invented earnings; eligible staff must have salary and scheme details.
+- Admin eligibility form and history, accountant visibility of exclusions, regression fixtures for missing eligibility and explicit exclusion. This is a restricted full-month eligibility workflow, not complete employment lifecycle/prorating. Additive migration and CI pending.
