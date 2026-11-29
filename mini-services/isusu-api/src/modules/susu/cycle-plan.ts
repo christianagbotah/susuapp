@@ -13,3 +13,15 @@ export function planCycle(input:{members:string[];order:string[];memberCount:num
  const rounds=order.map((beneficiaryId,i)=>({round:i+1,beneficiaryId,periods:Array.from({length:periodsPerRound},(_,j)=>dateAt(i*periodsPerRound+j)),expectedPoolP:poolP}));
  return {policy:'equal_fixed_rotation_draft_v1',authorization:'not_authorized',members:[...members].sort(),frequency,amountP,firstPeriod,periodsPerRound,rounds,totalExpectedP:poolP*totalRounds};
 }
+
+export type CycleSnapshot=ReturnType<typeof planCycle>;
+export function reconcileCycleSnapshot(snapshot:CycleSnapshot,current:{members:string[];memberCount:number;totalRounds:number;frequency:string;amountP:number}){
+ const rebuilt=planCycle({...current,order:snapshot.rounds.map(r=>r.beneficiaryId),firstPeriod:snapshot.firstPeriod,periodsPerRound:snapshot.periodsPerRound,today:'0000-01-01'});
+ if(JSON.stringify(rebuilt)!==JSON.stringify(snapshot))throw new RangeError('Authorized cycle no longer matches group');
+ return rebuilt;
+}
+export function scheduledRound(snapshot:CycleSnapshot,round:number,memberId?:string,periodKey?:string){
+ const row=snapshot.rounds.find(r=>r.round===round);
+ if(!row||memberId!==undefined&&!snapshot.members.includes(memberId)||periodKey!==undefined&&!row.periods.includes(periodKey))throw new RangeError('Outside authorized collection schedule');
+ return row;
+}

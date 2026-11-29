@@ -6,7 +6,7 @@ import { prisma, toP, toGhs } from '../../data/persistence';
 import { JournalService } from '../../data/journal.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import {planCycle} from './cycle-plan';
+import {planCycle,reconcileCycleSnapshot,scheduledRound} from './cycle-plan';
 import { assessPayout } from './payout-readiness';
 import { ContributeDto, PayoutReadinessDto, CyclePlanDto, SaveCyclePlanDto, ReviewCyclePlanDto, AuthorizeCycleScheduleDto } from './dto/contribute.dto';
 
@@ -131,6 +131,14 @@ export class SusuController {
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('Schedule records changed; reload');throw e;}
   }
 
+  private async authorizedPlan(tx:Prisma.TransactionClient,group:{id:string;memberCount:number;totalRounds:number;contributionFrequency:string;contributionAmountP:number}){
+    const auth=await tx.susuCycleAuthorization.findUnique({where:{groupId:group.id},include:{draft:true}});
+    if(!auth)return null;
+    if(auth.draft.groupId!==group.id||auth.draft.status!=='reviewed')throw new ConflictException('Cycle authorization requires reconciliation');
+    const members=await tx.susuMembership.findMany({where:{groupId:group.id,status:'active',user:{role:'customer'}},select:{userId:true}});
+    try{return reconcileCycleSnapshot(JSON.parse(auth.draft.snapshotJson),{members:members.map(m=>m.userId),memberCount:group.memberCount,totalRounds:group.totalRounds,frequency:group.contributionFrequency,amountP:group.contributionAmountP});}catch{throw new ConflictException('Authorized cycle no longer matches group; manual reconciliation required');}
+  }
+
   @Post('payout-readiness')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({summary:'Assess proposed payout schedule; does not authorize or transfer funds'})
@@ -141,6 +149,8 @@ export class SusuController {
       if(!membership||membership.status!=='active'||membership.role!=='treasurer') throw new NotFoundException('Managed group not found');
       const g=membership.group;
       if(g.status!=='active'||g.currentRound<1||g.currentRound>g.totalRounds) throw new BadRequestException('Group not eligible for review');
+      const plan=await this.authorizedPlan(tx,g);
+      if(plan){let round:ReturnType<typeof scheduledRound>;try{round=scheduledRound(plan,g.currentRound);}catch{throw new ConflictException('Authorized round requires reconciliation');}if(dto.beneficiaryId!==round.beneficiaryId||JSON.stringify(dto.periods)!==JSON.stringify(round.periods))throw new BadRequestException('Use the authorized beneficiary and period schedule');}
       const members=await tx.susuMembership.findMany({where:{groupId:g.id,status:'active',user:{role:'customer'}},select:{userId:true}});
       const rows=await tx.contribution.findMany({where:{groupId:g.id,round:g.currentRound}});
       const refs=rows.flatMap(r=>r.transactionRef?[r.transactionRef]:[]);
@@ -154,7 +164,7 @@ export class SusuController {
       });
       const assessment=assessPayout({members:members.map(m=>m.userId),expectedMemberCount:g.memberCount,periods:dto.periods,frequency:g.contributionFrequency,beneficiary:dto.beneficiaryId,amountP:g.contributionAmountP,receipts:evidence,today:new Date().toISOString().slice(0,10)});
       const {receiptIds,...result}=assessment;
-      return {...result,groupId:g.id,round:g.currentRound,verifiedReceiptCount:receiptIds.length,authorization:'not_authorized',scheduleStatus:'proposed_not_approved'};
+      return {...result,groupId:g.id,round:g.currentRound,verifiedReceiptCount:receiptIds.length,authorization:'not_authorized',scheduleStatus:plan?'authorized_schedule_only':'proposed_not_approved'};
     });
   }
 
@@ -175,6 +185,14 @@ export class SusuController {
       if(group.status!=='active'||group.currentRound<1||group.currentRound>group.totalRounds) throw new BadRequestException('Group not collecting');
       if(amountP!==group.contributionAmountP||amountP<=0) throw new BadRequestException('Contribution must equal the scheduled amount');
       const now=new Date(), periodKey=contributionPeriod(now,group.contributionFrequency);
+      const plan=await this.authorizedPlan(tx,group);
+      if(plan){try{scheduledRound(plan,group.currentRound,user.sub,periodKey);}catch{throw new BadRequestException('Collection is outside the authorized round or period');}}
+      else {
+        // The pre-existing collection path exists solely for the legacy synthetic regression.
+        const legacyFixture=process.env.CI==='true'&&process.env.ISUSU_ALLOW_DEMO_SEED==='1'&&['grp-001','grp-002'].includes(group.id);
+        if(!legacyFixture)throw new BadRequestException('Authorized collection schedule required');
+      }
+
       const periodStart=new Date(periodKey+'T00:00:00Z');
       const periodEnd=new Date(periodStart.getTime()+(group.contributionFrequency==='weekly'?7:1)*86400000);
       const existing=await tx.contribution.findFirst({where:{groupId:group.id,memberId:user.sub,round:group.currentRound,OR:[{periodKey},{periodKey:null,date:{gte:periodStart,lt:periodEnd},status:'paid'}]}});

@@ -383,6 +383,16 @@ s,r=call('POST','/susu/cycle-drafts/'+replacement_id+'/authorize-schedule',danie
 check('20s SCHEDULE-AUTHORIZED-NO-PAYOUT',s==200 and r.get('scheduleStatus')=='authorized' and r.get('payoutAuthority') is False)
 s,_=call('POST','/susu/cycle-drafts/'+replacement_id+'/authorize-schedule',daniel_token,{'note':'Synthetic duplicate authorization test'})
 check('20t DUPLICATE-SCHEDULE-AUTHORIZATION-DENIED',s==409)
+# The authorized start is in the future; payment and rotation remain unavailable.
+from uuid import uuid4
+before_cycle=main_balance_for(ama_token)
+s,_=call('POST','/susu/contribute',ama_token,{'groupId':'grp-cycle-qa','amount':12.5,'requestId':str(uuid4())})
+check('20u EARLY-COLLECTION-BLOCKED',s==400 and main_balance_for(ama_token)==before_cycle)
+s,_=call('POST','/susu/payout-readiness',pt,{'groupId':'grp-cycle-qa','beneficiaryId':'usr-002','periods':[next_monday]})
+check('20v ALTERNATE-BENEFICIARY-SCHEDULE-DENIED',s==400)
+s,r=call('POST','/susu/payout-readiness',pt,{'groupId':'grp-cycle-qa','beneficiaryId':'usr-001','periods':[next_monday,(date.fromisoformat(next_monday)+timedelta(days=7)).isoformat()]})
+check('20w AUTHORIZED-FUTURE-POOL-NOT-PAYABLE',s==200 and r.get('eligible') is False and r.get('scheduleStatus')=='authorized_schedule_only' and r.get('authorization')=='not_authorized')
+
 
 
 # Authoritative contractual schedules and receipt reconciliation.
