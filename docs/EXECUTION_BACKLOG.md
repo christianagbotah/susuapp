@@ -147,3 +147,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Preview truthfulness checkpoint
 - Removed unsupported licensing identifier, transaction-security claims, member counts, transaction volume and USSD availability from login. Added explicit synthetic-data QA notices to login and all authenticated portal layouts. Regulatory approval and provider activation remain outstanding; no real customer/staff records or funds permitted in public preview. Browser layout CI pending.
+
+### Financial statement presentation checkpoint
+- Removed local-only statement finalization and misleading period-lock success. Sample statement cards, details, trial-balance illustration and CSV exports explicitly identify unverified sample content. Server-authoritative statements and approved accounting-period closure remain outstanding; no regulatory report may be submitted from sample data.

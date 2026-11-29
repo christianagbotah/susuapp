@@ -650,9 +650,8 @@ export const useAccountantStore = create<AccountantState>()(
         });
         return { ok: true, mode: 'demo', reference: revReference };
       },
-      finalizeStatement: (id) => set((s) => ({
-        statements: s.statements.map((st) => (st.id === id ? { ...st, status: 'final' } : st)),
-      })),
+      // Sample statements cannot be finalized without authoritative server approval.
+      finalizeStatement: () => undefined,
       resolveUnmatched: (recId, description) => set((s) => ({
         reconciliations: s.reconciliations.map((r) =>
           r.id === recId

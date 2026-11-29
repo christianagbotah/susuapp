@@ -19,7 +19,7 @@ const statusBadge = (s: FinancialStatement['status']) => ({
 }[s]);
 
 export function AccountantStatements() {
-  const { statements, coa, finalizeStatement } = useAccountantStore();
+  const { statements, coa } = useAccountantStore();
   const [detail, setDetail] = useState<FinancialStatement | null>(null);
 
   const assets = coa.filter(a => a.type === 'asset');
@@ -34,10 +34,11 @@ export function AccountantStatements() {
 
   const download = (st: FinancialStatement) => {
     const lines: string[] = [
+      'SAMPLE DATA — NOT A FINANCIAL STATEMENT',
       'iSusuPro Ghana',
       `${st.name}`,
       `Period,"${st.period}"`,
-      `Status,"${st.status}"`,
+      `Status,"Unverified sample"`,
       `Prepared by,"${st.preparedBy}"`,
       '',
     ];
@@ -63,16 +64,17 @@ export function AccountantStatements() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${st.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${st.period.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+    a.download = `sample-${st.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${st.period.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    toast.success(`${st.name} exported`, { description: 'CSV downloaded — opens in Excel or Google Sheets.' });
+    toast.success(`Sample ${st.name} exported`, { description: 'CSV downloaded — opens in Excel or Google Sheets.' });
   };
 
   return (
     <div className="space-y-5">
+      <div role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Sample statement previews only. Opening balances, account classifications, ledger reconciliation, period closure and independent sign-off must be verified before official reporting. Finalization and regulatory submission are unavailable.</div>
       {/* Statement cards */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {statements.map((st, i) => (
@@ -88,7 +90,7 @@ export function AccountantStatements() {
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center justify-between text-sm font-semibold">
                   <span className="flex items-center gap-2"><FileSpreadsheet className="h-4 w-4 text-slate-600 dark:text-slate-300" /> {st.name}</span>
-                  <Badge className={`text-[10px] capitalize ${statusBadge(st.status)}`}>{st.status}</Badge>
+                  <Badge className={`text-[10px] capitalize ${statusBadge(st.status)}`}>Sample</Badge>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -108,13 +110,8 @@ export function AccountantStatements() {
                   </div>
                 )}
                 <div className="flex gap-2">
-                  {st.status === 'draft' && (
-                    <Button size="sm" className="min-h-[40px] flex-1 bg-emerald-600 hover:bg-emerald-700 touch-manipulation" onClick={(e) => { e.stopPropagation(); finalizeStatement(st.id); toast.success(`${st.name} marked final`, { description: 'Locked for the period; audit trail updated.' }); }}>
-                      <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Finalize
-                    </Button>
-                  )}
                   <Button size="sm" variant="outline" className="min-h-[40px] flex-1 touch-manipulation" onClick={(e) => { e.stopPropagation(); download(st); }}>
-                    <Download className="mr-1.5 h-3.5 w-3.5" /> Export CSV
+                    <Download className="mr-1.5 h-3.5 w-3.5" /> Export sample CSV
                   </Button>
                 </div>
               </CardContent>
@@ -126,7 +123,7 @@ export function AccountantStatements() {
       {/* Live account-type breakdown */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base font-semibold">October 2026 — Live Balances by Account Class</CardTitle>
+          <CardTitle className="text-base font-semibold">Sample balances by account class</CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {[
@@ -152,7 +149,7 @@ export function AccountantStatements() {
         <CardContent className="flex items-start gap-2 p-4">
           <Send className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
           <p className="text-xs text-blue-800 dark:text-blue-200">
-            Final statements feed the Branch Manager pack and the Compliance Officer&apos;s BoG prudential returns. Sign-off workflow: Accountant → Branch Manager → Board Finance Committee.
+            Proposed sign-off workflow: Accountant → Branch Manager → Board Finance Committee. No official statement or prudential return is generated or submitted from this sample screen.
           </p>
         </CardContent>
       </Card>
@@ -174,7 +171,7 @@ export function AccountantStatements() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-lg font-semibold">{detail.name}</p>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                    <Badge className={`text-[10px] capitalize ${statusBadge(detail.status)}`}>{detail.status}</Badge>
+                    <Badge className={`text-[10px] capitalize ${statusBadge(detail.status)}`}>Sample</Badge>
                     <span className="text-xs text-muted-foreground">prepared by {detail.preparedBy}</span>
                   </div>
                 </div>
@@ -186,7 +183,7 @@ export function AccountantStatements() {
                 </div>
                 <div className="rounded-lg border p-3">
                   <p className="text-xs text-muted-foreground">Status</p>
-                  <p className="text-sm font-medium capitalize">{detail.status}</p>
+                  <p className="text-sm font-medium capitalize">Unverified sample</p>
                 </div>
               </div>
               {detail.totalAssets !== undefined && (
@@ -226,7 +223,7 @@ export function AccountantStatements() {
               )}
               {detail.name === 'Trial Balance' && (
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Live trial balance (from chart of accounts)</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Illustrative trial balance (sample chart of accounts)</p>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="rounded-lg border p-3">
                       <p className="text-xs text-muted-foreground">Debit-balance accounts</p>
@@ -238,13 +235,13 @@ export function AccountantStatements() {
                     </div>
                   </div>
                   <p className={`flex items-center gap-2 rounded-lg p-3 text-xs ${tbDebits === tbCredits ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200' : 'bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-200'}`}>
-                    {tbDebits === tbCredits ? 'Dr = Cr — ledger is balanced.' : 'Dr ≠ Cr — investigate before close.'}
+                    {tbDebits === tbCredits ? 'Sample totals match; not a verified ledger.' : 'Sample totals differ; not a verified ledger.'}
                   </p>
                 </div>
               )}
               <DialogFooter>
                 <Button variant="outline" className="min-h-[40px] flex-1 touch-manipulation" onClick={() => download(detail)}>
-                  <Download className="mr-1.5 h-3.5 w-3.5" /> Download CSV
+                  <Download className="mr-1.5 h-3.5 w-3.5" /> Download sample CSV
                 </Button>
               </DialogFooter>
             </div>
