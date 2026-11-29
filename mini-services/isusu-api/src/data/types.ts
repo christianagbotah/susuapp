@@ -90,7 +90,7 @@ export interface Loan {
   purpose: string;
   creditScore: number;
   branch: string;
-  disbursementMethod: 'momo' | 'mtn' | 'telecel' | 'at' | 'bank';
+  disbursementMethod: 'momo' | 'mtn' | 'telecel' | 'at' | 'bank' | 'wallet';
   rejectionReason?: string;
   reviewedBy?: string;
   reviewDate?: string;

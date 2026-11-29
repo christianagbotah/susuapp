@@ -934,6 +934,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         body: JSON.stringify({ action: 'approve' }),
       });
     } catch {
+      if (process.env.NODE_ENV === 'production') return;
       /* demo loan or offline — local state continues */
     }
     const stamp = new Date().toISOString();
@@ -966,6 +967,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         body: JSON.stringify({ action: 'reject', reason }),
       });
     } catch {
+      if (process.env.NODE_ENV === 'production') return;
       /* demo loan or offline — local state continues */
     }
     const stamp = new Date().toISOString();
@@ -1007,6 +1009,7 @@ export const useAdminStore = create<AdminState>((set) => ({
       });
       serverBalance = res.walletBalance;
     } catch {
+      if (process.env.NODE_ENV === 'production') return;
       /* demo loan or offline — local mirror below */
     }
     set((s) => {

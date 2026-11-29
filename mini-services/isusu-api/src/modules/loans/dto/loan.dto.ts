@@ -61,13 +61,14 @@ export class ReviewLoanDto {
 }
 
 export class DisburseLoanDto {
-  @ApiProperty({ enum: ['momo', 'bank'] })
-  @IsIn(['momo', 'bank'])
-  method: 'momo' | 'bank';
+  @ApiProperty({ enum: ['wallet', 'momo', 'bank'] })
+  @IsIn(['wallet', 'momo', 'bank'])
+  method: 'wallet' | 'momo' | 'bank';
 
-  @ApiProperty({ example: '0241234567' })
+  @ApiProperty({ example: '0241234567', required: false })
+  @IsOptional()
   @IsString()
-  number: string;
+  number?: string;
 }
 
 export class AdvanceLoanDto {

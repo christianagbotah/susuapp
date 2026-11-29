@@ -67,3 +67,10 @@ Native mobile development and desktop packaging are deferred until financial acc
 Checkpoint: journal controls implemented at 0f66dae; backend verification passed in run 46306337502. Full portal layout audit (run 46305842661) covered 150 views and found six residual geometry failures; targeted corrections committed at dec8864 and require rerun. Do not claim the release is deployed or certified until evidence confirms it. Existing loan rules and local demo records are not approved production accounting policies.
 
 Platform decision: Android/iOS currently use Capacitor remote WebView; desktop uses Tauri remote bootstrap and Rust tray integration. After the financial API stabilizes, evaluate independently rendered cross-platform mobile UI, and a locally bundled desktop frontend with secure OS integration, printing, session locking and signed installers.
+
+### Lending and accounting checkpoint
+- Exact integer quote engine and regression cases: principal, interest, fee, net, residual, daily/weekly/month-end dates. Existing full-term flat rate is an explicit provisional catalog assumption, not approved commercial policy.
+- Persist immutable quote with application and audit in one transaction. Instant products remain pending; no automatic funding.
+- Internal wallet funding is distinct from provider settlement; external bank/MoMo requests fail closed until durable provider workflow. Wallet posting uses gross principal, net wallet liability and fee income as provisional chart-of-accounts treatment requiring accountant approval.
+- Schema adds nullable quote snapshot; old loans must be reviewed, not inferred or retroactively rewritten. Migration and UI integration pending before deployment.
+- Continue with authoritative repayment allocation, account mapping, interest recognition, approval atomicity, reconciliation, idempotency and PostgreSQL.

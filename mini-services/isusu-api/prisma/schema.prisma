@@ -127,6 +127,7 @@ model Loan {
   rejectionReason String?
   reviewedBy      String?
   reviewDate      String?
+  quoteJson       String? // immutable quote snapshot; legacy loans require review
   disbursedAt     DateTime?
   createdAt       DateTime @default(now())
 

@@ -3,12 +3,12 @@ import { prisma, toP, toGhs } from '../../data/persistence';
 import { DataStoreService } from '../../data/data-store.service';
 import { JournalService } from '../../data/journal.service';
 import { AuditService } from '../../data/audit.service';
-import { PipelineApplication, PipelineAppraisal, JwtPayload } from '../../data/types';
+import { quoteLoan, dueDate, LoanQuote, TermUnit } from './loan-quote';
+import { PipelineApplication, PipelineAppraisal, JwtPayload, JournalLineDto } from '../../data/types';
 
 const STAGE_ORDER = ['new', 'documents_pending', 'field_visit', 'appraisal', 'recommended'] as const;
 
-const MOMO_FLOAT = '1020 MTN MoMo Float';
-const GCB_BANK = '1030 GCB Bank';
+const MEMBER_WALLET = '2030 Member Wallet Liability';
 const LOAN_PORTFOLIO = '1040 Loan Portfolio';
 const FEE_INCOME = '4020 Loan Interest & Fee Income';
 
@@ -20,10 +20,6 @@ export class LoansService {
     private readonly audit: AuditService,
   ) {}
 
-  private cashAccount(method: string): string {
-    return method === 'bank' ? GCB_BANK : MOMO_FLOAT;
-  }
-
   async listFor(user: Pick<JwtPayload, 'sub' | 'role'>) {
     if (user.role === 'admin' || user.role === 'accountant' || user.role === 'compliance_officer') {
       return this.store.listLoans();
@@ -31,10 +27,10 @@ export class LoansService {
     return this.store.listLoansFor(user.sub);
   }
 
-  /** Customer applies. Reviewed products open a pipeline entry; instant products disburse on the spot. */
+  /** Customer applies. All products open an application; funds require a separate approved action. */
   async apply(user: JwtPayload, dto: { productId?: string; type: string; amount: number; termMonths: number; purpose: string; disbursementMethod?: 'momo' | 'mtn' | 'telecel' | 'at' | 'bank'; disbursementPhone?: string; guarantorName?: string; guarantorPhone?: string }) {
-    if (user.role !== 'customer' && user.role !== 'agent') {
-      throw new ForbiddenException('Only customers (or agents on behalf of customers) can apply for loans');
+    if (user.role !== 'customer') {
+      throw new ForbiddenException('Only authenticated customers can apply for their own loans');
     }
     const product = dto.productId
       ? await prisma.loanProduct.findUnique({ where: { id: dto.productId } })
@@ -52,87 +48,24 @@ export class LoansService {
 
     const applicant = await this.store.findUserById(user.sub);
     const creditScore = 55 + Math.min(Math.round(applicant?.kycLevel === 'full' ? 20 : 8), 25);
-    const fee = Math.round(amountGhs * product.processingFeePercent) / 100;
-    const method: 'momo' | 'mtn' | 'telecel' | 'at' | 'bank' = dto.disbursementMethod ?? 'momo';
-    const perPeriod = Math.round((amountGhs * (1 + product.interestRate / 100)) / dto.termMonths * 100) / 100;
-
-    const loan = await this.store.createLoan({
-      applicantId: user.sub,
-      applicantName: user.name,
-      applicantPhone: user.phone,
-      type: product.autoApprove ? 'personal' : (dto.type as 'business'),
-      amount: amountGhs,
-      interestRate: product.interestRate,
-      term: dto.termMonths,
-      termUnit: product.termUnit as 'months' | 'weeks' | 'days',
-      status: product.autoApprove ? 'approved' : 'pending',
-      monthlyPayment: perPeriod,
-      remainingBalance: amountGhs,
-      totalPaid: 0,
-      nextPaymentDate: '',
-      startDate: '',
-      endDate: '',
-      purpose: dto.purpose,
-      creditScore,
-      branch: applicant?.branch || 'Accra Central',
-      disbursementMethod: method,
+    const method = dto.disbursementMethod ?? 'momo';
+    let quote: LoanQuote;
+    try { quote = quoteLoan(toP(amountGhs), product.interestRate, product.processingFeePercent, dto.termMonths, product.termUnit as TermUnit); }
+    catch { throw new BadRequestException('Invalid loan product or quote'); }
+    // Applications are not disbursements. Even instant products require approved policy and funding authority.
+    return prisma.$transaction(async tx => {
+      const loan = await this.store.createLoan({
+        applicantId:user.sub, applicantName:user.name, applicantPhone:user.phone, type:dto.type as 'business',
+        amount:amountGhs, interestRate:product.interestRate, term:quote.term, termUnit:quote.unit,
+        status:'pending', monthlyPayment:toGhs(quote.installments[0].amountP), remainingBalance:toGhs(quote.totalDueP), totalPaid:0,
+        nextPaymentDate:'', startDate:'', endDate:'', purpose:dto.purpose, creditScore,
+        branch:applicant?.branch || 'Accra Central', disbursementMethod:method,
+      }, tx);
+      await tx.loan.update({where:{id:loan.id},data:{quoteJson:JSON.stringify(quote)}});
+      const row=await tx.loanApplication.create({data:{loanId:loan.id,applicantId:user.sub,applicantName:user.name,phone:user.phone,productName:product.name,amountP:quote.principalP,tenorMonths:quote.term,purpose:dto.purpose,stage:'new',branch:loan.branch,dailyRate:quote.unit==='days'?toGhs(quote.installments[0].amountP):null}});
+      await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'loan.apply',entityType:'loan',entityId:loan.id,detail:JSON.stringify({productId:product.id,applicationId:row.id,quote})}});
+      return {loan, application:this.mapApplication(row), quote};
     });
-
-    let application: PipelineApplication | undefined;
-    let walletBalance: number | undefined;
-    const journalEntryNos: string[] = [];
-
-    if (product.autoApprove) {
-      // Instant product: money moves now — ONE atomic transaction covers
-      // the wallet credit, the txn record, the loan stamp and both journal
-      // entries. Audit writes follow after the commit.
-      const net = Math.round((amountGhs - fee) * 100) / 100;
-      const cash = this.cashAccount(method);
-      const txn = await prisma.$transaction(async (tx) => {
-        const credit = await this.store.credit(user.sub, amountGhs, {
-          type: 'loan_disbursement',
-          description: `Instant loan disbursed — ${product.name}`,
-          reference: this.store.generateReference(),
-          category: 'Loan',
-          counterpartName: method === 'bank' ? 'Bank transfer' : 'MTN MoMo',
-        }, 'loan_disbursement', tx);
-        await tx.loan.update({ where: { id: loan.id }, data: { disbursedAt: new Date() } });
-        const entry = await this.journal.post(
-          'system', `Loan disbursed — ${user.name} (${product.name})`, 'loan_disbursement',
-          [{ account: LOAN_PORTFOLIO, debit: net, memo: `${product.name} principal (net of fee)` },
-           { account: cash, credit: net, memo: 'Disbursement via ' + (method === 'bank' ? 'GCB Bank' : 'MTN MoMo') }],
-          undefined, tx,
-        );
-        journalEntryNos.push(entry.entryNo);
-        if (fee > 0) {
-          const feeEntry = await this.journal.post(
-            'system', `Processing fee — ${user.name} (${product.name})`, 'loan_disbursement',
-            [{ account: cash, debit: fee, memo: 'Fee collected at source' },
-             { account: FEE_INCOME, credit: fee, memo: 'Processing fee income' }],
-            undefined, tx,
-          );
-          journalEntryNos.push(feeEntry.entryNo);
-        }
-        return credit;
-      });
-      walletBalance = txn.balanceAfter;
-      await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'loan.apply', 'loan', loan.id, { product: product.name, amount: amountGhs, instant: true });
-      await this.audit.log({ id: 'system', name: 'system', role: 'system' }, 'loan.disburse', 'loan', loan.id, { amount: amountGhs, fee, method, reference: txn.reference });
-    } else {
-      // Reviewed product: open the officer pipeline entry
-      const row = await prisma.loanApplication.create({
-        data: {
-          loanId: loan.id, applicantId: user.sub, applicantName: user.name, phone: user.phone,
-          productName: product.name, amountP: toP(amountGhs), tenorMonths: dto.termMonths,
-          purpose: dto.purpose, stage: 'new', branch: applicant?.branch || 'Accra Central',
-          dailyRate: product.repaymentFrequency === 'daily' ? Math.round(amountGhs * (1 + product.interestRate / 100) / dto.termMonths * 100) / 100 : null,
-        },
-      });
-      application = this.mapApplication(row);
-      await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'loan.apply', 'loan', loan.id, { product: product.name, amount: amountGhs, applicationId: row.id });
-    }
-
-    return { loan, application, walletBalance, journalEntryNos: journalEntryNos.length ? journalEntryNos : undefined };
   }
 
   /** Officer pipeline — applications under review with appraisals and BM decisions. */
@@ -246,6 +179,8 @@ export class LoansService {
     if (loan.status !== 'pending') throw new BadRequestException(`Loan is already ${loan.status}`);
 
     if (dto.action === 'approve') {
+      const application = await prisma.loanApplication.findUnique({where:{loanId},include:{approval:true,appraisals:{orderBy:{createdAt:'desc'},take:1}}});
+      if (!application || application.stage !== 'approved' || application.approval?.status !== 'approved' || application.appraisals[0]?.recommendation !== 'approve') throw new BadRequestException('Approved appraisal and branch decision required');
       const updated = await this.store.updateLoan(loanId, { status: 'approved', reviewedBy: user.name, reviewDate: new Date().toISOString() });
       await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'loan.approve', 'loan', loanId, { amount: loan.amount, product: loan.type });
       return updated;
@@ -260,74 +195,30 @@ export class LoansService {
   }
 
   /** Admin disburses an approved loan — the only path that moves money for reviewed products. */
-  async disburse(loanId: string, user: JwtPayload, dto: { method: 'momo' | 'bank'; number: string }) {
-    const loan = await this.store.findLoan(loanId);
-    if (!loan) throw new NotFoundException('Loan not found');
-    if (loan.status === 'active') throw new BadRequestException('Loan already disbursed — double payout blocked');
-    if (loan.status !== 'approved') throw new BadRequestException(`Loan must be approved before disbursement (status: ${loan.status})`);
-
-    const product = await prisma.loanProduct.findFirst({ where: { name: { contains: loan.type }, isActive: true } })
-      ?? await prisma.loanProduct.findFirst({ where: { autoApprove: false, isActive: true } });
-    const feePercent = product?.processingFeePercent ?? 0;
-    const fee = Math.round(loan.amount * feePercent) / 100;
-    const net = Math.round((loan.amount - fee) * 100) / 100;
-
-    const start = new Date();
-    const end = new Date(); end.setMonth(end.getMonth() + loan.term);
-    const next = new Date(); next.setMonth(next.getMonth() + 1);
-    const cash = this.cashAccount(dto.method);
-    const journalEntryNos: string[] = [];
-
-    // ONE atomic transaction: wallet credit, txn record, loan activation,
-    // pipeline stage and journal entries commit together or not at all.
-    const txn = await prisma.$transaction(async (tx) => {
-      const credit = await this.store.credit(loan.applicantId, loan.amount, {
-        type: 'loan_disbursement',
-        description: `Loan disbursed — ${loan.type} loan`,
-        reference: this.store.generateReference(),
-        category: 'Loan',
-        counterpartName: dto.method === 'bank' ? `GCB Bank ${dto.number}` : `MTN MoMo ${dto.number}`,
-      }, 'loan_disbursement', tx);
-      const updated = await this.store.updateLoan(loanId, {
-        status: 'active',
-        startDate: start.toISOString().slice(0, 10),
-        endDate: end.toISOString().slice(0, 10),
-        nextPaymentDate: next.toISOString().slice(0, 10),
-        disbursedAt: new Date().toISOString(),
-        remainingBalance: loan.amount,
-      }, tx);
-      const entry = await this.journal.post(
-        user.name, `Loan disbursement — ${loan.applicantName} (${loan.type})`, 'loan_disbursement',
-        [{ account: LOAN_PORTFOLIO, debit: net, memo: `${loan.type} loan principal (net of fee)` },
-         { account: cash, credit: net, memo: `Disbursement via ${dto.method === 'bank' ? 'GCB Bank' : 'MTN MoMo'} ${dto.number}` }],
-        user.sub, tx,
-      );
-      journalEntryNos.push(entry.entryNo);
-      if (fee > 0) {
-        const feeEntry = await this.journal.post(
-          user.name, `Processing fee — ${loan.applicantName} (${loan.type})`, 'loan_disbursement',
-          [{ account: cash, debit: fee, memo: 'Fee collected at source' },
-           { account: FEE_INCOME, credit: fee, memo: 'Processing fee income' }],
-          user.sub, tx,
-        );
-        journalEntryNos.push(feeEntry.entryNo);
-      }
-      const appRow = await tx.loanApplication.findUnique({ where: { loanId } });
-      if (appRow) {
-        await tx.loanApplication.update({ where: { id: appRow.id }, data: { stage: 'disbursed' } });
-        await tx.loanApprovalRequest.updateMany({ where: { applicationId: appRow.id }, data: { status: 'disbursed' } });
-      }
-      return { credit, updated };
+  async disburse(loanId: string, user: JwtPayload, dto: { method: 'wallet' | 'momo' | 'bank'; number?: string }) {
+    // External settlement must come through a verified provider workflow, not an internal credit.
+    if (dto.method !== 'wallet') throw new BadRequestException('External payout requires verified settlement; unavailable in this release');
+    return prisma.$transaction(async tx => {
+      const loan=await tx.loan.findUnique({where:{id:loanId}});
+      if (!loan) throw new NotFoundException('Loan not found');
+      if (loan.status!=='approved' || loan.disbursedAt) throw new BadRequestException('Loan is not eligible for disbursement');
+      if (!loan.quoteJson) throw new BadRequestException('Legacy loan needs an approved quote');
+      const quote=JSON.parse(loan.quoteJson) as LoanQuote;
+      const app=await tx.loanApplication.findUnique({where:{loanId},include:{approval:true}});
+      if (!app || app.stage!=='approved' || app.approval?.status!=='approved') throw new BadRequestException('Independent branch approval required');
+      const start=new Date();
+      const claimed=await tx.loan.updateMany({where:{id:loanId,status:'approved',disbursedAt:null},data:{status:'active',disbursedAt:start,disbursementMethod:'wallet',startDate:dueDate(start,0,quote.unit),endDate:dueDate(start,quote.term,quote.unit),nextPaymentDate:dueDate(start,1,quote.unit),remainingBalanceP:quote.totalDueP}});
+      if (claimed.count!==1) throw new BadRequestException('Loan already processed');
+      const credit=await this.store.credit(loan.applicantId,toGhs(quote.netP),{type:'loan_disbursement',description:'Loan credited to internal wallet',reference:'LOAN-'+loan.id,category:'Loan',counterpartName:'Internal wallet'},'loan_disbursement',tx);
+      const lines: JournalLineDto[]=[{account:LOAN_PORTFOLIO,debit:toGhs(quote.principalP)},{account:MEMBER_WALLET,credit:toGhs(quote.netP)}];
+      if(quote.feeP) lines.push({account:FEE_INCOME,credit:toGhs(quote.feeP)});
+      const entry=await this.journal.post(user.name,'Internal wallet loan disbursement','loan_disbursement',lines,user.sub,tx);
+      await tx.loanApplication.update({where:{id:app.id},data:{stage:'disbursed'}});
+      await tx.loanApprovalRequest.update({where:{applicationId:app.id},data:{status:'disbursed'}});
+      await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'loan.disburse',entityType:'loan',entityId:loan.id,detail:JSON.stringify({reference:credit.reference,quote,journal:entry.entryNo,method:'wallet'})}});
+      const updated=await this.store.updateLoan(loanId,{},tx);
+      return {loan:updated,walletBalance:credit.balanceAfter,journalEntryNos:[entry.entryNo],reference:credit.reference};
     });
-
-    const updated = txn.updated;
-
-    await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'loan.disburse', 'loan', loanId, {
-      applicant: loan.applicantName, amount: loan.amount, fee, method: dto.method,
-      walletBalanceAfter: txn.credit.balanceAfter, journal: journalEntryNos,
-    });
-
-    return { loan: updated, walletBalance: txn.credit.balanceAfter, journalEntryNos, reference: txn.credit.reference };
   }
 
   // ---------- helpers ----------

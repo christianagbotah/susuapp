@@ -125,10 +125,12 @@ check('5b BM-APPROVE', s == 200 and decided.get('stage') == 'approved', decided.
 # 6 ADMIN APPROVE + DISBURSE
 s, approved = call('POST', f'/loans/{loan_id}/review', daniel_token, {'action': 'approve'})
 check('6 ADMIN-APPROVE', s == 200 and approved.get('status') == 'approved', approved.get('status', str(s)))
-s, disb = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'momo', 'number': '0241234567'})
+s, _ = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'momo', 'number': '0241234567'})
+check('6a EXTERNAL-PAYOUT-NOT-SIMULATED', s == 400)
+s, disb = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'wallet'})
 check('6b DISBURSE', s == 200 and disb.get('loan', {}).get('status') == 'active' and disb.get('walletBalance') == 5020,
       f"wallet ₵{disb.get('walletBalance')} · JV {disb.get('journalEntryNos')}")
-s, disb2 = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'momo', 'number': '0241234567'})
+s, disb2 = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'wallet'})
 check('6c DOUBLE-PAYOUT-BLOCKED-400', s == 400, str(s))
 
 # 7 ACCOUNTANT BOOKS
@@ -153,8 +155,11 @@ s, instant = call('POST', '/loans/apply', ama_token, {
     'purpose': 'Instant loop', 'disbursementMethod': 'momo',
 }, expect=201)
 inst_wallet = instant.get('walletBalance')
-check('9 INSTANT-AT-APPLY', s == 201 and instant.get('loan', {}).get('status') == 'approved' and inst_wallet == 5120,
-      f"wallet ₵{inst_wallet} · JV {instant.get('journalEntryNos')} · no pipeline app: {instant.get('application') is None}")
+check('9 INSTANT-REQUIRES-APPROVAL', s == 201 and instant.get('loan', {}).get('status') == 'pending' and inst_wallet is None and instant.get('application') is not None)
+q=instant.get('quote',{})
+check('9b QUOTE-FEE-AND-REPAYMENT', q.get('netP')==9800 and q.get('totalDueP')==10500 and sum(r['amountP'] for r in q.get('installments',[]))==10500)
+s,wallets=call('GET','/wallets',ama_token)
+check('9c NO-PREMATURE-WALLET-CREDIT',s==200 and next(w['balance'] for w in wallets if w['type']=='main')==5020)
 
 # 10 OFFICER CANNOT DISBURSE
 s, _ = call('POST', f'/loans/{loan_id}/disburse', efua_token, {'method': 'momo', 'number': '0241234567'})
@@ -256,6 +261,10 @@ check('16b JOURNAL-SOURCE-RESERVED',s==400,str(s))
 if disb_entries:
     s,_=call('POST','/journal/'+disb_entries[0]['entryNo']+'/reverse',kwesi_token)
     check('16c DOMAIN-REVERSAL-REQUIRES-DOMAIN',s==400,str(s))
+
+for label,patch in [('FRACTIONAL-TERM',{'termMonths':2.5}),('FRACTIONAL-PESEWA',{'amount':500.001})]:
+    s,_=call('POST','/loans/apply',ama_token,{'type':'personal','productId':'lp-001','amount':500,'termMonths':3,'purpose':'Validation fixture',**patch})
+    check('17 LOAN-REJECT-'+label,s==400,str(s))
 
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
