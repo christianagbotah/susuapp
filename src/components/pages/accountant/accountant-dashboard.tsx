@@ -1,4 +1,5 @@
 'use client';
+import {SusuCycleReview} from './susu-cycle-review';
 import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState } from 'react';
@@ -43,6 +44,7 @@ export function AccountantDashboard() {
   return (
     <div className="space-y-6">
       <PayrollRunReview role="accountant"/>
+      <SusuCycleReview/>
       {/* Welcome */}
       <motion.div {...fadeUp}>
         <Card className="overflow-hidden border-0 bg-gradient-to-r from-slate-700 via-slate-800 to-zinc-800 text-white">
