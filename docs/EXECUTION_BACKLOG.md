@@ -1,0 +1,30 @@
+# iSusuPro execution backlog
+
+Release policy: no real funds, live credentials or real customer identity data until all production gates pass. Keep public repo free of credentials and operational findings. Coordinate via review branches; never overwrite concurrent agent work.
+
+## P0 — financial safety and security
+- [ ] Verify atomic ledger postings, wallet movements, contribution and payout flows, loan repayment, reversal, reconciliation and concurrent retries.
+- [ ] Implement idempotency, membership and institution/branch isolation, maker-checker approval and strict actor permissions.
+- [ ] Remove demo fallback from production authentication, financial operations and regulatory reports; fail closed on network errors.
+- [ ] Require production secrets, secure session lifecycle, authentication throttles and audited role changes.
+- [ ] Gate live integrations until authenticated, durable, reconciled and independently tested.
+- [ ] Migrate domain persistence to PostgreSQL with reviewed migrations, backup/restore drills and recovery evidence.
+
+## P1 — Ghana operational readiness
+- [ ] Individual daily savings, rotating groups, field collections, receipts, teller balancing and arrears.
+- [ ] Loan products, affordability, interest/fee disclosure, schedules, repayments and delinquency reports.
+- [ ] Hubtel/Paystack/MoMo sandbox settlement, signed callbacks, duplicate protection and end-of-day reconciliation.
+- [ ] Verified Ghana Card/KYC provider, consent, encrypted restricted identity storage, AML review and compliance exports.
+- [ ] Confirm applicable Bank of Ghana and data protection obligations with qualified compliance reviewers.
+
+## P1 — platform delivery
+- [ ] CI: deterministic web/API build, type/lint, isolated financial integration tests, dependency/secret scanning.
+- [ ] Deploy only verified runtime artifacts; separate staging credentials/database; TLS, private API listener, monitoring and rollback.
+- [ ] Android and iOS Capacitor shells: verify endpoint, native permissions, accessibility, session protection and device tests.
+- [ ] Build debug APK and signed Android release; iOS archive, provisioning and TestFlight; never label unsigned IPA installable.
+- [ ] Tauri desktop build and platform-specific smoke tests.
+- [ ] Field agent offline capture: pending receipts only, encrypted queue, server-authoritative idempotent sync.
+- [ ] Replace native WebView-only flows with independently usable native screens where needed.
+
+## Checkpoint
+Baseline: 81cbc8353cbb65095b28d4f323cb114d589b0787. First hardening slice: transaction boundaries, production configuration and integration release gate. Pending CI and review. Do not release to real customers.

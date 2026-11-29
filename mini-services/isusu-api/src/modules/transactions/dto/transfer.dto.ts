@@ -7,7 +7,7 @@ export class TransferDto {
   recipientPhone: string;
 
   @ApiProperty({ example: 200, minimum: 1 })
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(1, { message: 'amount must be at least ₵1' })
   amount: number;
 

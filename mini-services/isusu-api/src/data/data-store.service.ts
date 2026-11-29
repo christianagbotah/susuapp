@@ -104,24 +104,28 @@ export class DataStoreService {
   }
 
   async debit(userId: string, amount: number, txn: Omit<Txn, 'id' | 'userId' | 'balanceAfter' | 'currency' | 'status' | 'date' | 'amount'>, tx: Tx = prisma): Promise<Txn> {
-    const wallet = await tx.wallet.findFirst({ where: { userId, type: 'main' } });
+    if (tx === prisma) return prisma.$transaction(inner => this.debit(userId, amount, txn, inner));
+    const wallet = await tx.wallet.findFirst({ where: { userId, type: 'main', status: 'active' } });
     if (!wallet) throw new NotFoundException('Main wallet not found');
     const amountP = toP(amount);
-    if (wallet.balanceP < amountP) {
-      throw new BadRequestException(`Insufficient funds. Balance: ₵${toGhs(wallet.balanceP).toFixed(2)}, requested: ₵${toGhs(amountP).toFixed(2)}`);
-    }
-    const nextP = wallet.balanceP - amountP;
-    await tx.wallet.update({ where: { id: wallet.id }, data: { balanceP: nextP } });
-    return this.writeTxn(userId, amount, nextP, txn, txn.type, tx);
+    if (amountP <= 0) throw new BadRequestException('Amount must be positive');
+    const changed = await tx.wallet.updateMany({
+      where: { id: wallet.id, balanceP: { gte: amountP }, status: 'active' },
+      data: { balanceP: { decrement: amountP } },
+    });
+    if (changed.count !== 1) throw new BadRequestException('Insufficient available funds');
+    const updated = await tx.wallet.findUniqueOrThrow({ where: { id: wallet.id } });
+    return this.writeTxn(userId, amount, updated.balanceP, txn, txn.type, tx);
   }
 
   async credit(userId: string, amount: number, txn: Omit<Txn, 'id' | 'userId' | 'balanceAfter' | 'currency' | 'status' | 'date' | 'amount'>, type: Txn['type'] = 'deposit', tx: Tx = prisma): Promise<Txn> {
-    const wallet = await tx.wallet.findFirst({ where: { userId, type: 'main' } });
+    if (tx === prisma) return prisma.$transaction(inner => this.credit(userId, amount, txn, type, inner));
+    const wallet = await tx.wallet.findFirst({ where: { userId, type: 'main', status: 'active' } });
     if (!wallet) throw new NotFoundException('Main wallet not found');
     const amountP = toP(amount);
-    const nextP = wallet.balanceP + amountP;
-    await tx.wallet.update({ where: { id: wallet.id }, data: { balanceP: nextP } });
-    return this.writeTxn(userId, amount, nextP, txn, type, tx);
+    if (amountP <= 0) throw new BadRequestException('Amount must be positive');
+    const updated = await tx.wallet.update({ where: { id: wallet.id }, data: { balanceP: { increment: amountP } } });
+    return this.writeTxn(userId, amount, updated.balanceP, txn, type, tx);
   }
 
   // ---------- transactions ----------
@@ -169,8 +173,8 @@ export class DataStoreService {
     }));
   }
 
-  async addContribution(input: Omit<Contribution, 'amount'> & { amount: number }): Promise<Contribution> {
-    const row = await prisma.contribution.create({
+  async addContribution(input: Omit<Contribution, 'amount'> & { amount: number }, tx: Tx = prisma): Promise<Contribution> {
+    const row = await tx.contribution.create({
       data: {
         groupId: input.groupId, groupName: input.groupName, memberId: input.memberId, memberName: input.memberName,
         amountP: toP(input.amount), date: new Date(input.date), status: input.status,

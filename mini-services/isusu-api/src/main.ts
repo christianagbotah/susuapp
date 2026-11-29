@@ -7,7 +7,7 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { cors: true });
+  const app = await NestFactory.create(AppModule, { cors: process.env.NODE_ENV !== 'production' });
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
@@ -33,11 +33,11 @@ async function bootstrap() {
     .setContact('iSusuPro Ghana', 'https://isusupro.gh', 'dev@isusupro.gh')
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/v1/docs', app, document);
+  if (process.env.NODE_ENV !== 'production') SwaggerModule.setup('api/v1/docs', app, document);
 
   const config = app.get(ConfigService);
   const port = config.get<number>('port') || 4000;
-  await app.listen(port, '0.0.0.0');
+  await app.listen(port, process.env.API_BIND_HOST || '127.0.0.1');
 
   new Logger('Bootstrap').log(
     `iSusuPro API running at http://localhost:${port}/api/v1 — Swagger docs at http://localhost:${port}/api/v1/docs`,
