@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
+import { apiFetch } from '@/lib/api-client';
 import { useCustomerStore } from '@/store/app-store';
 import { formatGHS, formatDate, getStatusColor, formatDuration, calculateLoanPayment } from '@/lib/formatters';
 import { loanProducts } from '@/lib/mock-data';
@@ -169,7 +170,7 @@ const creditScoreTips = [
 // Main Component
 // ============================================================
 export function CustomerLoans() {
-  const { user, myLoans, loanPayments, applyForLoan, makeLoanPayment, calculateCreditScore } = useCustomerStore();
+  const { user, myLoans, loanPayments, applyForLoan, calculateCreditScore } = useCustomerStore();
 
   // ---- Tab state (controlled) ----
   const [activeTab, setActiveTab] = useState('my-loans');
@@ -250,7 +251,9 @@ export function CustomerLoans() {
   // ---- Payment dialog state ----
   const [payDialogLoan, setPayDialogLoan] = useState<import('@/lib/types').Loan | null>(null);
   const [payAmount, setPayAmount] = useState('');
-  const [payMethod, setPayMethod] = useState('momo');
+  const [payMethod, setPayMethod] = useState('wallet');
+  const [repaying, setRepaying] = useState(false);
+  const repayLock = useRef(false);
   const [momoOpen, setMomoOpen] = useState(false);
 
   // ---- Calculator memo ----
@@ -337,13 +340,32 @@ export function CustomerLoans() {
 
   /** Loan repayment settled over the live MoMo rails. */
   function handleLoanPaymentSettled(intent: PaymentIntent) {
-    if (!payDialogLoan) return;
-    makeLoanPayment(payDialogLoan.id, intent.amount, 'momo');
-    toast.success('Loan repayment received!', {
-      description: `${formatGHS(intent.amount)} towards your ${payDialogLoan.type.replace('-', ' ')} loan (ref ${intent.reference}).`,
-    });
-    setPayAmount('');
+    toast.warning(`External payment ${intent.reference} requires server reconciliation; loan balance not changed.`);
   }
+
+  async function repayFromWallet(loanId: string, amount: number) {
+    if (repayLock.current) return;
+    repayLock.current = true;
+    setRepaying(true);
+    try {
+      const key = `isusu-repayment:${loanId}:${Math.round(amount * 100)}`;
+      let requestId = localStorage.getItem(key);
+      if (!requestId) { requestId = crypto.randomUUID(); localStorage.setItem(key, requestId); }
+      const result = await apiFetch<{receipt:{id:string;loanId:string;amountP:number;principalP:number;interestP:number;createdAt:string};replayed:boolean}>(`/api/v1/loans/${encodeURIComponent(loanId)}/repay-wallet`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount,requestId})});
+      const receipt = result.receipt;
+      if (!receipt || receipt.loanId !== loanId || receipt.amountP !== Math.round(amount * 100)) throw new Error('Receipt not confirmed');
+      useCustomerStore.setState(state=>({loanPayments:[{id:receipt.id,loanId,amount:receipt.amountP/100,principal:receipt.principalP/100,interest:receipt.interestP/100,date:receipt.createdAt,status:'completed',method:'wallet'},...state.loanPayments.filter(p=>p.id!==receipt.id)]}));
+      try {
+        const [loans,wallets] = await Promise.all([apiFetch<import('@/lib/types').Loan[]>('/api/v1/loans'),apiFetch<import('@/lib/types').Wallet[]>('/api/v1/wallets')]);
+        useCustomerStore.setState(state=>({myLoans:loans.map(l=>({...state.myLoans.find(old=>old.id===l.id),...l})),wallets:wallets.map(w=>({...state.wallets.find(old=>old.id===w.id),...w}))}));
+        localStorage.removeItem(key);
+        toast.success('Wallet repayment confirmed.');
+      } catch { toast.warning('Repayment confirmed. Refresh balances before making another payment.'); }
+      setPayDialogLoan(null); setPayAmount('');
+    } catch { toast.error('Repayment not confirmed. Retry the same amount to reconcile the request.'); }
+    finally { repayLock.current=false;setRepaying(false); }
+  }
+
 
   return (
     <motion.div
@@ -1598,9 +1620,10 @@ export function CustomerLoans() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="momo">Mobile Money (MTN MoMo)</SelectItem>
-                    <SelectItem value="bank">Bank Transfer</SelectItem>
-                    <SelectItem value="agent">Agent Collection</SelectItem>
+                    <SelectItem value="wallet">Internal wallet</SelectItem>
+                    <SelectItem value="momo" disabled>Mobile Money — pending integration</SelectItem>
+                    <SelectItem value="bank" disabled>Bank Transfer — pending integration</SelectItem>
+                    <SelectItem value="agent" disabled>Agent Collection — pending integration</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1627,23 +1650,14 @@ export function CustomerLoans() {
                     toast.error(`Amount cannot exceed outstanding balance of ${formatGHS(payDialogLoan.remainingBalance)}`);
                     return;
                   }
-                  if (payMethod === 'momo') {
-                    // Live rails: the customer approves on their handset via
-                    // Hubtel / Paystack — never a fake in-app confirmation.
-                    setMomoOpen(true);
-                    return;
-                  }
-                  makeLoanPayment(payDialogLoan.id, amt, payMethod);
-                  toast.success('Payment successful!', {
-                    description: `${formatGHS(amt)} has been paid towards your loan.`,
-                  });
-                  setPayDialogLoan(null);
-                  setPayAmount('');
+                  if (payMethod !== 'wallet') { toast.error('External repayment is not enabled.'); return; }
+                  void repayFromWallet(payDialogLoan.id, amt);
                 }}
+                disabled={repaying}
                 className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700 sm:flex-none"
               >
                 <CheckCircle className="mr-1.5 h-4 w-4" />
-                {payMethod === 'momo' ? 'Pay via MoMo' : 'Pay Now'}
+                {repaying ? 'Confirming…' : 'Pay from wallet'}
               </Button>
             </DialogFooter>
           </DialogContent>

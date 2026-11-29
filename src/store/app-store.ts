@@ -638,6 +638,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
   },
 
   makeLoanPayment: (loanId, amount, method) => {
+    if (process.env.NODE_ENV === 'production') return;
     const newPayment: LoanPayment = {
       id: `lp-${Date.now()}`,
       loanId,

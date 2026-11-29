@@ -169,7 +169,7 @@ export interface LoanPayment {
   amount: number;
   date: string;
   status: 'completed' | 'pending' | 'failed';
-  method: 'momo' | 'bank' | 'agent';
+  method: 'momo' | 'bank' | 'agent' | 'wallet';
   principal: number;
   interest: number;
   penalty?: number;
