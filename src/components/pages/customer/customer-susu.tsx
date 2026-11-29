@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { apiFetch } from '@/lib/api-client';
 import { useCustomerStore } from '@/store/app-store';
 import { formatGHS, formatDate, getStatusColor, getInitials } from '@/lib/formatters';
 import type { SavingsGoal, SusuGroup } from '@/lib/types';
@@ -67,7 +68,6 @@ export function CustomerSusu() {
     savingsGoals,
     wallets,
     susuPayouts,
-    makeContribution,
     createSavingsGoal,
     contributeToGoal,
     setActivePage,
@@ -88,6 +88,8 @@ export function CustomerSusu() {
   const [contributeDialogOpen, setContributeDialogOpen] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
   const [contributionAmount, setContributionAmount] = useState('');
+  const [posting, setPosting] = useState(false);
+  const postingLock = useRef(false);
   const [momoOpen, setMomoOpen] = useState(false);
 
   const [addFundsDialogOpen, setAddFundsDialogOpen] = useState(false);
@@ -123,49 +125,38 @@ export function CustomerSusu() {
   });
 
   // ---- Handlers ----
-  function handleContribute() {
-    const amount = parseFloat(contributionAmount);
-    if (!selectedGroupId || isNaN(amount) || amount <= 0) {
-      toast.error('Please enter a valid amount');
-      return;
-    }
-    makeContribution(selectedGroupId, amount);
-    toast.success('Contribution successful!', {
-      description: `${formatGHS(amount)} has been contributed.`,
-    });
-    setContributeDialogOpen(false);
-    setContributionAmount('');
-    setSelectedGroupId('');
+  async function handleContribute() {
+    const amount = Number(contributionAmount);
+    if (!selectedGroupId || !Number.isFinite(amount) || amount <= 0 || Math.abs(amount*100-Math.round(amount*100))>0.000001) { toast.error('Enter a valid contribution amount'); return; }
+    if (postingLock.current) return;
+    postingLock.current = true; setPosting(true);
+    try {
+      const key = `isusu-contribution:${user.id}:${selectedGroupId}:${Math.round(amount*100)}`;
+      let requestId = localStorage.getItem(key);
+      if (!requestId) { requestId=crypto.randomUUID(); localStorage.setItem(key,requestId); }
+      const result = await apiFetch<{contribution: import('@/lib/types').SusuContribution & {amountP:number; journalEntryNo:string}}>( '/api/v1/susu/contribute',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({groupId:selectedGroupId,amount,requestId,collectedBy:'self'})});
+      if(!result.contribution?.journalEntryNo || result.contribution.amountP!==Math.round(amount*100) || result.contribution.groupId!==selectedGroupId) throw new Error('Receipt not confirmed');
+      try {
+        const [contributions, wallets] = await Promise.all([apiFetch<import('@/lib/types').SusuContribution[]>('/api/v1/susu/contributions'),apiFetch<import('@/lib/types').Wallet[]>('/api/v1/wallets')]);
+        useCustomerStore.setState(state=>({mySusuContributions:contributions,wallets:wallets.map(w=>({...state.wallets.find(old=>old.id===w.id),...w}))}));
+        localStorage.removeItem(key); toast.success('Contribution confirmed and recorded.');
+      } catch { toast.warning('Contribution confirmed. Refresh balances before making another payment.'); }
+      setContributeDialogOpen(false);setContributionAmount('');setSelectedGroupId('');
+    } catch { toast.error('Contribution not confirmed. Retry the same amount to reconcile the request.'); }
+    finally {postingLock.current=false;setPosting(false);}
   }
 
   function openContributeDialog(groupId: string) {
     setSelectedGroupId(groupId);
-    setContributionAmount('');
+    setContributionAmount(String(myGroups.find(g=>g.id===groupId)?.contributionAmount ?? ''));
     setContributeDialogOpen(true);
   }
 
   /** Route the contribution through the live MoMo rails
    *  (Hubtel / Paystack) instead of an instant wallet debit. */
-  function handlePayWithMomo() {
-    const amount = parseFloat(contributionAmount);
-    if (!selectedGroupId || isNaN(amount) || amount <= 0) {
-      toast.error('Enter a valid amount first');
-      return;
-    }
-    setContributeDialogOpen(false);
-    setMomoOpen(true);
-  }
+  function handlePayWithMomo() { toast.error('External contributions require verified settlement and are not enabled.'); }
 
-  function handleContributionSettled(intent: PaymentIntent) {
-    if (!selectedGroupId) return;
-    const group = myGroups.find((g) => g.id === selectedGroupId);
-    makeContribution(selectedGroupId, intent.amount);
-    toast.success('Contribution received!', {
-      description: `${formatGHS(intent.amount)} for ${group?.name ?? 'your susu group'} via MoMo (ref ${intent.reference}).`,
-    });
-    setContributionAmount('');
-    setSelectedGroupId('');
-  }
+  function handleContributionSettled(intent: PaymentIntent) { toast.warning(`External payment ${intent.reference} requires reconciliation. No contribution has been posted.`); }
 
   function handleAddFunds() {
     const amount = parseFloat(addFundsAmount);
@@ -563,13 +554,15 @@ export function CustomerSusu() {
                   <Button
                     variant="outline"
                     onClick={handleContribute}
+                    disabled={posting}
                     className="flex-1 border-slate-300 text-slate-700 hover:bg-slate-50 hover:text-slate-900 sm:flex-none"
                   >
                     <Wallet className="mr-1.5 h-4 w-4" />
-                    From Wallet
+                    {posting ? 'Confirming…' : 'From Wallet'}
                   </Button>
                   <Button
                     onClick={handlePayWithMomo}
+                    disabled
                     className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700 sm:flex-none"
                   >
                     <Smartphone className="mr-1.5 h-4 w-4" />

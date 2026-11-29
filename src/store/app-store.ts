@@ -230,6 +230,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
   setActivePage: (page) => set({ activePage: page }),
 
   makeContribution: (groupId, amount) => {
+    if (process.env.NODE_ENV === 'production') return;
     const group = susuGroups.find(g => g.id === groupId);
     const newContribution: SusuContribution = {
       id: `sc-${Date.now()}`,
