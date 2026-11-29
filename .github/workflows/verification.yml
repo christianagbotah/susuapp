@@ -54,7 +54,7 @@ jobs:
             ${{ runner.temp }}/isusu-api-SHA256SUMS
           if-no-files-found: error
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       DATABASE_URL: file:/tmp/isusu-web-ci.db
