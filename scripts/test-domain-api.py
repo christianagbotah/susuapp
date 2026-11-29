@@ -441,5 +441,10 @@ check('29b UNKNOWN-STAFF-DENIED',s==404)
 s,_=call('GET','/payroll/runs/'+run_id+'/payslips/'+employee['id'],ama_token)
 check('29c CUSTOMER-DENIED',s==403)
 
+s,r=call('GET','/payroll/runs/'+run_id+'/statutory-summary',kwesi_token)
+check('30 STATUTORY-SUMMARY-RECONCILES',s==200 and r.get('payeP')==96763 and r.get('tier1P')==60750 and r.get('tier2P')==22500 and r.get('netP',0)+r.get('totalStatutoryP',0)==r.get('costP') and r.get('status')=='draft_not_authorized')
+s,_=call('GET','/payroll/runs/'+run_id+'/statutory-summary',ama_token)
+check('30b STATUTORY-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

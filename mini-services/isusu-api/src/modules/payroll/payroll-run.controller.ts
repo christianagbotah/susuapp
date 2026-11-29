@@ -9,6 +9,7 @@ import {Roles} from '../../common/decorators/roles.decorator';
 import {CurrentUser} from '../../common/decorators/current-user.decorator';
 import {JwtPayload} from '../../data/types';
 import {draftPensionReport} from './tier2-report';
+import {statutorySummary} from './statutory-summary';
 import {draftPayslip,PayrollSnapshot} from './draft-payslip';
 import {payrollPolicy} from './payroll-calculation';
 class CreateRunDto {@Matches(/^2026-(09|10|11|12)$/) period:string;}
@@ -21,6 +22,8 @@ export class PayrollRunController {
  async list(){return prisma.payrollDraftRun.findMany({orderBy:{period:'desc'},select:{id:true,period:true,status:true,policyId:true,preparedBy:true,reviewedBy:true,reviewedAt:true,createdAt:true}});}
  @Get(':id') @Roles('admin','accountant')
  async detail(@Param('id') id:string){const r=await prisma.payrollDraftRun.findUnique({where:{id}});if(!r)throw new NotFoundException('Draft run not found');const {snapshotJson,...meta}=r;return {...meta,snapshot:JSON.parse(snapshotJson)};}
+ @Get(':id/statutory-summary') @Roles('admin','accountant')
+ async statutory(@Param('id') id:string){const run=await prisma.payrollDraftRun.findUnique({where:{id}});if(!run)throw new NotFoundException('Draft run not found');try{return statutorySummary(JSON.parse(run.snapshotJson) as PayrollSnapshot,run);}catch{throw new BadRequestException('Statutory calculations require reconciliation');}}
  @Get(':id/payslips/:staffId') @Roles('admin','accountant')
  async payslip(@Param('id') id:string,@Param('staffId') staffId:string){
   const run=await prisma.payrollDraftRun.findUnique({where:{id}});if(!run)throw new NotFoundException('Draft run not found');
