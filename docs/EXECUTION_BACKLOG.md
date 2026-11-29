@@ -141,3 +141,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Rejected payroll correction checkpoint
 - Deployment ac57142 passed CI 46318615648, verified archives and additive migration preserving 21 original tables. Both services active; health OK; manual 200, payment gate 503 and payroll write gate 405.
 - Rejected runs support an append-only successor snapshot with distinct ID and revision number. Original calculation and review retained; only latest rejected draft eligible; one successor per rejected ID, independent review on replacement. UI displays revision and superseded status. No payout or accounting authorization. Current master-record correction restrictions remain; further controlled correction of same-month salary or statutory input is outstanding. CI and additive migration for correction table pending.
+
+### Salary correction checkpoint
+- Append-only same-effective-month salary amendments with correction reason and actor audit. Stored roster reports and new payroll revisions select latest amendment; source IDs captured. Historical runs remain unchanged. Admin form provides amendment history. No financial authority. Independent review required for new draft revisions; correction of eligibility, member IDs and statutory references remains outstanding.
