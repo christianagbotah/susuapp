@@ -47,6 +47,7 @@ async function main() {
   await prisma.loan.deleteMany();
   await prisma.loanProduct.deleteMany();
   await prisma.contribution.deleteMany();
+  await prisma.susuCycleDraft.deleteMany();
   await prisma.susuMembership.deleteMany();
   await prisma.susuGroup.deleteMany();
   await prisma.wallet.deleteMany();
@@ -119,6 +120,9 @@ async function main() {
     ],
   });
   await prisma.susuMembership.createMany({data:[{groupId:"grp-001",userId:"usr-001",role:"member"},{groupId:"grp-002",userId:"usr-001",role:"member"},{groupId:"grp-002",userId:"usr-003",role:"treasurer"}]});
+  // Reconciled synthetic group for cycle planning regression only.
+  await prisma.susuGroup.create({data:{id:'grp-cycle-qa',name:'Synthetic cycle QA',description:'Synthetic fixture; not an approved savings product',contributionFrequency:'weekly',contributionAmountP:1250,memberCount:2,currentRound:1,totalRounds:2,status:'active'}});
+  await prisma.susuMembership.createMany({data:[{groupId:'grp-cycle-qa',userId:'usr-001',role:'member'},{groupId:'grp-cycle-qa',userId:'usr-002',role:'member'},{groupId:'grp-cycle-qa',userId:'usr-003',role:'treasurer'}]});
   await prisma.contribution.createMany({
     data: [
       { id: 'sc-001', groupId: 'grp-001', groupName: 'Makola Market Women', memberId: 'usr-001', memberName: 'Ama Mensah', amountP: toP(500), date: daysAgo(2, 9), status: 'paid', collectedByName: 'Self Payment', round: 11 },

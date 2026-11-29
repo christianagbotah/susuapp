@@ -88,6 +88,7 @@ model SusuGroup {
   myRole                String  @default("member")
   status                String  @default("active")
   memberships           SusuMembership[]
+  cycleDrafts           SusuCycleDraft[]
 }
 
 model SusuMembership {
@@ -464,4 +465,22 @@ model PayrollSalaryAmendment {
   createdAt DateTime @default(now())
   salary PayrollSalaryVersion @relation(fields:[salaryVersionId],references:[id])
   @@unique([salaryVersionId,revision])
+}
+
+// Immutable proposal versions; review is not authority to collect or release funds.
+model SusuCycleDraft {
+  id String @id @default(cuid())
+  groupId String
+  revision Int
+  supersedesId String? @unique
+  status String @default("draft")
+  preparedBy String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  correctionReason String?
+  snapshotJson String
+  createdAt DateTime @default(now())
+  group SusuGroup @relation(fields:[groupId],references:[id])
+  @@unique([groupId,revision])
 }

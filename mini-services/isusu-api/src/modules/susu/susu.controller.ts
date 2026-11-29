@@ -1,13 +1,14 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpStatus, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, HttpStatus, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DataStoreService } from '../../data/data-store.service';
+import {Prisma} from '@prisma/client';
 import { prisma, toP, toGhs } from '../../data/persistence';
 import { JournalService } from '../../data/journal.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {planCycle} from './cycle-plan';
 import { assessPayout } from './payout-readiness';
-import { ContributeDto, PayoutReadinessDto, CyclePlanDto } from './dto/contribute.dto';
+import { ContributeDto, PayoutReadinessDto, CyclePlanDto, SaveCyclePlanDto, ReviewCyclePlanDto } from './dto/contribute.dto';
 
 // Ghana uses UTC year-round. Weekly period begins Monday; a provisional
 // fixed-contribution policy until an approved group schedule is implemented.
@@ -37,15 +38,17 @@ export class SusuController {
 
   @Get('groups/:id/planning-roster')
   async planningRoster(@CurrentUser() user:{sub:string;role:string},@Param('id') id:string){
-    if(user.role!=='treasurer')throw new ForbiddenException('Treasurer access required');
-    return prisma.$transaction(async tx=>{
+    return prisma.$transaction(tx=>this.readPlanningRoster(tx,user,id));
+  }
+
+  private async readPlanningRoster(tx:Prisma.TransactionClient,user:{sub:string;role:string},id:string){
+      if(user.role!=='treasurer')throw new ForbiddenException('Treasurer access required');
       const m=await tx.susuMembership.findUnique({where:{groupId_userId:{groupId:id,userId:user.sub}},include:{group:true}});
       if(!m||m.status!=='active'||m.role!=='treasurer')throw new NotFoundException('Managed group not found');
       const members=await tx.susuMembership.findMany({where:{groupId:id,status:'active',user:{role:'customer'}},select:{user:{select:{id:true,name:true}}},orderBy:{userId:'asc'}});
       const g=m.group;
       const prior=await tx.contribution.count({where:{groupId:id}});
       return {groupId:id,name:g.name,memberCount:g.memberCount,totalRounds:g.totalRounds,currentRound:g.currentRound,frequency:g.contributionFrequency,amountP:g.contributionAmountP,members:members.map(v=>v.user),canPlan:g.status==='active'&&g.currentRound===1&&prior===0&&members.length===g.memberCount&&g.totalRounds===g.memberCount&&members.length>=2&&members.length<=100,authorization:'not_authorized'};
-    });
   }
 
   @Post('cycle-plan-preview') @HttpCode(200)
@@ -53,6 +56,56 @@ export class SusuController {
     const roster=await this.planningRoster(user,dto.groupId);
     if(!roster.canPlan)throw new BadRequestException('Group is not ready for new cycle planning; reconcile roster and prior collections');
     try{return {...planCycle({members:roster.members.map(m=>m.id),order:dto.order,memberCount:roster.memberCount,totalRounds:roster.totalRounds,frequency:roster.frequency,amountP:roster.amountP,firstPeriod:dto.firstPeriod,periodsPerRound:dto.periodsPerRound,today:new Date().toISOString().slice(0,10)}),groupId:roster.groupId,status:'preview_not_saved'};}catch(e){throw new BadRequestException(e instanceof Error?e.message:'Invalid plan');}
+  }
+
+  @Get('cycle-drafts')
+  async cycleDrafts(@CurrentUser() user:{sub:string;role:string}){
+    if(!['treasurer','accountant'].includes(user.role))throw new ForbiddenException('Cycle review access required');
+    const groupFilter=user.role==='treasurer'?{group:{memberships:{some:{userId:user.sub,role:'treasurer',status:'active'}}}}:{};
+    const rows=await prisma.susuCycleDraft.findMany({where:groupFilter,orderBy:[{groupId:'asc'},{revision:'desc'}],include:{group:{select:{name:true}}},take:501});
+    if(rows.length>500)throw new BadRequestException('Cycle review list exceeds supported size');
+    return rows.map(({snapshotJson,...r})=>({...r,snapshot:JSON.parse(snapshotJson),authorization:'not_authorized'}));
+  }
+
+  @Post('cycle-drafts')
+  async saveCycleDraft(@CurrentUser() user:{sub:string;role:string;name:string},@Body() dto:SaveCyclePlanDto){
+    try{return await prisma.$transaction(async tx=>{
+      const roster=await this.readPlanningRoster(tx,user,dto.groupId);
+      if(!roster.canPlan)throw new BadRequestException('Group requires reconciliation before new cycle planning');
+      const latest=await tx.susuCycleDraft.findFirst({where:{groupId:dto.groupId},orderBy:{revision:'desc'}});
+      const reason=dto.correctionReason?.trim();
+      if(latest?(latest.status!=='rejected'||latest.id!==dto.supersedesId||!reason||reason.length<5):!!dto.supersedesId||!!reason)throw new ConflictException('Only the latest rejected proposal can be replaced; include a correction reason');
+      let snapshot:ReturnType<typeof planCycle>;
+      try{snapshot=planCycle({members:roster.members.map(m=>m.id),order:dto.order,memberCount:roster.memberCount,totalRounds:roster.totalRounds,frequency:roster.frequency,amountP:roster.amountP,firstPeriod:dto.firstPeriod,periodsPerRound:dto.periodsPerRound,today:new Date().toISOString().slice(0,10)});}catch(e){throw new BadRequestException(e instanceof Error?e.message:'Invalid plan');}
+      const draft=await tx.susuCycleDraft.create({data:{groupId:dto.groupId,revision:(latest?.revision??0)+1,supersedesId:latest?.id,correctionReason:reason,preparedBy:user.sub,snapshotJson:JSON.stringify(snapshot)}});
+      await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.cycle.draft',entityType:'susu_cycle_draft',entityId:draft.id,detail:JSON.stringify({groupId:roster.groupId,revision:draft.revision,authorization:'not_authorized'})}});
+      return {id:draft.id,revision:draft.revision,status:draft.status,authorization:'not_authorized'};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('Cycle records changed; reload before retrying');throw e;}
+  }
+
+  @Post('cycle-drafts/:id/review') @HttpCode(200)
+  async reviewCycle(@CurrentUser() user:{sub:string;role:string;name:string},@Param('id') id:string,@Body() dto:ReviewCyclePlanDto){
+    if(user.role!=='accountant')throw new ForbiddenException('Independent accountant review required');
+    const note=dto.note.trim();if(note.length<5)throw new BadRequestException('Review note required');
+    try{return await prisma.$transaction(async tx=>{
+      const r=await tx.susuCycleDraft.findUnique({where:{id}});if(!r)throw new NotFoundException('Cycle proposal not found');
+      if(r.preparedBy===user.sub)throw new ForbiddenException('Independent reviewer required');
+      if(r.status!=='draft')throw new ConflictException('Cycle proposal already reviewed');
+      if(dto.decision==='reviewed'){
+        const snapshot=JSON.parse(r.snapshotJson) as ReturnType<typeof planCycle>;
+        const g=await tx.susuGroup.findUnique({where:{id:r.groupId}});
+        const members=await tx.susuMembership.findMany({where:{groupId:r.groupId,status:'active',user:{role:'customer'}},select:{userId:true}});
+        const prior=await tx.contribution.count({where:{groupId:r.groupId}});
+        if(!g||g.status!=='active'||g.currentRound!==1||prior!==0)throw new ConflictException('Group state changed');
+        let fresh:ReturnType<typeof planCycle>;
+        try{fresh=planCycle({members:members.map(m=>m.userId),order:snapshot.rounds.map(v=>v.beneficiaryId),memberCount:g.memberCount,totalRounds:g.totalRounds,frequency:g.contributionFrequency,amountP:g.contributionAmountP,firstPeriod:snapshot.firstPeriod,periodsPerRound:snapshot.periodsPerRound,today:new Date().toISOString().slice(0,10)});}catch{throw new ConflictException('Cycle proposal no longer matches group state');}
+        if(JSON.stringify(fresh)!==JSON.stringify(snapshot))throw new ConflictException('Cycle terms changed; reject and replace the proposal');
+      }
+      const result=await tx.susuCycleDraft.updateMany({where:{id,status:'draft'},data:{status:dto.decision,reviewedBy:user.sub,reviewedAt:new Date(),reviewNote:note}});
+      if(result.count!==1)throw new ConflictException('Proposal changed during review');
+      await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.cycle.review',entityType:'susu_cycle_draft',entityId:id,detail:JSON.stringify({decision:dto.decision,authorization:'not_authorized'})}});
+      return {id,status:dto.decision,authorization:'not_authorized'};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2034')throw new ConflictException('Cycle records changed; reload before retrying');throw e;}
   }
 
   @Post('payout-readiness')

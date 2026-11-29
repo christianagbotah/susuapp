@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsInt, IsNumber, IsString, IsUUID, Max, Min, IsArray, ArrayMinSize, ArrayMaxSize, MaxLength } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, MinLength, IsString, IsUUID, Max, Min, IsArray, ArrayMinSize, ArrayMaxSize, MaxLength } from 'class-validator';
 
 export class ContributeDto {
   @ApiProperty({ example: 'grp-001' })
@@ -31,4 +31,13 @@ export class CyclePlanDto {
  @IsArray() @ArrayMinSize(2) @ArrayMaxSize(100) @IsString({each:true}) @MaxLength(100,{each:true}) order:string[];
  @IsString() @MaxLength(10) firstPeriod:string;
  @IsInt() @Min(1) @Max(366) periodsPerRound:number;
+}
+
+export class SaveCyclePlanDto extends CyclePlanDto {
+ @IsOptional() @IsString() @MaxLength(100) supersedesId?:string;
+ @IsOptional() @IsString() @MinLength(5) @MaxLength(500) correctionReason?:string;
+}
+export class ReviewCyclePlanDto {
+ @IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';
+ @IsString() @MinLength(5) @MaxLength(500) note:string;
 }

@@ -307,9 +307,9 @@ check('18i REPAYMENT-BOOKS',s==200 and len(repay)==2 and sum(round(l['credit']*1
 
 # Synthetic group fixture: membership is authoritative, not a client role label.
 s,gs=call('GET','/susu/groups',ama_token)
-check('19 MEMBER-GROUPS',s==200 and {g['id'] for g in gs}=={'grp-001','grp-002'} and all(g['myRole']=='member' for g in gs))
+check('19 MEMBER-GROUPS',s==200 and {g['id'] for g in gs}=={'grp-001','grp-002','grp-cycle-qa'} and all(g['myRole']=='member' for g in gs))
 s,gs=call('GET','/susu/groups',kt)
-check('19b NONMEMBER-GROUPS-HIDDEN',s==200 and gs==[])
+check('19b NONMEMBER-GROUPS-HIDDEN',s==200 and {g['id'] for g in gs}=={'grp-cycle-qa'})
 req={'groupId':'grp-001','amount':500,'requestId':str(uuid4())}
 a0,k0=main_balance_for(ama_token),main_balance_for(kt)
 s,_=call('POST','/susu/contribute',kt,req)
@@ -351,6 +351,30 @@ s,_=call('GET','/susu/groups/grp-002/planning-roster',ama_token)
 check('20f PLAN-CUSTOMER-DENIED',s==403)
 s,_=call('POST','/susu/cycle-plan-preview',pt,{'groupId':'grp-002','order':['usr-001','usr-002'],'firstPeriod':(today+timedelta(days=7)).isoformat(),'periodsPerRound':1})
 check('20g LEGACY-CYCLE-PREVIEW-DENIED',s==400)
+
+# Positive planning, correction and independent review using an explicitly synthetic roster.
+next_monday=(today+timedelta(days=7-today.weekday())).isoformat()
+plan_input={'groupId':'grp-cycle-qa','order':['usr-002','usr-001'],'firstPeriod':next_monday,'periodsPerRound':2}
+s,r=call('POST','/susu/cycle-plan-preview',pt,plan_input)
+check('20h PLAN-CALCULATION',s==200 and r.get('totalExpectedP')==10000 and r['rounds'][0]['beneficiaryId']=='usr-002' and r['authorization']=='not_authorized')
+s,r=call('POST','/susu/cycle-drafts',pt,plan_input)
+check('20i CYCLE-DRAFT-SAVED',s==201 and r.get('revision')==1)
+cycle_id=r['id']
+s,_=call('POST','/susu/cycle-drafts',pt,plan_input)
+check('20j DUPLICATE-CYCLE-DENIED',s==409)
+s,_=call('POST','/susu/cycle-drafts/'+cycle_id+'/review',pt,{'decision':'reviewed','note':'Maker cannot independently review'})
+check('20k MAKER-REVIEW-DENIED',s==403)
+s,r=call('POST','/susu/cycle-drafts/'+cycle_id+'/review',kwesi_token,{'decision':'rejected','note':'Synthetic order requires correction'})
+check('20l CYCLE-REJECTION-RECORDED',s==200 and r.get('status')=='rejected')
+s,r=call('POST','/susu/cycle-drafts',pt,{**plan_input,'order':['usr-001','usr-002'],'supersedesId':cycle_id,'correctionReason':'Synthetic order corrected'})
+check('20m CYCLE-REVISION-SAVED',s==201 and r.get('revision')==2)
+replacement_id=r['id']
+s,r=call('POST','/susu/cycle-drafts/'+replacement_id+'/review',kwesi_token,{'decision':'reviewed','note':'Synthetic plan reviewed'})
+check('20n CYCLE-REVIEW-NO-AUTHORITY',s==200 and r.get('authorization')=='not_authorized')
+s,r=call('GET','/susu/cycle-drafts',pt)
+check('20o CYCLE-HISTORY-PRESERVED',s==200 and len(r)==2 and r[0]['snapshot']['rounds'][0]['beneficiaryId']=='usr-001' and r[1]['status']=='rejected')
+s,_=call('GET','/susu/cycle-drafts',ama_token)
+check('20p CYCLE-CUSTOMER-DENIED',s==403)
 
 # Authoritative contractual schedules and receipt reconciliation.
 s,schedule=call('GET',f'/loans/{loan_id}/schedule',ama_token)
