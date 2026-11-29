@@ -27,4 +27,4 @@ Release policy: no real funds, live credentials or real customer identity data u
 - [ ] Replace native WebView-only flows with independently usable native screens where needed.
 
 ## Checkpoint
-Baseline: 81cbc8353cbb65095b28d4f323cb114d589b0787. First hardening slice: transaction boundaries, production configuration and integration release gate. Pending CI and review. Do not release to real customers.
+Baseline: 81cbc8353cbb65095b28d4f323cb114d589b0787. First hardening slice: transaction boundaries, production configuration and integration release gate. Initial domain suite: 38/38 checks passed. Web type-check and production build verified at 928b489, with both runtime packages generated. Native artifact generation and VPS preview verification remain pending. Do not release to real customers.

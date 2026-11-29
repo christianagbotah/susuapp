@@ -27,6 +27,8 @@ jobs:
       - run: npm ci
       - run: npx prisma generate && npm run build
       - run: npx prisma db push && npx ts-node --transpile-only src/data/seed-db.ts
+      - name: Snapshot isolated synthetic preview fixture
+        run: cp /tmp/isusu-ci.db "$RUNNER_TEMP/isusu-preview.db"
       - name: Domain regression
         run: |
           node dist/main.js > /tmp/isusu-ci.log 2>&1 &
@@ -42,10 +44,14 @@ jobs:
         run: |
           npm prune --omit=dev
           tar -czf "$RUNNER_TEMP/isusu-api-runtime.tar.gz" dist node_modules package.json prisma
+          sha256sum "$RUNNER_TEMP/isusu-api-runtime.tar.gz" "$RUNNER_TEMP/isusu-preview.db" | sed "s|$RUNNER_TEMP/||g" > "$RUNNER_TEMP/isusu-api-SHA256SUMS"
       - uses: actions/upload-artifact@v4
         with:
           name: isusu-api-runtime
-          path: ${{ runner.temp }}/isusu-api-runtime.tar.gz
+          path: |
+            ${{ runner.temp }}/isusu-api-runtime.tar.gz
+            ${{ runner.temp }}/isusu-preview.db
+            ${{ runner.temp }}/isusu-api-SHA256SUMS
           if-no-files-found: error
   web:
     runs-on: ubuntu-latest
@@ -63,9 +69,13 @@ jobs:
       - name: Verify native shell build
         run: APP_SERVER_URL=https://example.invalid bun run shell:build
       - name: Package verified web runtime
-        run: tar -C .next/standalone -czf "$RUNNER_TEMP/isusu-web-runtime.tar.gz" .
+        run: |
+          tar -C .next/standalone -czf "$RUNNER_TEMP/isusu-web-runtime.tar.gz" .
+          sha256sum "$RUNNER_TEMP/isusu-web-runtime.tar.gz" | sed "s|$RUNNER_TEMP/||g" > "$RUNNER_TEMP/isusu-web-SHA256SUMS"
       - uses: actions/upload-artifact@v4
         with:
           name: isusu-web-runtime
-          path: ${{ runner.temp }}/isusu-web-runtime.tar.gz
+          path: |
+            ${{ runner.temp }}/isusu-web-runtime.tar.gz
+            ${{ runner.temp }}/isusu-web-SHA256SUMS
           if-no-files-found: error

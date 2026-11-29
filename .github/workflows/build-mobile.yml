@@ -119,7 +119,9 @@ jobs:
 
       - name: Re-apply iSusuPro brand assets
         run: |
-          python3 scripts/brand-ios.py
+          python3 -m venv "$RUNNER_TEMP/brand-venv"
+          "$RUNNER_TEMP/brand-venv/bin/pip" install Pillow
+          "$RUNNER_TEMP/brand-venv/bin/python" scripts/brand-ios.py
           python3 - <<'PYTHON'
           import os, plistlib
           from urllib.parse import urlparse
