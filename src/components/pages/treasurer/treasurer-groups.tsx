@@ -1,4 +1,5 @@
 'use client';
+import {CyclePlanPreview} from './cycle-plan-preview';
 
 import { useState } from 'react';
 import { useTreasurerStore } from '@/store/app-store';
@@ -114,6 +115,8 @@ export function TreasurerGroups() {
 
   return (
     <div className="space-y-6">
+      <CyclePlanPreview/>
+      <p role="note" className="text-sm text-muted-foreground">The legacy group cards and member details below contain sample data. Use the server-verified planner for actual membership counts.</p>
       {/* Stats Row */}
       <div className="grid grid-cols-1 gap-3 lg:gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {statsCards.map((stat, i) => (

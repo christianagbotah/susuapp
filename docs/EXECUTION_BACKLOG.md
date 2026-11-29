@@ -180,3 +180,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Susu cycle planning checkpoint
 - Cross-engine CI 46325093642 PostgreSQL job passed transfer, full domain regression after import, and restore. Web job pending at observation.
 - Add scoped treasurer roster and draft cycle calculator: exact active customer roster, one beneficiary per round, consecutive nonoverlapping daily/Monday-weekly periods, future start, bounded provisional policy, exact pesewa totals. Legacy groups with prior contributions or mismatched roster are not eligible. Draft preview is not persisted and does not authorize collections, payouts or rotation. Unit and negative API regression added; permanent plan, correction and independent review remain to implement.
+
+- Treasurer UI loads actual managed groups and server roster, permits ordering of verified members and calculation preview, and labels legacy sample cards. No simulated plan fallback. Existing fixture groups are blocked from new-cycle planning; positive pure calculation tests passed (2/2). CI and persisted proposal/review still outstanding.
