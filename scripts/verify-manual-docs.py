@@ -63,7 +63,7 @@ def main():
                       "  const loaded = img.complete && img.naturalWidth > 0;"
                       "  if (!loaded) return 'broken:' + img.src;"
                       "  const v = decodeURIComponent(img.src);"
-                      "  if (!v.includes('v=2026-11-29-2'))"
+                      "  if (!v.includes('v=2026-11-29-3'))"
                       "    return 'unversioned:' + img.src;"
                       "  return 'ok';"
                       "})()")

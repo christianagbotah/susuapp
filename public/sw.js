@@ -1,5 +1,5 @@
 /* ============================================================
-   iSusuPro Ghana — Service Worker (PWA v3)
+   iSusuPro Ghana — Service Worker (PWA v4)
    Offline-first shell for Android/iOS (via PWA or Capacitor),
    Windows/macOS (via Tauri webview or browser install), and web.
    Strategy:
@@ -10,9 +10,11 @@
        cache-first would show outdated screenshots after every re-capture
      - API calls: network-only (financial data must be live)
      - Offline fallback: /offline.html
+   v4: bumped from v3 so every asset cache from any earlier SW build is
+   dropped on activate — manual screenshots must never be served stale.
    ============================================================ */
 
-const VERSION = 'isusupro-v3';
+const VERSION = 'isusupro-v4';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 const OFFLINE_URL = '/offline.html';
