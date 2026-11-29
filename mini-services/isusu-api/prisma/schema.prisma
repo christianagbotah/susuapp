@@ -337,3 +337,35 @@ model AuthSession {
   @@index([userId, expiresAt])
   @@index([expiresAt])
 }
+
+// Canonical payroll roster, independent of whether an employee has a login.
+model PayrollStaff {
+  id String @id @default(cuid())
+  staffCode String @unique
+  name String
+  createdAt DateTime @default(now())
+  memberships Tier2Membership[]
+}
+
+model Tier2Provider {
+  id String @id @default(cuid())
+  name String
+  schemeName String
+  schemeReference String @unique
+  createdAt DateTime @default(now())
+  memberships Tier2Membership[]
+}
+
+model Tier2Membership {
+  id String @id @default(cuid())
+  staffId String
+  providerId String
+  memberId String
+  effectiveMonth String
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  provider Tier2Provider @relation(fields:[providerId],references:[id])
+  @@unique([staffId,effectiveMonth])
+  @@unique([providerId,memberId])
+  @@index([staffId,effectiveMonth])
+}

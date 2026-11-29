@@ -45,6 +45,9 @@ async function main() {
   await prisma.susuGroup.deleteMany();
   await prisma.wallet.deleteMany();
   await prisma.apiNotification.deleteMany();
+  await prisma.tier2Membership.deleteMany();
+  await prisma.tier2Provider.deleteMany();
+  await prisma.payrollStaff.deleteMany();
   await prisma.authSession.deleteMany();
   await prisma.user.deleteMany();
 

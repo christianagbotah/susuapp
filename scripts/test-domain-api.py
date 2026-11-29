@@ -369,5 +369,23 @@ check('24b PAYROLL-CUSTOMER-DENIED',s==403)
 s,_=call('GET',path.replace('2026-11','2026-08'),kwesi_token)
 check('24c UNSUPPORTED-POLICY-PERIOD-REJECTED',s==400)
 
+# Tier 2 registry uses synthetic staff and schemes; no external pension submissions.
+base='/payroll/tier2'
+s,provider=call('POST',base+'/providers',daniel_token,{'name':'QA Trustee','schemeName':'QA Occupational Scheme','schemeReference':'QA-SCHEME-01'})
+check('25 TIER2-PROVIDER-CREATED',s==201 and bool(provider.get('id')))
+s,employee=call('POST',base+'/staff',daniel_token,{'staffCode':'QA-EMP-01','name':'Synthetic Payroll Employee'})
+check('25b STAFF-REGISTERED',s==201 and bool(employee.get('id')))
+assignment={'staffId':employee['id'],'providerId':provider['id'],'memberId':'QA-MEMBER-01','effectiveMonth':'2026-11'}
+s,m=call('POST',base+'/memberships',daniel_token,assignment)
+check('25c TIER2-MEMBER-ASSIGNED',s==201 and m.get('memberId')=='QA-MEMBER-01')
+s,_=call('POST',base+'/memberships',daniel_token,assignment)
+check('25d DUPLICATE-PERIOD-BLOCKED',s==400)
+s,_=call('POST',base+'/staff',kwesi_token,{'staffCode':'QA-EMP-02','name':'Synthetic Employee'})
+check('25e ACCOUNTANT-CANNOT-MUTATE',s==403)
+s,rows=call('GET',base,kwesi_token)
+check('25f ACCOUNTANT-READS-PERSISTED-ASSIGNMENT',s==200 and any(st['id']==employee['id'] and st['memberships'][0]['provider']['id']==provider['id'] for st in rows.get('staff',[])))
+s,_=call('GET',base,ama_token)
+check('25g CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
