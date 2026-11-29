@@ -31,6 +31,12 @@ class EarningsDto {
  @IsInt() @Min(0) @Max(2147483647) basicP:number;
  @IsInt() @Min(0) @Max(2147483647) cashAllowancesP:number;
 }
+class StatutoryIdentityDto {
+ @IsString() @MaxLength(100) staffId:string;
+ @Matches(/^20\d{2}-(0[1-9]|1[0-2])$/) effectiveMonth:string;
+ @IsString() @Matches(/^[A-Za-z0-9][A-Za-z0-9 ._/-]{1,79}$/) ssnitNumber:string;
+ @IsString() @Matches(/^[A-Za-z0-9][A-Za-z0-9 ._/-]{1,79}$/) taxpayerReference:string;
+}
 class EligibilityDto {
  @IsString() @MaxLength(100) staffId:string;
  @Matches(/^2026-(09|10|11|12)$/) effectiveMonth:string;
@@ -60,7 +66,18 @@ async function audit(tx:Prisma.TransactionClient,user:JwtPayload,action:string,e
 @Controller('payroll/tier2')
 export class Tier2Controller {
  @Get() @Roles('admin','accountant')
- async list(){const [providers,staff]=await Promise.all([prisma.tier2Provider.findMany({orderBy:{name:'asc'}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},include:{memberships:{orderBy:{effectiveMonth:'desc'},include:{provider:true}},salaries:{orderBy:{effectiveMonth:'desc'}},eligibility:{orderBy:{effectiveMonth:'desc'}}}})]);return {providers,staff};}
+ async list(){const [providers,staff]=await Promise.all([prisma.tier2Provider.findMany({orderBy:{name:'asc'}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},include:{memberships:{orderBy:{effectiveMonth:'desc'},include:{provider:true}},salaries:{orderBy:{effectiveMonth:'desc'}},eligibility:{orderBy:{effectiveMonth:'desc'}},statutoryIdentities:{orderBy:{effectiveMonth:'desc'}}}})]);return {providers,staff};}
+ @Post('statutory-identities') @Roles('admin')
+ async identity(@CurrentUser() user:JwtPayload,@Body() dto:StatutoryIdentityDto){
+  try{return await prisma.$transaction(async tx=>{
+   const ssnitNumber=key(dto.ssnitNumber),taxpayerReference=key(dto.taxpayerReference);
+   const [staff,last,conflict]=await Promise.all([tx.payrollStaff.findUnique({where:{id:dto.staffId}}),tx.payrollStatutoryIdentityVersion.findFirst({where:{staffId:dto.staffId},orderBy:{effectiveMonth:'desc'}}),tx.payrollStatutoryIdentityVersion.findFirst({where:{staffId:{not:dto.staffId},OR:[{ssnitNumber},{taxpayerReference}]},select:{id:true}})]);
+   if(!staff)throw new BadRequestException('Register the employee first');
+   if(conflict)throw new ConflictException('A statutory reference is already associated with another staff record');
+   if(last&&last.effectiveMonth>=dto.effectiveMonth)throw new BadRequestException('New statutory identity must be effective after the previous version');
+   const row=await tx.payrollStatutoryIdentityVersion.create({data:{staffId:dto.staffId,effectiveMonth:dto.effectiveMonth,ssnitNumber,taxpayerReference}});await audit(tx,user,'payroll.statutory_identity.record',row.id);return row;
+  });}catch(e){duplicate(e);}
+ }
  @Post('eligibility') @Roles('admin')
  async eligibility(@CurrentUser() user:JwtPayload,@Body() dto:EligibilityDto){
   if(dto.reason.trim().length<5)throw new BadRequestException('Enter a payroll eligibility reason');

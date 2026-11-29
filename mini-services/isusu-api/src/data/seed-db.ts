@@ -50,6 +50,7 @@ async function main() {
   await prisma.payrollDraftRun.deleteMany();
   await prisma.payrollSalaryVersion.deleteMany();
   await prisma.payrollEligibilityVersion.deleteMany();
+  await prisma.payrollStatutoryIdentityVersion.deleteMany();
   await prisma.payrollStaff.deleteMany();
   await prisma.authSession.deleteMany();
   await prisma.user.deleteMany();

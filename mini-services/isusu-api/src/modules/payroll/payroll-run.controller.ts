@@ -34,7 +34,7 @@ export class PayrollRunController {
  @Post() @Roles('admin')
  async prepare(@CurrentUser() user:JwtPayload,@Body() dto:CreateRunDto){
   try{return await prisma.$transaction(async tx=>{
-   const staff=await tx.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{memberships:{include:{provider:true}},salaries:{where:{effectiveMonth:{lte:dto.period}},orderBy:{effectiveMonth:'desc'},take:1},eligibility:{where:{effectiveMonth:{lte:dto.period}},orderBy:{effectiveMonth:'desc'},take:1}}});
+   const staff=await tx.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{memberships:{include:{provider:true}},salaries:{where:{effectiveMonth:{lte:dto.period}},orderBy:{effectiveMonth:'desc'},take:1},eligibility:{where:{effectiveMonth:{lte:dto.period}},orderBy:{effectiveMonth:'desc'},take:1},statutoryIdentities:{where:{effectiveMonth:{lte:dto.period}},orderBy:{effectiveMonth:'desc'},take:1}}});
    if(!staff.length||staff.length>500)throw new BadRequestException('Register a reviewed roster of 1–500 employees first');
    if(staff.some(s=>!s.eligibility[0]||s.eligibility[0].status==='requires_review'))throw new BadRequestException('Each registered employee requires resolved payroll eligibility for the selected month');
    const included=staff.filter(s=>s.eligibility[0].status==='eligible');
@@ -45,7 +45,7 @@ export class PayrollRunController {
    if(report.missingMembershipCount)throw new BadRequestException('Every employee needs an applicable Tier 2 membership');
    const totals=Object.fromEntries(fields.map(f=>[f,report.rows.reduce((sum,r)=>sum+r[f],0)])) as Record<typeof fields[number],number>;
    if(Object.values(totals).some(n=>!Number.isSafeInteger(n))||totals.netP+totals.payeP+totals.tier1P+totals.tier2P!==totals.employerCostP)throw new BadRequestException('Payroll totals do not reconcile');
-   const snapshot={...report,scope:'eligible_registered_roster',totals,eligibilitySnapshot:staff.map(s=>({staffId:s.id,staffCode:s.staffCode,status:s.eligibility[0].status,eligibilityVersionId:s.eligibility[0].id})),sourceSalaryVersions:included.map(s=>({staffId:s.id,salaryVersionId:s.salaries[0].id})),limitation:'Draft arithmetic only; employment eligibility and statutory policy require review. Not authorized to post or pay.'};
+   const snapshot={...report,scope:'eligible_registered_roster',totals,statutoryIdentitySnapshot:included.map(s=>({staffId:s.id,identityVersionId:s.statutoryIdentities[0]?.id??null,ssnitNumber:s.statutoryIdentities[0]?.ssnitNumber??null,taxpayerReference:s.statutoryIdentities[0]?.taxpayerReference??null,verification:'unverified'})),eligibilitySnapshot:staff.map(s=>({staffId:s.id,staffCode:s.staffCode,status:s.eligibility[0].status,eligibilityVersionId:s.eligibility[0].id})),sourceSalaryVersions:included.map(s=>({staffId:s.id,salaryVersionId:s.salaries[0].id})),limitation:'Draft arithmetic only; employment eligibility and statutory policy require review. Not authorized to post or pay.'};
    const run=await tx.payrollDraftRun.create({data:{period:dto.period,policyId:payrollPolicy.id,preparedBy:user.sub,snapshotJson:JSON.stringify(snapshot)}});
    await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'payroll.run.prepare',entityType:'payroll_run',entityId:run.id,detail:'Draft snapshot created; no financial posting'}});
    return {id:run.id,period:run.period,status:run.status};

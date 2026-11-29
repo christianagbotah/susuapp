@@ -347,6 +347,7 @@ model PayrollStaff {
   memberships Tier2Membership[]
   salaries PayrollSalaryVersion[]
   eligibility PayrollEligibilityVersion[]
+  statutoryIdentities PayrollStatutoryIdentityVersion[]
 }
 
 model Tier2Provider {
@@ -411,4 +412,18 @@ model PayrollEligibilityVersion {
   createdAt DateTime @default(now())
   staff PayrollStaff @relation(fields:[staffId],references:[id])
   @@unique([staffId,effectiveMonth])
+}
+
+// References recorded by authorized payroll staff, not verified against agencies.
+model PayrollStatutoryIdentityVersion {
+  id String @id @default(cuid())
+  staffId String
+  effectiveMonth String
+  ssnitNumber String
+  taxpayerReference String
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  @@unique([staffId,effectiveMonth])
+  @@index([ssnitNumber])
+  @@index([taxpayerReference])
 }

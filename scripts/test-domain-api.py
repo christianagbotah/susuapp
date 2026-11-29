@@ -413,6 +413,8 @@ s,_=call('POST','/payroll/runs',daniel_token,{'period':'2026-11'})
 check('28a UNRESOLVED-ELIGIBILITY-BLOCKED',s==400)
 s,r=call('POST',base+'/eligibility',daniel_token,{'staffId':employee['id'],'effectiveMonth':'2026-09','status':'eligible','reason':'Synthetic full-month employment fixture'})
 check('28a ELIGIBILITY-RECORDED',s==201 and r.get('status')=='eligible')
+s,r=call('POST',base+'/statutory-identities',daniel_token,{'staffId':employee['id'],'effectiveMonth':'2026-09','ssnitNumber':'QA-SSNIT-01','taxpayerReference':'QA-TAX-01'})
+check('28a STATUTORY-IDENTITY-RECORDED',s==201 and r.get('ssnitNumber')=='QA-SSNIT-01')
 s,r=call('POST',base+'/staff',daniel_token,{'staffCode':'QA-EXCLUDED','name':'Synthetic excluded staff'})
 assert s==201
 s,r=call('POST',base+'/eligibility',daniel_token,{'staffId':r['id'],'effectiveMonth':'2026-09','status':'excluded','reason':'Synthetic excluded employee fixture'})
@@ -442,7 +444,7 @@ s,_=call('GET','/payroll/runs/'+run_id+'/payslips/'+employee['id'],ama_token)
 check('29c CUSTOMER-DENIED',s==403)
 
 s,r=call('GET','/payroll/runs/'+run_id+'/statutory-summary',kwesi_token)
-check('30 STATUTORY-SUMMARY-RECONCILES',s==200 and r.get('payeP')==96763 and r.get('tier1P')==60750 and r.get('tier2P')==22500 and r.get('netP',0)+r.get('totalStatutoryP',0)==r.get('costP') and r.get('status')=='draft_not_authorized')
+check('30 STATUTORY-SUMMARY-RECONCILES',s==200 and r.get('payeP')==96763 and r.get('tier1P')==60750 and r.get('tier2P')==22500 and r.get('netP',0)+r.get('totalStatutoryP',0)==r.get('costP') and r.get('status')=='draft_not_authorized' and r.get('missingIdentityCount')==0)
 s,_=call('GET','/payroll/runs/'+run_id+'/statutory-summary',ama_token)
 check('30b STATUTORY-CUSTOMER-DENIED',s==403)
 
