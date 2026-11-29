@@ -340,5 +340,13 @@ check('21c LEGACY-SCHEDULE-NOT-INVENTED',s==200 and legacy.get('status')=='unava
 s,report=call('GET',f'/loans/{loan_id}/schedule',kwesi_token)
 check('21d ACCOUNTANT-SCHEDULE-ACCESS',s==200 and report.get('status')=='available' and report.get('paidP')==52500)
 
+# Synthetic login-policy checks; no external services or customer records.
+s,alias=login('+233 24 123 4567')
+check('22 INTERNATIONAL-PHONE-LOGIN',s==200 and alias.get('user',{}).get('id')==ama['user']['id'])
+s,_=login('0241234567',pin='abcdef')
+check('22b NONNUMERIC-PIN-REJECTED',s==400)
+s,profile=call('GET','/auth/me',ama_token)
+check('22c PROFILE-NO-PASSWORD-HASH',s==200 and profile.get('id')==ama['user']['id'] and 'passwordHash' not in profile)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

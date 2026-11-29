@@ -24,7 +24,6 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get the authenticated user profile' })
   async me(@CurrentUser() user: JwtPayload) {
-    const full = await this.authService['store'].findUserById(user.sub);
-    return full ? this.authService['store'].sanitizeUser(full) : user;
+    return this.authService.profile(user.sub);
   }
 }

@@ -91,3 +91,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Combined release 98e80a1 passed run 46309946611 and was deployed after verified backup and additive migration rehearsal. Both services active, HTTPS manual 200, payment gate 503, financial write gate 405. Existing synthetic records preserved; legacy memberships and quotes not inferred. Migration script cb986ad also passed CI.
 - Contractual schedule calculates exact installment balances, arrears and days past due in Ghana UTC; current receipts reconcile to cumulative principal and interest. Legacy or inconsistent records return explicit unavailable status. No penalty, grace period, rebate, restructure or automatic write-off assumed. UI integration and end-to-end CI required.
 - Server financial statement implementation remains open after blocked execution; do not treat mock statement totals as certified.
+
+### Authentication checkpoint
+- Canonical Ghana telephone normalization, numeric PIN validation, asynchronous password comparison, bounded per-account attempt budget and dummy comparison for unknown users. Recheck current account identity/role against the database on authenticated requests; profile cannot fall back to stale JWT claims.
+- Single-process throttling is a foundation only; durable shared rate limiting, MFA, revocable sessions, account disablement, credential rotation and tenant isolation remain open.
