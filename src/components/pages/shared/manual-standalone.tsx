@@ -69,16 +69,16 @@ export function ManualStandalone() {
   const label = PORTALS.find((p) => p.id === portal)?.label ?? 'Customer';
 
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="min-h-dvh w-full min-w-0 bg-background">
       {/* Minimal chrome — deliberately no app sidebar/drawer/bottom nav */}
       <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/75">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 py-2 grid grid-cols-1 gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white">
               <LifeBuoy className="h-4.5 w-4.5" />
             </span>
             <div className="min-w-0">
-              <p className="font-bold leading-none tracking-tight">
+              <p className="font-bold text-sm sm:text-base leading-tight tracking-tight">
                 iSusuPro <span className="text-muted-foreground font-medium">· User Manual</span>
               </p>
               <p className="text-[11px] text-muted-foreground leading-none mt-1 hidden sm:block">
@@ -87,11 +87,11 @@ export function ManualStandalone() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-2 min-w-0 sm:flex sm:items-center sm:shrink-0">
             <Select value={portal} onValueChange={focusRole}>
               <SelectTrigger
                 aria-label="Focus a role"
-                className="h-9 w-[140px] sm:w-[170px] text-xs"
+                className="h-auto min-h-10 w-full min-w-0 whitespace-normal sm:w-[190px] text-xs [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal"
               >
                 <SelectValue placeholder="Focus a role" />
               </SelectTrigger>
@@ -107,10 +107,10 @@ export function ManualStandalone() {
               asChild
               size="sm"
               variant="outline"
-              className="h-9"
+              className="h-auto min-h-10 w-full min-w-0 whitespace-normal text-xs sm:w-auto"
             >
-              <a href="/" target="_blank" rel="noreferrer">
-                Open the app
+              <a href="/" rel="noreferrer">
+                Open app
                 <ArrowUpRight className="ml-1 h-4 w-4" />
               </a>
             </Button>
@@ -118,10 +118,10 @@ export function ManualStandalone() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6">
+      <main className="mx-auto w-full min-w-0 max-w-7xl px-3 sm:px-6 py-4 sm:py-6">
         <UserManual
           portal={portal}
-          onNavigate={(page) => window.open(`/?page=${page}`, '_blank')}
+          onNavigate={(page) => window.location.assign(`/?page=${encodeURIComponent(page)}`)}
         />
         <p className="sr-only" aria-live="polite">
           Manual focused on the {label} role

@@ -66,6 +66,15 @@ jobs:
       - run: bunx prisma generate
       - run: bunx tsc --noEmit
       - run: bun run build
+      - name: Browser regression — responsive manual
+        run: |
+          npm install --prefix "$RUNNER_TEMP/manual-browser" playwright@1.56.1
+          "$RUNNER_TEMP/manual-browser/node_modules/.bin/playwright" install --with-deps chromium
+          ISUSU_PREVIEW_MODE=1 NODE_ENV=production PORT=3333 HOSTNAME=127.0.0.1 node .next/standalone/server.js > "$RUNNER_TEMP/manual-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/manual-server.log"' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3333/manual >/dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/manual-browser/node_modules" node scripts/test-manual-responsive.cjs
       - name: Verify native shell build
         run: APP_SERVER_URL=https://example.invalid bun run shell:build
       - name: Package verified web runtime

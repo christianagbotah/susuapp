@@ -43,3 +43,7 @@ Baseline: 81cbc8353cbb65095b28d4f323cb114d589b0787. First hardening slice: trans
 - Reviewed Variety Groceries payment/refund authority and Shiloh hosted checkout, verification and SMS patterns. Adopt separate merchant accounts, persisted reference, authoritative status proof, durable idempotency and reconciliation.
 - Hubtel: implement current direct receive/send, hosted checkout, refund (original order and 45-day eligibility), bank transfer, SMS, OTP and approved payroll batch processing from merchant contracts; no automatic retries of ambiguous requests. Do not reuse credentials from other applications.
 - Provider adapter implementation remains open pending safe execution and tests.
+
+### Mobile manual layout checkpoint
+- Repair narrow-width header by separating title from role and app controls; wrap previous/next labels in bounded grid cells; allow article, search and action labels to wrap.
+- Add browser regression at 320, 360, 390, 430, 768 and 1280 CSS pixels. Deployment requires successful CI and public HTTPS smoke checks.
