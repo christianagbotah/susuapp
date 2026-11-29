@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type {LoanProduct} from '@prisma/client';
 import { prisma, toP, toGhs } from '../../data/persistence';
 import { DataStoreService } from '../../data/data-store.service';
 import { JournalService } from '../../data/journal.service';
@@ -43,6 +44,19 @@ export class LoansService {
     });
   }
 
+  private calculateProductQuote(product:LoanProduct,amount:number,term:number):LoanQuote {
+    if (!product.isActive) throw new NotFoundException('Loan product not found or inactive');
+    if (!Number.isFinite(amount)||amount<50||amount<toGhs(product.minAmountP)||amount>toGhs(product.maxAmountP)) throw new BadRequestException('Amount outside the product range');
+    if (!Number.isInteger(term)||term<1||term>36||term<product.minTerm||term>product.maxTerm) throw new BadRequestException('Term outside the product range');
+    try{return quoteLoan(toP(amount),product.interestRate,product.processingFeePercent,term,product.termUnit as TermUnit);}catch{throw new BadRequestException('Invalid loan product or quote');}
+  }
+
+  async previewQuote(dto:{productId:string;amount:number;term:number}) {
+    const product=await prisma.loanProduct.findUnique({where:{id:dto.productId}});
+    if(!product)throw new NotFoundException('Loan product not found or inactive');
+    return {productId:product.id,productName:product.name,interestRate:product.interestRate,feeRate:product.processingFeePercent,status:'indicative_not_approved',quote:this.calculateProductQuote(product,dto.amount,dto.term)};
+  }
+
   /** Customer applies. All products open an application; funds require a separate approved action. */
   async apply(user: JwtPayload, dto: { productId?: string; type: string; amount: number; termMonths: number; purpose: string; disbursementMethod?: 'momo' | 'mtn' | 'telecel' | 'at' | 'bank'; disbursementPhone?: string; guarantorName?: string; guarantorPhone?: string }) {
     if (user.role !== 'customer') {
@@ -53,21 +67,11 @@ export class LoansService {
       : await prisma.loanProduct.findFirst({ where: { name: { contains: dto.type }, isActive: true } });
     if (!product || !product.isActive) throw new NotFoundException('Loan product not found or inactive');
     const amountGhs = dto.amount;
-    if (amountGhs < toGhs(product.minAmountP) || amountGhs > toGhs(product.maxAmountP)) {
-      throw new BadRequestException(
-        `${product.name} accepts ₵${toGhs(product.minAmountP).toFixed(0)}–₵${toGhs(product.maxAmountP).toFixed(0)}; requested ₵${amountGhs.toFixed(2)}`,
-      );
-    }
-    if (dto.termMonths < product.minTerm || dto.termMonths > product.maxTerm) {
-      throw new BadRequestException(`${product.name} term is ${product.minTerm}–${product.maxTerm} ${product.termUnit}`);
-    }
+    const quote = this.calculateProductQuote(product,amountGhs,dto.termMonths);
 
     const applicant = await this.store.findUserById(user.sub);
     const creditScore = 55 + Math.min(Math.round(applicant?.kycLevel === 'full' ? 20 : 8), 25);
     const method = dto.disbursementMethod ?? 'momo';
-    let quote: LoanQuote;
-    try { quote = quoteLoan(toP(amountGhs), product.interestRate, product.processingFeePercent, dto.termMonths, product.termUnit as TermUnit); }
-    catch { throw new BadRequestException('Invalid loan product or quote'); }
     // Applications are not disbursements. Even instant products require approved policy and funding authority.
     return prisma.$transaction(async tx => {
       const loan = await this.store.createLoan({

@@ -1,6 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, MaxLength, IsUUID } from 'class-validator';
 
+export class QuoteLoanDto {
+  @IsString() @MinLength(1) @MaxLength(100) productId: string;
+  @IsNumber({maxDecimalPlaces:2}) @Min(50) @Max(21474836.47) amount: number;
+  @IsInt() @Min(1) @Max(36) term: number;
+}
+
 export class ApplyLoanDto {
   @ApiProperty({ enum: ['business', 'personal', 'education', 'emergency', 'susu-backed'] })
   @IsIn(['business', 'personal', 'education', 'emergency', 'susu-backed'])

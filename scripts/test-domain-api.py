@@ -70,11 +70,20 @@ s, kwesi = login('0201110005')
 check('1f ACCOUNTANT-LOGIN', s == 200 and kwesi['user']['role'] == 'accountant', kwesi['user']['name'])
 kwesi_token = kwesi['accessToken']
 
+# Quote preview uses the exact application calculation; no loan is created.
+s,preview=call('GET','/loans/quote-preview?productId=lp-001&amount=500&term=3',ama_token)
+check('2a SERVER-QUOTE-INDICATIVE',s==200 and preview.get('status')=='indicative_not_approved' and preview['quote']['principalP']==50000 and preview['quote']['rateBasis']=='flat_total_term')
+s,_=call('GET','/loans/quote-preview?productId=lp-001&amount=1&term=3',ama_token)
+check('2a INVALID-QUOTE-REJECTED',s==400)
+s,_=call('GET','/loans/quote-preview?productId=lp-001&amount=500&term=3',kwesi_token)
+check('2a STAFF-QUOTE-REJECTED',s==403)
+
 # 2 APPLY (reviewed product -> pipeline application at stage 'new')
 s, applied = call('POST', '/loans/apply', ama_token, {
     'type': 'personal', 'productId': 'lp-001', 'amount': 500, 'termMonths': 3,
     'purpose': 'Server-loop verification', 'disbursementMethod': 'momo', 'disbursementPhone': '0241234567',
 }, expect=201)
+check('2a PREVIEW-APPLICATION-IDENTICAL',s==201 and applied.get('quote')==preview.get('quote'))
 loan = applied.get('loan', {})
 app = applied.get('application', {})
 check('2 APPLY-201', s == 201 and loan.get('status') == 'pending' and app.get('stage') == 'new',

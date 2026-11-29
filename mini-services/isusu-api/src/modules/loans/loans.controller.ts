@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -6,7 +6,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LoansService } from './loans.service';
 import {
-  AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto,
+  AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
 } from './dto/loan.dto';
 
 @ApiTags('Loans')
@@ -21,6 +21,11 @@ export class LoansController {
   list(@CurrentUser() user: { sub: string; role: string }) {
     return this.loans.listFor(user as never);
   }
+
+  @Get('quote-preview')
+  @Roles('customer')
+  @ApiOperation({summary:'Read-only indicative quotation from the same calculation as the loan application'})
+  quotePreview(@Query() dto:QuoteLoanDto){return this.loans.previewQuote(dto);}
 
   @Get('pipeline')
   @Roles('loan_officer', 'branch_manager', 'admin')
