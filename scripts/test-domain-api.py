@@ -394,5 +394,19 @@ check('26 TIER2-DRAFT-REPORT',s==200 and r.get('totalTier2P')==22500 and r.get('
 s,_=call('POST',base+'/draft-report',ama_token,report_input)
 check('26b CUSTOMER-REPORT-DENIED',s==403)
 
+# Effective-dated regular monthly salary history and stored roster reports.
+s,v=call('POST',base+'/salaries',daniel_token,{'staffId':employee['id'],'effectiveMonth':'2026-09','basicP':450000,'housingP':60000,'transportP':40000,'otherCashP':20000})
+check('27 SALARY-REGISTERED',s==201 and v.get('basicP')==450000)
+s,v=call('POST',base+'/salaries',daniel_token,{'staffId':employee['id'],'effectiveMonth':'2026-12','basicP':500000,'housingP':60000,'transportP':40000,'otherCashP':20000})
+check('27b SALARY-HISTORY-APPENDED',s==201)
+s,_=call('POST',base+'/salaries',daniel_token,{'staffId':employee['id'],'effectiveMonth':'2026-11','basicP':500000,'housingP':0,'transportP':0,'otherCashP':0})
+check('27c BACKDATED-SALARY-BLOCKED',s==400)
+s,r=call('GET',base+'/stored-draft-report?period=2026-11',kwesi_token)
+check('27d STORED-NOVEMBER-SALARY',s==200 and r.get('totalTier2P')==22500 and r['rows'][0]['netP']==448487)
+s,r=call('GET',base+'/stored-draft-report?period=2026-12',kwesi_token)
+check('27e STORED-DECEMBER-SALARY',s==200 and r.get('totalTier2P')==25000)
+s,_=call('GET',base+'/stored-draft-report?period=2026-11',ama_token)
+check('27f CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

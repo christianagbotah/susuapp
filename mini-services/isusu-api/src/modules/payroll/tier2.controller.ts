@@ -1,8 +1,9 @@
-import {BadRequestException, Body, ConflictException, Controller, Get, Post, HttpCode, UseGuards} from '@nestjs/common';
+import {BadRequestException, Body, ConflictException, Controller, Get, Post, Query, HttpCode, UseGuards} from '@nestjs/common';
 import {ApiBearerAuth,ApiTags} from '@nestjs/swagger';
 import {IsString,MaxLength,MinLength,Matches,IsArray,ArrayMinSize,ArrayMaxSize,ValidateNested,IsInt,Min,Max} from 'class-validator';
 import {Type} from 'class-transformer';
 import {draftPensionReport} from './tier2-report';
+import {regularPayroll} from './payroll-calculation';
 import {Prisma} from '@prisma/client';
 import {prisma} from '../../data/persistence';
 import {JwtAuthGuard} from '../../common/guards/jwt-auth.guard';
@@ -30,6 +31,17 @@ class EarningsDto {
  @IsInt() @Min(0) @Max(2147483647) basicP:number;
  @IsInt() @Min(0) @Max(2147483647) cashAllowancesP:number;
 }
+class SalaryDto {
+ @IsString() @MaxLength(100) staffId:string;
+ @IsString() @Matches(/^2026-(09|10|11|12)$/) effectiveMonth:string;
+ @IsInt() @Min(0) @Max(2147483647) basicP:number;
+ @IsInt() @Min(0) @Max(2147483647) housingP:number;
+ @IsInt() @Min(0) @Max(2147483647) transportP:number;
+ @IsInt() @Min(0) @Max(2147483647) otherCashP:number;
+}
+class SalaryReportQuery {
+ @Matches(/^2026-(09|10|11|12)$/) period:string;
+}
 class ReportDto {
  @Matches(/^2026-(09|10|11|12)$/) period:string;
  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({each:true}) @Type(()=>EarningsDto) earnings:EarningsDto[];
@@ -42,7 +54,26 @@ async function audit(tx:Prisma.TransactionClient,user:JwtPayload,action:string,e
 @Controller('payroll/tier2')
 export class Tier2Controller {
  @Get() @Roles('admin','accountant')
- async list(){const [providers,staff]=await Promise.all([prisma.tier2Provider.findMany({orderBy:{name:'asc'}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},include:{memberships:{orderBy:{effectiveMonth:'desc'},include:{provider:true}}}})]);return {providers,staff};}
+ async list(){const [providers,staff]=await Promise.all([prisma.tier2Provider.findMany({orderBy:{name:'asc'}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},include:{memberships:{orderBy:{effectiveMonth:'desc'},include:{provider:true}},salaries:{orderBy:{effectiveMonth:'desc'}}}})]);return {providers,staff};}
+ @Post('salaries') @Roles('admin')
+ async salary(@CurrentUser() user:JwtPayload,@Body() dto:SalaryDto){
+  try{regularPayroll({period:dto.effectiveMonth,basicP:dto.basicP,cashAllowancesP:dto.housingP+dto.transportP+dto.otherCashP});}catch{throw new BadRequestException('Salary inputs require review under the supported monthly policy');}
+  try{return await prisma.$transaction(async tx=>{
+   const [staff,last]=await Promise.all([tx.payrollStaff.findUnique({where:{id:dto.staffId}}),tx.payrollSalaryVersion.findFirst({where:{staffId:dto.staffId},orderBy:{effectiveMonth:'desc'}})]);
+   if(!staff)throw new BadRequestException('Register the employee first');
+   if(last&&dto.effectiveMonth<=last.effectiveMonth)throw new BadRequestException('New salary version must be effective after the existing version');
+   const row=await tx.payrollSalaryVersion.create({data:dto});await audit(tx,user,'payroll.salary.version.create',row.id);return row;
+  });}catch(e){duplicate(e);}
+ }
+ @Get('stored-draft-report') @Roles('admin','accountant')
+ async storedReport(@Query() query:SalaryReportQuery){
+  const staff=await prisma.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{memberships:{include:{provider:true}},salaries:{where:{effectiveMonth:{lte:query.period}},orderBy:{effectiveMonth:'desc'},take:1}}});
+  if(staff.length>500)throw new BadRequestException('Roster exceeds reviewed draft report size');
+  const missingSalary=staff.filter(s=>!s.salaries[0]).map(s=>({staffId:s.id,staffCode:s.staffCode,name:s.name}));
+  const earnings=staff.flatMap(s=>{const v=s.salaries[0];return v?[{staffId:s.id,basicP:v.basicP,cashAllowancesP:v.housingP+v.transportP+v.otherCashP}]:[];});
+  if(!earnings.length)return {period:query.period,status:'draft_not_approved',scope:'registered_roster',staffCount:0,registeredCount:staff.length,missingSalary,missingMembershipCount:0,totalTier2P:0,unassignedTier2P:0,providers:[],rows:[]};
+  try{return {...draftPensionReport(query.period,staff,earnings),scope:'registered_roster',registeredCount:staff.length,missingSalary};}catch{throw new BadRequestException('Stored earnings require reconciliation');}
+ }
  @Post('draft-report') @HttpCode(200) @Roles('admin','accountant')
  async report(@Body() dto:ReportDto){const staff=await prisma.payrollStaff.findMany({where:{id:{in:dto.earnings.map(e=>e.staffId)}},include:{memberships:{include:{provider:true}}}});try{return draftPensionReport(dto.period,staff,dto.earnings);}catch{throw new BadRequestException('Invalid draft roster, period or earnings');}}
  @Post('providers') @Roles('admin')

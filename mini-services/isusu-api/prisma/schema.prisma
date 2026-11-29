@@ -345,6 +345,7 @@ model PayrollStaff {
   name String
   createdAt DateTime @default(now())
   memberships Tier2Membership[]
+  salaries PayrollSalaryVersion[]
 }
 
 model Tier2Provider {
@@ -368,4 +369,18 @@ model Tier2Membership {
   @@unique([staffId,effectiveMonth])
   @@unique([providerId,memberId])
   @@index([staffId,effectiveMonth])
+}
+
+// Effective-dated regular monthly salary inputs; never an approved pay run.
+model PayrollSalaryVersion {
+  id String @id @default(cuid())
+  staffId String
+  effectiveMonth String
+  basicP Int
+  housingP Int @default(0)
+  transportP Int @default(0)
+  otherCashP Int @default(0)
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  @@unique([staffId,effectiveMonth])
 }
