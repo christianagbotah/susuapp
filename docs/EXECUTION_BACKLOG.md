@@ -108,3 +108,8 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Tier 2 pension registry
 - Admin registers trustee/scheme and scheme reference, payroll staff code/name, per-staff provider membership ID and effective month. Persistent assignments, unique scheme reference, staff code, per-scheme member ID and staff/month; later assignments retain history. Accountant read-only API; customer access denied. Audit records exclude member identifiers.
 - Administration card in Payroll; uses separate canonical staff roster because legacy payroll employees are sample data. No automatic import or guessed staff identity. Provider licensing review, correction workflow, employee master record integration, period-specific remittance exports and payment/filing remain open.
+
+### Tier 2 draft reports and QA deployment checkpoint
+- Release 1327fd7 passed CI 46313707157; verified archives deployed after additive schema rehearsal and backup. Existing records preserved, both services healthy, manual 200, payments 503, public registry writes 405. Public QA must not contain real staff identities.
+- Draft report calculates 5% Tier 2 for selected staff, selects the effective scheme as at the requested month, groups by provider, reconciles assigned and unassigned totals, rejects duplicate/unknown staff, and exports an explicitly draft CSV with member IDs. Not a statutory return or approved payroll. No funds move.
+- Pending: canonical salary and employment master, payroll run persistence and approval, correction/transfer workflow, provider-specific filing format and licensing verification, actual remittance and reconciliation, secure institution-scoped access.
