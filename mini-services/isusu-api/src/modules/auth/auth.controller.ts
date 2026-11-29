@@ -19,6 +19,13 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({summary:'Revoke the current authenticated session'})
+  logout(@CurrentUser() user:JwtPayload) {return this.authService.logout(user);}
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

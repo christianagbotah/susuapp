@@ -31,6 +31,7 @@ model User {
   passwordHash String
   createdAt    DateTime @default(now())
 
+  authSessions AuthSession[]
   susuMemberships SusuMembership[]
   wallets    Wallet[]
   txns       Txn[]
@@ -324,4 +325,15 @@ model LoanRepayment {
   createdAt DateTime @default(now())
   loan Loan @relation(fields: [loanId], references: [id])
   @@unique([loanId, requestId])
+}
+
+model AuthSession {
+  id String @id
+  userId String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
 }

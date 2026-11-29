@@ -67,6 +67,9 @@ export const useNavigationStore = create<NavigationState>((set) => ({
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   logout: () => {
+    // Request server-side revocation before clearing the local bearer token.
+    // Local sign-out must still succeed if the server is unreachable.
+    void apiFetch('/api/v1/auth/logout',{method:'POST',keepalive:true}).catch(()=>{});
     // Clear the API session so the next login re-authenticates cleanly.
     if (typeof window !== 'undefined') {
       try {

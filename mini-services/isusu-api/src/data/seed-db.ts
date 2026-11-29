@@ -45,6 +45,7 @@ async function main() {
   await prisma.susuGroup.deleteMany();
   await prisma.wallet.deleteMany();
   await prisma.apiNotification.deleteMany();
+  await prisma.authSession.deleteMany();
   await prisma.user.deleteMany();
 
   // ---- Users (one per portal — matches the client demo list) ----

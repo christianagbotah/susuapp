@@ -2,8 +2,9 @@ import { Injectable, UnauthorizedException, HttpException, HttpStatus } from '@n
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {normalizeGhanaPhone,LoginThrottle} from './login-policy';
+import {prisma} from '../../data/persistence';
 import { DataStoreService } from '../../data/data-store.service';
 import { LoginDto } from './dto/login.dto';
 import { DurationString, JwtPayload, Role } from '../../data/types';
@@ -35,10 +36,13 @@ export class AuthService {
     if(!user||!user.passwordHash||!valid) throw new UnauthorizedException('Invalid phone number or PIN');
     this.throttle.clear(phone);
 
-    const payload: JwtPayload = { sub: user.id, phone: user.phone, role: user.role, name: user.name };
+    const payload: JwtPayload = { sub: user.id, phone: user.phone, role: user.role, name: user.name, jti:randomUUID() };
     const expiresIn = (this.config.get<string>('jwtExpiresIn') || '12h') as DurationString;
     const accessToken = await this.jwtService.signAsync(payload, { expiresIn });
 
+    const claims=await this.jwtService.verifyAsync<JwtPayload & {exp:number}>(accessToken);
+    if(!claims.jti||!Number.isSafeInteger(claims.exp))throw new UnauthorizedException('Session creation failed');
+    await prisma.authSession.create({data:{id:claims.jti,userId:user.id,expiresAt:new Date(claims.exp*1000)}});
     return {
       accessToken,
       tokenType: 'Bearer',
@@ -51,6 +55,12 @@ export class AuthService {
     const user=await this.store.findUserById(userId);
     if(!user) throw new UnauthorizedException('Invalid or expired session');
     return this.store.sanitizeUser(user);
+  }
+
+  async logout(user:JwtPayload) {
+    if(!user.jti)throw new UnauthorizedException('Invalid session');
+    await prisma.authSession.updateMany({where:{id:user.jti,userId:user.sub,revokedAt:null},data:{revokedAt:new Date()}});
+    return {revoked:true};
   }
 
   async verifyToken(token: string): Promise<JwtPayload> {

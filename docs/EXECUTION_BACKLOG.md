@@ -95,3 +95,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Authentication checkpoint
 - Canonical Ghana telephone normalization, numeric PIN validation, asynchronous password comparison, bounded per-account attempt budget and dummy comparison for unknown users. Recheck current account identity/role against the database on authenticated requests; profile cannot fall back to stale JWT claims.
 - Single-process throttling is a foundation only; durable shared rate limiting, MFA, revocable sessions, account disablement, credential rotation and tenant isolation remain open.
+
+### Revocable session checkpoint
+- Persist independent server session identifiers and expiry, require a current unrevoked session on authenticated requests, revoke the current session at logout. Legacy JWTs must reauthenticate after migration. Do not store raw bearer tokens in the session table.
+- Frontend requests logout before clearing local credentials. Offline sign-out cannot confirm server revocation; preview reverse proxy must explicitly support the logout endpoint on verified deployment. Additive AuthSession migration and end-to-end tests pending; durable throttle, MFA, disablement and tenant separation remain open.

@@ -19,7 +19,9 @@ export class JwtAuthGuard implements CanActivate {
     }
     try {
       const payload = await this.jwtService.verifyAsync<JwtPayload>(auth.slice(7));
-      if(typeof payload.sub!=='string'||!payload.sub) throw new Error('Invalid subject');
+      if(typeof payload.sub!=='string'||!payload.sub||typeof payload.jti!=='string'||!payload.jti) throw new Error('Invalid subject or session');
+      const session=await prisma.authSession.findUnique({where:{id:payload.jti},select:{userId:true,expiresAt:true,revokedAt:true}});
+      if(!session||session.userId!==payload.sub||session.revokedAt||session.expiresAt<=new Date())throw new Error('Inactive session');
       const current=await prisma.user.findUnique({where:{id:payload.sub},select:{id:true,name:true,phone:true,role:true}});
       if(!current||current.role!==payload.role||current.phone!==payload.phone) throw new Error('Session identity changed');
       request.user={...payload,sub:current.id,name:current.name,phone:current.phone,role:current.role};

@@ -348,5 +348,17 @@ check('22b NONNUMERIC-PIN-REJECTED',s==400)
 s,profile=call('GET','/auth/me',ama_token)
 check('22c PROFILE-NO-PASSWORD-HASH',s==200 and profile.get('id')==ama['user']['id'] and 'passwordHash' not in profile)
 
+# Separate synthetic sessions can be revoked independently.
+s,second=login('0241234567')
+assert s==200
+second_token=second['accessToken']
+check('23 SESSION-TOKENS-DISTINCT',second_token!=ama_token)
+s,r=call('POST','/auth/logout',second_token)
+check('23b LOGOUT-REVOKES-SESSION',s==200 and r.get('revoked') is True)
+s,_=call('GET','/auth/me',second_token)
+check('23c REVOKED-SESSION-DENIED',s==401)
+s,_=call('GET','/auth/me',ama_token)
+check('23d OTHER-SESSION-PRESERVED',s==200)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

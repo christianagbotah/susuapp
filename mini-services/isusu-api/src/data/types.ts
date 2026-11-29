@@ -110,6 +110,7 @@ export interface ApiNotification {
 
 export interface JwtPayload {
   sub: string;
+  jti?: string;
   phone: string;
   role: Role;
   name: string;
