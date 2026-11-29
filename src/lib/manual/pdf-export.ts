@@ -71,6 +71,8 @@ function sanitize(s: string): string {
 
 class BodyRenderer {
   y = M_TOP;
+  /** Sequential figure numbers for the screenshot captions. */
+  figures = 0;
   constructor(
     private doc: jsPDF,
     private images: Map<string, { data: string; format: 'PNG' | 'JPEG' }>,
@@ -264,14 +266,15 @@ class BodyRenderer {
     }
   }
 
-  screenshot(path: string | undefined) {
+  screenshot(path: string | undefined, caption: string | undefined) {
     if (!path) return;
     const img = this.images.get(path);
     if (!img) return;
     const d = this.doc;
     const w = CONTENT_W;
     const h = (w * 900) / 1440;
-    this.ensure(h + 8);
+    // image + frame + caption line must stay together on one page
+    this.ensure(h + 11);
     try {
       d.addImage(img.data, img.format, M_LEFT, this.y, w, h, undefined, 'FAST');
     } catch {
@@ -280,7 +283,20 @@ class BodyRenderer {
     d.setDrawColor(...LINE);
     d.setLineWidth(0.3);
     d.rect(M_LEFT, this.y, w, h);
-    this.y += h + 4;
+    // Figure caption — corporate-manual style, centered under the frame
+    if (caption) {
+      this.figures += 1;
+      d.setFont('helvetica', 'italic');
+      d.setFontSize(7.4);
+      d.setTextColor(...MUTED);
+      d.text(
+        sanitize(`Figure ${this.figures} — ${caption}`),
+        M_LEFT + w / 2,
+        this.y + h + 3.4,
+        { align: 'center' },
+      );
+    }
+    this.y += h + (caption ? 9 : 4);
   }
 }
 
@@ -464,7 +480,7 @@ function renderBody(
     for (const doc2 of group.pages) {
       r.docHeading(doc2.title, doc2.summary, group.title);
       // Every documented page shows the real screen it describes
-      r.screenshot(doc2.screenshot);
+      r.screenshot(doc2.screenshot, `${group.title}: ${doc2.title}`);
       r.paragraphs(doc2.overview);
       if (doc2.actions && doc2.actions.length > 0) {
         r.subHeading('Buttons & what they do');

@@ -155,16 +155,21 @@ function DocView({
       <p className="text-muted-foreground mb-5">{doc.summary}</p>
 
       {doc.screenshot && (
-        <div className="rounded-xl overflow-hidden border bg-muted/40 mb-5">
-          <Image
-            src={doc.screenshot}
-            alt={`${doc.title} — ${group.title} screenshot`}
-            width={1440}
-            height={900}
-            className="w-full h-auto"
-            sizes="(max-width: 768px) 100vw, 700px"
-          />
-        </div>
+        <figure className="mb-5">
+          <div className="rounded-xl overflow-hidden border bg-muted/40">
+            <Image
+              src={doc.screenshot}
+              alt={`${doc.title} — ${group.title} screenshot`}
+              width={1440}
+              height={900}
+              className="w-full h-auto"
+              sizes="(max-width: 768px) 100vw, 700px"
+            />
+          </div>
+          <figcaption className="mt-2 text-xs text-muted-foreground text-center">
+            Screenshot — {group.title}: {doc.title}
+          </figcaption>
+        </figure>
       )}
 
       <div className="space-y-4 mb-6">
