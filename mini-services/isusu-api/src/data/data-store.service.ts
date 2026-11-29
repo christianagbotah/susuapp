@@ -219,8 +219,8 @@ export class DataStoreService {
     return l ? this.mapLoan(l) : null;
   }
 
-  async createLoan(input: Omit<Loan, 'id'>): Promise<Loan> {
-    const row = await prisma.loan.create({
+  async createLoan(input: Omit<Loan, 'id'>, tx: Tx = prisma): Promise<Loan> {
+    const row = await tx.loan.create({
       data: {
         applicantId: input.applicantId, applicantName: input.applicantName, applicantPhone: input.applicantPhone,
         type: input.type, amountP: toP(input.amount), interestRate: input.interestRate,

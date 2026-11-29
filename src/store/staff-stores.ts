@@ -81,7 +81,7 @@ export const useBranchManagerStore = create<BranchManagerState>()(
             });
           } catch (err) {
             const status = (err as { status?: number }).status;
-            if (status && status !== 404) {
+            if (process.env.NODE_ENV === "production" || (status && status !== 404)) {
               // Server rejected the decision (already decided / no request)
               return;
             }
@@ -156,7 +156,7 @@ export const useLoanOfficerStore = create<LoanOfficerState>()(
             });
           } catch (err) {
             const status = (err as { status?: number }).status;
-            if (status && status !== 404) {
+            if (process.env.NODE_ENV === "production" || (status && status !== 404)) {
               // Server refused the transition (order violation / terminal) —
               // keep the local pipeline in step with the server and stop.
               return;
@@ -558,7 +558,7 @@ export const useAccountantStore = create<AccountantState>()(
           return { ok: true, mode: 'server', reference: entry.entryNo };
         } catch (err) {
           const status = (err as { status?: number }).status;
-          if (status && status !== 404) {
+          if (process.env.NODE_ENV === "production" || (status && status !== 404)) {
             // The server saw and refused the post (unbalanced/validation/role) —
             // never fake a balanced-looking entry locally in that case.
             return { ok: false, mode: 'server', error: (err as Error).message || 'The server rejected this journal entry.' };
@@ -619,7 +619,7 @@ export const useAccountantStore = create<AccountantState>()(
           return { ok: true, mode: 'server', reference: rev.entryNo };
         } catch (err) {
           const status = (err as { status?: number }).status;
-          if (status && status !== 404) {
+          if (process.env.NODE_ENV === "production" || (status && status !== 404)) {
             return { ok: false, mode: 'server', error: (err as Error).message || 'The server rejected this reversal.' };
           }
         }

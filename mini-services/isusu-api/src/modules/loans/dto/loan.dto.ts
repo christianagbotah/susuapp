@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, MaxLength } from 'class-validator';
 
 export class ApplyLoanDto {
   @ApiProperty({ enum: ['business', 'personal', 'education', 'emergency', 'susu-backed'] })
@@ -12,16 +12,18 @@ export class ApplyLoanDto {
   productId?: string;
 
   @ApiProperty({ example: 5000, minimum: 50 })
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(50)
   amount: number;
 
   @ApiProperty({ example: 'Expand shop inventory' })
   @IsString()
+  @MinLength(3)
+  @MaxLength(500)
   purpose: string;
 
   @ApiProperty({ example: 6, minimum: 1, maximum: 36 })
-  @IsNumber()
+  @IsInt()
   @Min(1)
   @Max(36)
   termMonths: number;
@@ -75,11 +77,11 @@ export class AdvanceLoanDto {
 }
 
 export class AppraiseLoanDto {
-  @ApiProperty({ minimum: 1, maximum: 5 }) @IsNumber() @Min(1) @Max(5) character: number;
-  @ApiProperty({ minimum: 1, maximum: 5 }) @IsNumber() @Min(1) @Max(5) capacity: number;
-  @ApiProperty({ minimum: 1, maximum: 5 }) @IsNumber() @Min(1) @Max(5) capital: number;
-  @ApiProperty({ minimum: 1, maximum: 5 }) @IsNumber() @Min(1) @Max(5) collateral: number;
-  @ApiProperty({ minimum: 1, maximum: 5 }) @IsNumber() @Min(1) @Max(5) conditions: number;
+  @ApiProperty({ minimum: 1, maximum: 5 }) @IsInt() @Min(1) @Max(5) character: number;
+  @ApiProperty({ minimum: 1, maximum: 5 }) @IsInt() @Min(1) @Max(5) capacity: number;
+  @ApiProperty({ minimum: 1, maximum: 5 }) @IsInt() @Min(1) @Max(5) capital: number;
+  @ApiProperty({ minimum: 1, maximum: 5 }) @IsInt() @Min(1) @Max(5) collateral: number;
+  @ApiProperty({ minimum: 1, maximum: 5 }) @IsInt() @Min(1) @Max(5) conditions: number;
   @ApiProperty({ required: false }) @IsOptional() @IsString() fieldVisitDate?: string;
   @ApiProperty({ required: false }) @IsOptional() @IsString() businessLocation?: string;
   @ApiProperty({ required: false }) @IsOptional() @IsString() notes?: string;
