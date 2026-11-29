@@ -110,39 +110,11 @@ export function TreasurerPayouts() {
   const receiptPayout = payouts.find(p => p.id === receiptDialogId);
 
   const handleProcessPayout = () => {
-    if (!processDialogId || isProcessing) return;
-    setIsProcessing(true);
-    // Brief processing phase to simulate MoMo/bank disbursement rails
-    setTimeout(() => {
-      processPayout(processDialogId);
-      setIsProcessing(false);
-      setProcessDialogId(null);
-      toast.success('Payout processed successfully!');
-    }, 500);
+    toast.error('Payout release is disabled until the round is reconciled and independently approved.');
   };
 
   const handleBatchProcess = () => {
-    if (isBatchProcessing || pendingPayouts.length === 0) return;
-    setIsBatchProcessing(true);
-    setTimeout(() => {
-      let processed = 0;
-      let failed = 0;
-      pendingPayouts.forEach((p) => {
-        try {
-          processPayout(p.id);
-          processed += 1;
-        } catch {
-          failed += 1;
-        }
-      });
-      setIsBatchProcessing(false);
-      setBatchConfirm(false);
-      if (failed === 0) {
-        toast.success(`${processed} payout${processed !== 1 ? 's' : ''} processed successfully!`);
-      } else {
-        toast.warning(`${processed} processed, ${failed} failed`);
-      }
-    }, 500);
+    toast.error('Batch payout release requires verified settlement and approval.');
   };
 
   const filterButtons: { label: string; value: PayoutStatus; count: number }[] = [

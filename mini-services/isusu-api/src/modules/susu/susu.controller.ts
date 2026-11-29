@@ -5,7 +5,8 @@ import { prisma, toP, toGhs } from '../../data/persistence';
 import { JournalService } from '../../data/journal.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { ContributeDto } from './dto/contribute.dto';
+import { assessPayout } from './payout-readiness';
+import { ContributeDto, PayoutReadinessDto } from './dto/contribute.dto';
 
 // Ghana uses UTC year-round. Weekly period begins Monday; a provisional
 // fixed-contribution policy until an approved group schedule is implemented.
@@ -32,6 +33,33 @@ export class SusuController {
 
   @Get('contributions')
   contributions(@CurrentUser('sub') userId:string) {return this.store.listContributionsFor(userId);}
+
+  @Post('payout-readiness')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({summary:'Assess proposed payout schedule; does not authorize or transfer funds'})
+  async payoutReadiness(@CurrentUser() user:{sub:string;role:string},@Body() dto:PayoutReadinessDto) {
+    if(user.role!=='treasurer') throw new ForbiddenException('Treasurer access required');
+    return prisma.$transaction(async tx=>{
+      const membership=await tx.susuMembership.findUnique({where:{groupId_userId:{groupId:dto.groupId,userId:user.sub}},include:{group:true}});
+      if(!membership||membership.status!=='active'||membership.role!=='treasurer') throw new NotFoundException('Managed group not found');
+      const g=membership.group;
+      if(g.status!=='active'||g.currentRound<1||g.currentRound>g.totalRounds) throw new BadRequestException('Group not eligible for review');
+      const members=await tx.susuMembership.findMany({where:{groupId:g.id,status:'active',user:{role:'customer'}},select:{userId:true}});
+      const rows=await tx.contribution.findMany({where:{groupId:g.id,round:g.currentRound}});
+      const refs=rows.flatMap(r=>r.transactionRef?[r.transactionRef]:[]);
+      const entries=rows.flatMap(r=>r.journalEntryNo?[r.journalEntryNo]:[]);
+      const [txns,journals]=await Promise.all([tx.txn.findMany({where:{reference:{in:refs}}}),tx.journalEntry.findMany({where:{entryNo:{in:entries}},include:{lines:true}})]);
+      const txByRef=new Map(txns.map(t=>[t.reference,t]));const journalByRef=new Map(journals.map(j=>[j.entryNo,j]));
+      const evidence=rows.map(r=>{
+        const t=txByRef.get(r.transactionRef||''),j=journalByRef.get(r.journalEntryNo||'');
+        const verified=!!t&&!!j&&r.status==='paid'&&t.userId===r.memberId&&t.type==='susu_contribution'&&t.status==='completed'&&t.amountP===r.amountP&&j.source==='susu_contribution'&&j.lines.length===2&&j.lines.some(l=>l.account==='2030 Member Wallet Liability'&&l.debitP===r.amountP&&l.creditP===0)&&j.lines.some(l=>l.account==='2010 Member Savings Deposits (Susu)'&&l.creditP===r.amountP&&l.debitP===0);
+        return {memberId:r.memberId,periodKey:r.periodKey,amountP:r.amountP,verified,receiptId:r.id};
+      });
+      const assessment=assessPayout({members:members.map(m=>m.userId),expectedMemberCount:g.memberCount,periods:dto.periods,frequency:g.contributionFrequency,beneficiary:dto.beneficiaryId,amountP:g.contributionAmountP,receipts:evidence,today:new Date().toISOString().slice(0,10)});
+      const {receiptIds,...result}=assessment;
+      return {...result,groupId:g.id,round:g.currentRound,verifiedReceiptCount:receiptIds.length,authorization:'not_authorized',scheduleStatus:'proposed_not_approved'};
+    });
+  }
 
   @Post('contribute')
   @HttpCode(HttpStatus.CREATED)

@@ -48,18 +48,7 @@ export function TreasurerGroups() {
 
   // Real mutation — advances the group's round in the store (persistent state change)
   const handleStartNewRound = () => {
-    if (!selectedGroup) return;
-    if (selectedGroup.currentRound >= selectedGroup.totalRounds) {
-      toast.error('All rounds completed', {
-        description: `${selectedGroup.name} has finished all ${selectedGroup.totalRounds} rounds.`,
-      });
-      return;
-    }
-    const nextRound = selectedGroup.currentRound + 1;
-    startNewRound(selectedGroup.id);
-    toast.success(`Round ${nextRound} started for ${selectedGroup.name}`, {
-      description: 'Unpaid contributions were carried into the new round as pending.',
-    });
+    toast.error('Round rotation requires a verified payout and approved next-round schedule.');
   };
 
   // Get mock member data for the selected group

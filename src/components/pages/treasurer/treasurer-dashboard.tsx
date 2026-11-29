@@ -87,8 +87,7 @@ export function TreasurerDashboard() {
   ];
 
   const handleProcessPayout = (payoutId: string) => {
-    processPayout(payoutId);
-    toast.success('Payout processed successfully!');
+    toast.error('Payout release requires a reconciled and approved round.');
   };
 
   return (

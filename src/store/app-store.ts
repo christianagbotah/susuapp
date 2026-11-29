@@ -1191,6 +1191,7 @@ export const useTreasurerStore = create<TreasurerState>((set) => ({
   setActivePage: (page) => set({ activePage: page }),
 
   processPayout: (payoutId) => {
+    if (process.env.NODE_ENV === 'production') return;
     set((s) => ({
       payouts: s.payouts.map(p =>
         p.id === payoutId ? { ...p, status: 'completed' as const } : p
@@ -1202,6 +1203,7 @@ export const useTreasurerStore = create<TreasurerState>((set) => ({
   // resets round-start date / next payout, and rolls unpaid (pending/overdue)
   // contributions from the closed round into the new round as pending.
   startNewRound: (groupId) => {
+    if (process.env.NODE_ENV === 'production') return;
     set((s) => {
       const group = s.managedGroups.find(g => g.id === groupId);
       if (!group || group.currentRound >= group.totalRounds) return s;

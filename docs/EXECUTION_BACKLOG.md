@@ -82,3 +82,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Susu collection checkpoint
 - Explicit membership and role-scoped group list; new contributions require active customer membership, exact configured amount and active group round. Fixed daily/weekly period (Monday UTC) is provisional; no unapproved top-ups, split payments, agent cash or backdated posting.
 - Atomic wallet debit, membership liability journal, receipt and audit; duplicate request and period constraints. Legacy records without a receipt are not backfilled automatically. Membership administration, real member count, approved schedule, reconciliation, group payouts and migration acceptance remain open.
+
+### Payout eligibility checkpoint
+- Evaluate explicit proposed periods, roster, beneficiary and configured amount against verified contribution transaction and two-sided journal evidence. Reject incomplete, duplicate, unrelated or legacy unreconciled collections and roster mismatches. Read-only treasurer-scoped assessment; a positive result is NOT payout authority.
+- Remove simulated payout completion, bulk completion and local round rotation from the treasurer interface. Pending: immutable approved cycle/round schedules and roster snapshots, independent maker-checker approval, once-only payout transaction, confirmed external settlement, next-round transition and positive end-to-end release tests. Existing synthetic groups are intentionally ineligible until reconciled.

@@ -26,7 +26,7 @@ jobs:
           cache-dependency-path: mini-services/isusu-api/package-lock.json
       - run: npm ci
       - run: npx prisma generate && npm run build
-      - run: node --test dist/modules/loans/loan-quote.test.js
+      - run: node --test dist/modules/loans/loan-quote.test.js dist/modules/susu/payout-readiness.test.js
       - run: npx prisma db push && npx ts-node --transpile-only src/data/seed-db.ts
       - name: Snapshot isolated synthetic preview fixture
         run: cp /tmp/isusu-ci.db "$RUNNER_TEMP/isusu-preview.db"

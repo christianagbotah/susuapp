@@ -315,5 +315,20 @@ s,j=call('GET','/journal?limit=100',kwesi_token)
 e=next((e for e in j if e['entryNo']==sc.get('journalEntryNo')), {})
 check('19h CONTRIBUTION-JOURNAL',s==200 and e.get('source')=='susu_contribution' and sum(l['debit'] for l in e.get('lines',[]) if l['account'].startswith('2030'))==500 and sum(l['credit'] for l in e.get('lines',[]) if l['account'].startswith('2010'))==500)
 
+# Payout eligibility checks do not release money or rotate a group.
+s,treasurer=login('0246677889')
+assert s==200
+pt=treasurer['accessToken']
+from datetime import date, timedelta
+today=date.today(); monday=(today-timedelta(days=today.weekday())).isoformat()
+proposal={'groupId':'grp-002','beneficiaryId':'usr-001','periods':[monday]}
+s,_=call('POST','/susu/payout-readiness',ama_token,proposal)
+check('20 PAYOUT-CUSTOMER-BLOCKED',s==403)
+s,_=call('POST','/susu/payout-readiness',pt,{**proposal,'groupId':'grp-001'})
+check('20b UNMANAGED-GROUP-BLOCKED',s==404)
+balance=main_balance_for(ama_token)
+s,r=call('POST','/susu/payout-readiness',pt,proposal)
+check('20c LEGACY-POOL-NOT-AUTHORIZED',s==200 and r.get('eligible') is False and 'ROSTER_NOT_RECONCILED' in r.get('reasons',[]) and r.get('authorization')=='not_authorized' and main_balance_for(ama_token)==balance)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
