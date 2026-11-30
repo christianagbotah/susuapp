@@ -15,3 +15,10 @@ export type RoleProof={database:string;role:string;superuser:boolean;createRole:
 export function verifyPostgresBoundary(boundary:Extract<Boundary,{kind:'postgres_preview'}>,rows:RoleProof[]){
  const r=rows[0];if(rows.length!==1||!r||r.database!==boundary.database||r.role!==boundary.role||r.superuser!==false||r.createRole!==false||r.createDb!==false||r.replication!==false||r.bypassRls!==false||r.otherInstanceConnect!==false||r.roleMembership!==false||r.databaseCreate!==false||r.schemaCreate!==false||r.ownsRelations!==false)deny();
 }
+
+export type SchemaTableProof={name:string;canRead:boolean;canInsert:boolean;canUpdate:boolean;canDelete:boolean};
+export function verifySchemaBoundary(expected:string[],rows:SchemaTableProof[]){
+ const names=new Set(expected),actual=new Set(rows.map(r=>r.name));
+ if(!names.size||names.size!==expected.length||actual.size!==rows.length||!actual.has('_prisma_migrations')||actual.size!==names.size+1||expected.some(n=>!actual.has(n)))deny();
+ for(const row of rows){const permitted=row.name!=='_prisma_migrations';if(row.canRead!==permitted||row.canInsert!==permitted||row.canUpdate!==permitted||row.canDelete!==permitted)deny();}
+}

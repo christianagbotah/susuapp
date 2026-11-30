@@ -53,4 +53,14 @@ pid=''
 grep -Fq 'Institution database boundary not verified' "$log"
 if curl -fsS http://127.0.0.1:4400/api/v1/health >/dev/null 2>&1; then echo 'Rejected instance still listening'; exit 1; fi
 psql_ci -c 'REVOKE CONNECT ON DATABASE isusupro_qa_two FROM isusupro_qa_one_app'
-echo 'PostgreSQL dedicated instance startup, cross-instance connection denial and startup rejection on accidental cross-grant verified'
+# Check startup refusal if schema privileges drift after provisioning.
+docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U isusu_ci -d isusupro_qa_one -c 'REVOKE UPDATE ON TABLE public."Wallet" FROM isusupro_qa_one_app'
+launch
+for i in $(seq 1 15); do if ! kill -0 "$pid" 2>/dev/null; then break; fi; sleep 1; done
+if kill -0 "$pid" 2>/dev/null; then echo 'Missing domain table privilege did not fail closed'; exit 1; fi
+if wait "$pid"; then echo 'Expected schema startup rejection'; exit 1; fi
+pid=''
+grep -Fq 'Institution database boundary not verified' "$log"
+if curl -fsS http://127.0.0.1:4400/api/v1/health >/dev/null 2>&1; then echo 'Rejected instance still listening'; exit 1; fi
+docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U isusu_ci -d isusupro_qa_one -c 'GRANT UPDATE ON TABLE public."Wallet" TO isusupro_qa_one_app'
+echo 'PostgreSQL migrated schema, dedicated role, cross-instance connection denial and startup rejection on privilege drift verified'
