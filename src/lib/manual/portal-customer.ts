@@ -74,38 +74,19 @@ export const customerGroup: ManualGroup = {
     {
       id: 'wallet',
       title: 'Wallet',
-      summary: 'Your money in iSusuPro: balances, deposits, withdrawals and wallet activity.',
-      screenshot: '/manual/customer-wallet.jpg',
+      summary: 'Sample wallet records and activity.',
       overview: [
-        'The Wallet page shows every wallet you hold, its balance, currency and provider, and marks your default wallet. The activity feed below lists every wallet transaction with type, counterparty, fee and balance-after.',
-        'Money comes in through Quick Deposit (MoMo or card via Paystack/Hubtel) and goes out through Quick Withdraw — both show the fee and your balance-after before you confirm, so there are no surprises.',
-      ],
-      actions: [
-        { label: 'Quick Deposit', description: 'Top up: choose the target wallet, pick a preset or custom amount, select your MoMo provider or card, and confirm. Processing is instant for MoMo; card deposits take a little longer.', variant: 'primary' },
-        { label: 'Quick Withdraw', description: 'Cash out: pick the source wallet and amount, choose destination (MoMo number or bank), and confirm. MoMo withdrawals are free.', variant: 'default' },
-        { label: 'Wallet Details', description: 'Opens full wallet information — wallet ID, account number, provider, default flag and processing times — plus its complete transaction history.', variant: 'ghost' },
-      ],
-      tips: [
-        'Loan disbursements and susu payouts land in your default wallet — keep it topped up for autopay of loan instalments.',
-        'Fees: Paystack deposits 1.5%, Hubtel 1% + ₵0.50, MoMo withdrawals free. Always shown before you confirm.',
+        'The wallet page displays server-backed synthetic balances where available.',
+        'External deposits and withdrawals are disabled. No provider fees, processing times or settlement claims are verified.',
       ],
     },
     {
       id: 'transfers',
       title: 'Transfer',
-      summary: 'Send money from your wallet to any MoMo number or bank account.',
-      screenshot: '/manual/customer-transfers.jpg',
+      summary: 'Illustrative transfer workflow; real transfers disabled.',
       overview: [
-        'The Transfer page moves money out of your wallet to other people. Pick the recipient by phone number or saved contact, choose the method (MTN MoMo, Telecel Cash, AT Money or bank transfer), enter the amount and a note.',
-        'Every transfer gets a reference and a downloadable receipt. The fees panel is upfront — transfers to MoMo numbers are free — and the history below lists everything you sent, with totals for the month.',
-      ],
-      actions: [
-        { label: 'Send Money', description: 'The main form: recipient name + phone, provider, amount (Quick Amount chips for common figures) and an optional note. Confirm shows fee and balance-after before money moves.', variant: 'primary' },
-        { label: 'Quick Amount', description: 'Preset chips (₵50, ₵100, ₵500…) you can tap instead of typing — set your own most-used amounts to save time.', variant: 'outline' },
-        { label: 'Open transfer receipt', description: 'After a transfer, opens the full receipt — transfer ID, sender, recipient, fee, method and timestamp — which you can share or print as proof of payment.', variant: 'ghost' },
-      ],
-      tips: [
-        'Double-check the recipient number before confirming — MoMo transfers to a wrong number cannot be recalled by iSusuPro.',
+        'The transfer interface illustrates recipient, amount and reference details.',
+        'No actual external transfer is authorized in this preview. Sample receipts are not proof of payment.',
       ],
     },
     {
@@ -130,53 +111,28 @@ export const customerGroup: ManualGroup = {
     {
       id: 'airtime',
       title: 'Airtime',
-      summary: 'Buy airtime and data bundles for any number, paid from your wallet.',
-      screenshot: '/manual/customer-airtime.jpg',
+      summary: 'Illustrative airtime and data-bundle interface.',
       overview: [
-        'Top up credit for yourself or any Ghana number: choose the provider (MTN, Telecel, AT), pick the amount or a data bundle, and pay from your wallet instantly.',
-        'Each purchase records the recipient, product, validity and a reference, and the history below shows everything you have bought with totals.',
-      ],
-      actions: [
-        { label: 'Buy Airtime', description: 'Enter the recipient number (or pick a saved one), choose an amount chip or type your own, confirm — credit lands on the phone within seconds.', variant: 'primary' },
-        { label: 'Data bundles', description: 'Switches to bundle packages (e.g. 5GB / 30 days) with validity shown before purchase, so you know exactly what you are buying.', variant: 'default' },
-      ],
-      tips: [
-        'Airtime purchases are wallet payments — make sure the wallet balance covers the amount or top up first.',
+        'This section demonstrates a potential airtime purchase flow.',
+        'No real airtime or data bundle is delivered and no provider purchase is authorized.',
       ],
     },
     {
       id: 'bills',
       title: 'Bills',
-      summary: 'Pay ECG, water, DSTV, school fees and other Ghanaian billers from one page.',
-      screenshot: '/manual/customer-bills.jpg',
+      summary: 'Illustrative bill-payment interface.',
       overview: [
-        'Bills groups Ghanaian billers by category — Electricity (ECG), Water (GWCL), TV (DStv/GOtv), Internet, School Fees and more. Pick the biller, enter the account or customer number on your bill, and the amount is fetched or typed.',
-        'Each payment carries a service fee (1.5%) shown before you confirm, and returns a payment receipt with a reference — plus a prepaid token for electricity, with a Copy token button so you can key it into your meter.',
-      ],
-      actions: [
-        { label: 'Pay Bills', description: 'The main flow: choose category → biller → enter the account number and customer name → confirm amount → pay from your wallet. A receipt with reference and (for ECG prepaid) the token is generated.', variant: 'primary' },
-        { label: 'Copy token', description: 'After an ECG prepaid purchase, copies the prepaid token to your clipboard so you can paste or key it into your meter without mistakes.', variant: 'outline' },
-      ],
-      tips: [
-        'The "Account" on the bill page means the customer number printed on your paper bill or SMS — not your iSusuPro account.',
-        'Keep payment receipts — the reference is what support asks for if a biller ever disputes a payment.',
+        'This section shows example biller categories and account details.',
+        'No real bill payment, provider fee or prepaid token is confirmed. Do not enter real account information.',
       ],
     },
     {
       id: 'ussd',
-      title: 'USSD *713#',
-      summary: 'Use iSusuPro from any phone with no data — the USSD short codes.',
-      screenshot: '/manual/customer-ussd.jpg',
+      title: 'USSD — preview',
+      summary: 'Illustrative USSD interface only.',
       overview: [
-        'Not every trader has data every day. Dial the iSusuPro short code (*713#) on any phone — smartphone or yahoo — to check balances, contribute to susu and repay loans straight from MoMo, with no internet needed.',
-        'This page lists the available short codes with each menu path (e.g. *713*1# for balance) and shows the USSD simulator — try every menu on screen exactly as it appears on a basic phone. Menus are available in Twi, Ga, Ewe, Hausa and English.',
-      ],
-      actions: [
-        { label: 'Send', description: 'In the simulator, dials the shown code so you can walk through the real USSD menus on screen before trying them on your phone.', variant: 'primary' },
-        { label: 'Phone number', description: 'Enter the number the simulator should act as — normally your own — so the menus respond with your real figures.', variant: 'outline' },
-      ],
-      tips: [
-        'USSD works even with zero data balance and costs the normal network session fee.',
+        'No live USSD short code has been verified or authorized for iSusuPro.',
+        'Do not dial a code from a sample screenshot or enter real customer information; any simulator result is illustrative.',
       ],
     },
     {
