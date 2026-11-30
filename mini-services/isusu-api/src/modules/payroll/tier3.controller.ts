@@ -1,4 +1,4 @@
-import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Get,HttpCode,NotFoundException,Param,Post,UseGuards} from '@nestjs/common';
+import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Get,HttpCode,NotFoundException,Param,Post,Query,UseGuards} from '@nestjs/common';
 import {ApiBearerAuth,ApiTags} from '@nestjs/swagger';
 import {IsIn,IsInt,IsOptional,IsString,Matches,Max,MaxLength,Min,MinLength} from 'class-validator';
 import {Prisma} from '@prisma/client';
@@ -22,6 +22,9 @@ class ElectionDto {
  @IsInt() @Min(0) @Max(2147483647) employerP:number;
  @IsString() @MinLength(5) @MaxLength(500) reason:string;
 }
+class ReadinessQuery {
+ @Matches(/^2026-(09|10|11|12)$/) period:string;
+}
 class ReviewDto {
  @IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';
  @IsString() @MinLength(5) @MaxLength(150) evidenceReference:string;
@@ -35,6 +38,26 @@ async function audit(tx:Prisma.TransactionClient,user:JwtPayload,action:string,i
 export class Tier3Controller {
  @Get() @Roles('admin','accountant')
  async list(){const [schemes,staff]=await Promise.all([prisma.tier3Scheme.findMany({orderBy:{schemeName:'asc'},take:501,include:{review:true}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},take:501,select:{id:true,staffCode:true,name:true,tier3Elections:{orderBy:{effectiveMonth:'desc'},include:{scheme:true,review:true}}}})]);if(schemes.length>500||staff.length>500)throw new BadRequestException('Registry exceeds supported size');return {schemes,staff,status:'recorded_unverified',authorization:'not_authorized'};}
+ @Get('period-readiness') @Roles('admin','accountant')
+ async readiness(@Query() q:ReadinessQuery){
+  const staff=await prisma.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{eligibility:{where:{effectiveMonth:{lte:q.period}},orderBy:{effectiveMonth:'desc'},take:1},salaries:{where:{effectiveMonth:{lte:q.period}},orderBy:{effectiveMonth:'desc'},take:1,include:{amendments:{orderBy:{revision:'desc'},take:1}}},tier3Elections:{where:{effectiveMonth:{lte:q.period}},orderBy:{effectiveMonth:'desc'},take:1,include:{review:true,scheme:{include:{review:true}}}}}});
+  if(staff.length>500)throw new BadRequestException('Roster exceeds supported review size');
+  const rows=staff.map(s=>{const e=s.tier3Elections[0],salary=s.salaries[0],basicP=(salary?.amendments[0]??salary)?.basicP??null,capP=basicP===null?null:Number(BigInt(basicP)*1650n/10000n);let status:string;
+   if(!s.eligibility[0]||s.eligibility[0].status==='requires_review')status='eligibility_requires_review';
+   else if(s.eligibility[0].status==='excluded')status='excluded';
+   else if(!e)status='no_election';
+   else if(e.review?.decision!=='reviewed')status='election_requires_review';
+   else if(e.employeeP===0&&e.employerP===0)status='reviewed_zero_election';
+   else if(e.scheme?.review?.decision!=='reviewed'||!e.memberReference)status='scheme_requires_review';
+   else if(basicP===null||capP===null)status='salary_required';
+   else if(e.employeeP+e.employerP>capP)status='ceiling_exceeded';
+   else if(e.review.basicP!==basicP)status='salary_changed_since_review';
+   else status='reviewed_candidate_only';
+   return {staffId:s.id,staffCode:s.staffCode,name:s.name,electionId:e?.id??null,schemeReference:e?.scheme?.schemeReference??null,effectiveMonth:e?.effectiveMonth??null,basicP,capP,employeeP:e?.employeeP??0,employerP:e?.employerP??0,status};
+  });
+  const allowed=['excluded','no_election','reviewed_zero_election','reviewed_candidate_only'];const candidates=rows.filter(r=>r.status==='reviewed_candidate_only');const blockedCount=rows.filter(r=>!allowed.includes(r.status)).length;
+  return {period:q.period,rows,blockedCount,candidateCount:candidates.length,candidateEmployeeP:candidates.reduce((a,r)=>a+r.employeeP,0),candidateEmployerP:candidates.reduce((a,r)=>a+r.employerP,0),status:'readiness_only',authorization:'not_authorized'};
+ }
  @Post('schemes') @Roles('admin')
  async scheme(@CurrentUser() user:JwtPayload,@Body() dto:SchemeDto){
   const trusteeName=dto.trusteeName.trim(),schemeName=dto.schemeName.trim();if(trusteeName.length<2||schemeName.length<2)throw new BadRequestException('Valid scheme and trustee names required');

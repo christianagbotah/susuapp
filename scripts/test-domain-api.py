@@ -614,5 +614,13 @@ check('36e ELECTION-MANUAL-REVIEW',s==200 and r.get('decision')=='reviewed' and 
 s,_=call('POST',t3+'/elections/'+election_id+'/review',kwesi_token,review)
 check('36f ELECTION-REVIEW-IMMUTABLE',s==409)
 
+# Effective-period candidate checks do not mutate payroll.
+s,r=call('GET',t3+'/period-readiness?period=2026-11',kwesi_token)
+check('37 REVIEWED-ELECTION-CANDIDATE',s==200 and r.get('status')=='readiness_only' and r.get('candidateEmployeeP')==45000 and r.get('candidateEmployerP')==10000 and r.get('blockedCount')==0)
+s,r=call('GET',t3+'/period-readiness?period=2026-12',kwesi_token)
+check('37b UNREVIEWED-STOP-BLOCKS-CANDIDATE',s==200 and r.get('blockedCount')==1 and r.get('candidateCount')==0)
+s,_=call('GET',t3+'/period-readiness?period=2026-11',ama_token)
+check('37c READINESS-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
