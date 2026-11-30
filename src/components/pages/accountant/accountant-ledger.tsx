@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import {JournalTrialBalance} from './journal-trial-balance';
 import { useAccountantStore } from '@/store/staff-stores';
 import { formatGHS, formatDate } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,8 +30,8 @@ export function AccountantLedger() {
     `${l.reference} ${l.accountName} ${l.accountCode} ${l.narration}`.toLowerCase().includes(query.toLowerCase())
   );
 
-  const totalDebit = ledger.filter(l => l.status !== 'reversed').reduce((s, l) => s + l.debit, 0);
-  const totalCredit = ledger.filter(l => l.status !== 'reversed').reduce((s, l) => s + l.credit, 0);
+  const totalDebit = ledger.filter(l => l.status !== 'draft').reduce((s, l) => s + l.debit, 0);
+  const totalCredit = ledger.filter(l => l.status !== 'draft').reduce((s, l) => s + l.credit, 0);
   const balanced = totalDebit === totalCredit;
 
   const handlePost = async () => {
@@ -77,7 +78,7 @@ export function AccountantLedger() {
     const ok = await hydrateFromServer();
     setSyncing(false);
     if (ok) toast.success('Ledger synced from the server books (GET /journal).');
-    else toast.info('Server books not reachable — demo ledger kept.', { description: 'Sign in via the API and try again.' });
+    else toast.info('Server journal unavailable — no current report.', { description: 'Sign in via the API and try again.' });
   };
 
   const statusBadge = (s: LedgerEntry['status']) => ({
@@ -88,6 +89,7 @@ export function AccountantLedger() {
 
   return (
     <div className="space-y-5">
+      <JournalTrialBalance />
       {/* Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
@@ -118,11 +120,11 @@ export function AccountantLedger() {
       <div className="flex items-center gap-2">
         {serverSynced ? (
           <Badge className="gap-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-            <CloudCheck className="h-3 w-3" /> Synced from server books
+            <CloudCheck className="h-3 w-3" /> Recent server journal entries
           </Badge>
         ) : (
           <Badge variant="outline" className="gap-1 text-muted-foreground">
-            <CloudOff className="h-3 w-3" /> Demo ledger — Sign in via the API to sync
+            <CloudOff className="h-3 w-3" /> Sample or unavailable journal — not verified
           </Badge>
         )}
       </div>
@@ -133,11 +135,11 @@ export function AccountantLedger() {
           <div className="flex items-center gap-3">
             <BookOpen className={`h-8 w-8 ${balanced ? 'text-emerald-500' : 'text-red-500'}`} />
             <div>
-              <p className="text-sm font-semibold">{balanced ? 'Ledger is balanced' : 'Ledger out of balance'}</p>
+              <p className="text-sm font-semibold">{ledger.length===0?'No displayed journal evidence':balanced ? 'Displayed entries balance' : 'Displayed entries out of balance'}</p>
               <p className="text-xs text-muted-foreground">Dr {formatGHS(totalDebit)} · Cr {formatGHS(totalCredit)}</p>
             </div>
           </div>
-          <Badge className={statusBadge(balanced ? 'posted' : 'draft')}>{balanced ? 'Debits = Credits' : 'Investigate difference'}</Badge>
+          <Badge className={statusBadge(balanced ? 'posted' : 'draft')}>{ledger.length===0?'No evidence':balanced ? 'Debits = Credits' : 'Investigate difference'}</Badge>
         </CardContent>
       </Card>
 

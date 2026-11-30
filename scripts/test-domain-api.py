@@ -223,6 +223,16 @@ balanced = all(
 ) if isinstance(journal, list) else False
 check('12d BOOKS-BALANCED-AFTER-MANUAL', s == 200 and balanced, f'{len(journal)} entries all balanced')
 
+# Complete recorded journal arithmetic, independent of recent-list pagination.
+from datetime import datetime, timezone
+report_day=datetime.now(timezone.utc).date().isoformat()
+s, tb=call('GET',f'/journal/trial-balance?from={report_day}&to={report_day}',kwesi_token)
+check('12e TRIAL-BALANCE',s==200 and tb.get('status')=='recorded_journal_arithmetic_only' and tb.get('authorization')=='not_authorized' and tb.get('entryCount',0)>=2 and tb.get('totals',{}).get('debitP')==tb.get('totals',{}).get('creditP') and tb.get('totals',{}).get('closingDebitP')==tb.get('totals',{}).get('closingCreditP'))
+s,_=call('GET',f'/journal/trial-balance?from={report_day}&to={report_day}',ama_token)
+check('12f TRIAL-BALANCE-ROLE',s==403)
+s,_=call('GET','/journal/trial-balance?from=2026-02-30&to=2026-03-01',kwesi_token)
+check('12g TRIAL-BALANCE-DATE',s==400)
+
 # 13 COMPLIANCE READS THE AUDIT TRAIL (but cannot post journals)
 s, gifty = login('0201110006')
 check('13 COMPLIANCE-LOGIN', s == 200 and gifty['user']['role'] == 'compliance_officer', gifty['user']['name'])

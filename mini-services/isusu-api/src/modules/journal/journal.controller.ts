@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -7,6 +7,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JournalService } from '../../data/journal.service';
 import { prisma } from '../../data/persistence';
 import { Prisma } from '@prisma/client';
+import { MAX_REPORT_ENTRIES, reportPeriod, journalTrialBalance } from './trial-balance';
 import { PostJournalDto } from './dto/journal.dto';
 
 interface JwtActor {
@@ -30,6 +31,16 @@ export class JournalController {
   @ApiQuery({ name: 'limit', required: false })
   list(@Query('limit') limit?: string) {
     return this.journal.list(limit ? parseInt(limit, 10) : 50);
+  }
+
+  @Get('trial-balance')
+  @Header('Cache-Control','no-store')
+  @Roles('accountant','admin','compliance_officer')
+  async trialBalance(@Query('from') from:string,@Query('to') to:string) {
+    let period:ReturnType<typeof reportPeriod>;
+    try { period=reportPeriod(from,to); } catch { throw new BadRequestException('Choose a valid date range (maximum 367 days)'); }
+    const entries=await prisma.journalEntry.findMany({where:{date:{lt:period.end}},orderBy:[{date:'asc'},{id:'asc'}],take:MAX_REPORT_ENTRIES+1,select:{id:true,date:true,lines:{take:101,select:{account:true,debitP:true,creditP:true}}}});
+    try { return journalTrialBalance(entries,period.start,period.end); } catch { throw new BadRequestException('Complete journal evidence could not be verified for this report'); }
   }
 
   @Post()
