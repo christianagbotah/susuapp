@@ -8,6 +8,12 @@ export function cloudflareReader({token,zoneId,transport=fetch}){
   const url=new URL(endpoint+path);if(params)for(const [key,value] of Object.entries(params))url.searchParams.set(key,String(value));
   try{const response=await transport(url,{method:'GET',headers:{Authorization:`Bearer ${token}`,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});if(!response.ok)fail();const data=await response.json();if(data?.success!==true||!Object.hasOwn(data,'result')||!Array.isArray(data.errors)||data.errors.length)fail();return data;}catch{fail();}
  }
+ // Diagnostic status only. Never treat an active token as proof of zone access.
+ async function diagnose(){
+  let tokenStatus='unverified';
+  try{const {result}=await get('/user/tokens/verify');if(result?.status==='active')tokenStatus='active';}catch{/* Account-scoped tokens may not use the user endpoint. */}
+  try{await verifyZone();return {tokenStatus,zoneStatus:'verified_read_access',writePermission:'not_verified',activation:'disabled'};}catch{return {tokenStatus,zoneStatus:'not_verified',writePermission:'not_verified',activation:'disabled'};}
+ }
  async function verifyZone(){const {result:r}=await get(`/zones/${zoneId}`);if(r?.id!==zoneId||r.name!==zoneName||r.status!=='active'||r.type!=='full')fail();return {zone:zoneName,status:'verified_read_access',writePermission:'not_verified'};}
  async function exactRecords(name){
   const records=[];const seen=new Set();let pages;
@@ -38,5 +44,5 @@ export function cloudflareReader({token,zoneId,transport=fetch}){
   try{const after=dnsPlan({...input,records:await exactRecords(name)});if(after.action==='already_matches')return result('verified_record','OWNED_RECORD_MATCH',after.recordId);}catch{/* Do not retry or disclose provider response. */}
   return result('review','CREATE_OUTCOME_UNVERIFIED');
  }
- return {verifyZone,createAfterClaim,async inspectWorkspace({slug,workspaceId}){await verifyZone();const name=managedHostname(slug);const records=await exactRecords(name);const plan=dnsPlan({slug,workspaceId,origin:'isusu-origin.lightworldtech.com',records,complete:true});return {name,decision:plan.action,reason:plan.reason??null,authority:'read_only',writePermission:'not_verified',activation:'disabled'};}};
+ return {verifyZone,diagnose,createAfterClaim,async inspectWorkspace({slug,workspaceId}){await verifyZone();const name=managedHostname(slug);const records=await exactRecords(name);const plan=dnsPlan({slug,workspaceId,origin:'isusu-origin.lightworldtech.com',records,complete:true});return {name,decision:plan.action,reason:plan.reason??null,authority:'read_only',writePermission:'not_verified',activation:'disabled'};}};
 }
