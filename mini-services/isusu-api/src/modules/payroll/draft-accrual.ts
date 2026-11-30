@@ -6,13 +6,15 @@ export function draftAccrual(snapshot:PayrollSnapshot,run:{id:string;period:stri
  const lines=[
   {classification:'Gross salary expense',side:'debit',amountP:s.grossP},
   {classification:'Employer pension expense',side:'debit',amountP:s.employerPensionP},
+  {classification:'Employer voluntary pension expense',side:'debit',amountP:s.employerTier3P},
   {classification:'Net salaries payable',side:'credit',amountP:s.netP},
   {classification:'PAYE payable',side:'credit',amountP:s.payeP},
   {classification:'Tier 1 / SSNIT payable',side:'credit',amountP:s.tier1P},
   ...s.providers.map(p=>({classification:'Tier 2 pension payable',side:'credit',amountP:p.amountP,schemeReference:p.schemeReference,providerName:p.providerName,schemeName:p.schemeName})),
+  ...s.voluntaryProviders.map(p=>({classification:'Tier 3 pension payable',side:'credit',amountP:p.amountP,schemeReference:p.schemeReference,providerName:p.providerName,schemeName:p.schemeName})),
  ].filter(r=>r.amountP>0);
  const debitP=lines.filter(r=>r.side==='debit').reduce((sum,r)=>sum+r.amountP,0);
  const creditP=lines.filter(r=>r.side==='credit').reduce((sum,r)=>sum+r.amountP,0);
  if(!Number.isSafeInteger(debitP)||!Number.isSafeInteger(creditP)||debitP!==creditP||debitP!==s.costP)throw new Error('Proposed payroll accrual does not reconcile');
- return {runId:run.id,period:run.period,runStatus:run.status,status:'proposal_not_posted',debitP,creditP,lines,limitations:['Proposed classifications only; chart-of-accounts mappings and opening balances require accountant acceptance.','No ledger posting, salary payment or statutory settlement is authorized.','Tier 3 and exceptional payroll cases are excluded.']};
+ return {runId:run.id,period:run.period,runStatus:run.status,status:'proposal_not_posted',debitP,creditP,lines,limitations:['Proposed classifications only; chart-of-accounts mappings and opening balances require accountant acceptance.','No ledger posting, salary payment or statutory settlement is authorized.','Restricted qualifying Tier 3 assumptions; exceptional payroll cases excluded.']};
 }

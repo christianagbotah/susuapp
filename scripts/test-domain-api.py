@@ -440,7 +440,7 @@ s,provider=call('POST',base+'/providers',daniel_token,{'name':'QA Trustee','sche
 check('25 TIER2-PROVIDER-CREATED',s==201 and bool(provider.get('id')))
 s,employee=call('POST',base+'/staff',daniel_token,{'staffCode':'QA-EMP-01','name':'Synthetic Payroll Employee'})
 check('25b STAFF-REGISTERED',s==201 and bool(employee.get('id')))
-assignment={'staffId':employee['id'],'providerId':provider['id'],'memberId':'QA-MEMBER-01','effectiveMonth':'2026-11'}
+assignment={'staffId':employee['id'],'providerId':provider['id'],'memberId':'QA-MEMBER-01','effectiveMonth':'2026-09'}
 s,m=call('POST',base+'/memberships',daniel_token,assignment)
 check('25c TIER2-MEMBER-ASSIGNED',s==201 and m.get('memberId')=='QA-MEMBER-01')
 s,_=call('POST',base+'/memberships',daniel_token,assignment)
@@ -582,7 +582,7 @@ t3='/payroll/tier3'
 s,r=call('POST',t3+'/schemes',daniel_token,{'trusteeName':'Synthetic Trustee','schemeName':'Synthetic Provident Fund','schemeReference':'QA-PF-001'})
 check('35 TIER3-SCHEME-RECORDED',s==201)
 scheme_id=r['id']
-election={'staffId':employee['id'],'schemeId':scheme_id,'memberReference':'QA-VOL-001','effectiveMonth':'2026-11','employeeP':45000,'employerP':10000,'reason':'Synthetic employee election'}
+election={'staffId':employee['id'],'schemeId':scheme_id,'memberReference':'QA-VOL-001','effectiveMonth':'2026-10','employeeP':45000,'employerP':10000,'reason':'Synthetic employee election'}
 s,_=call('POST',t3+'/elections',kwesi_token,election)
 check('35b TIER3-ACCOUNTANT-WRITE-DENIED',s==403)
 s,r=call('POST',t3+'/elections',daniel_token,election)
@@ -621,6 +621,19 @@ s,r=call('GET',t3+'/period-readiness?period=2026-12',kwesi_token)
 check('37b UNREVIEWED-STOP-BLOCKS-CANDIDATE',s==200 and r.get('blockedCount')==1 and r.get('candidateCount')==0)
 s,_=call('GET',t3+'/period-readiness?period=2026-11',ama_token)
 check('37c READINESS-CUSTOMER-DENIED',s==403)
+
+# Reviewed Tier 3 election is included in a new draft only; historical runs retain original totals.
+s,r=call('POST','/payroll/runs',daniel_token,{'period':'2026-10'})
+check('38 VOLUNTARY-PAYROLL-SAVED',s==201)
+vol_id=r['id']
+s,r=call('GET','/payroll/runs/'+vol_id+'/payslips/'+employee['id'],kwesi_token)
+check('38b VOLUNTARY-PAYSLIP',s==200 and r.get('netP')==414737 and r['employer']['costP']==638500 and r['remittances']['tier3P']==55000)
+s,r=call('GET','/payroll/runs/'+vol_id+'/statutory-summary',kwesi_token)
+check('38c VOLUNTARY-STATUTORY-RECONCILIATION',s==200 and r.get('tier3P')==55000 and r.get('netP',0)+r.get('totalStatutoryP',0)==638500)
+s,r=call('GET','/payroll/runs/'+vol_id+'/accrual-preview',kwesi_token)
+check('38d VOLUNTARY-ACCRUAL-RECONCILIATION',s==200 and r.get('debitP')==638500 and r.get('creditP')==638500 and len(r.get('lines',[]))==8)
+s,r=call('GET','/payroll/runs/'+run_id+'/payslips/'+employee['id'],kwesi_token)
+check('38e HISTORICAL-PAYSLIP-UNCHANGED',s==200 and r.get('netP')==448487 and r['remittances']['tier3P']==0)
 
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

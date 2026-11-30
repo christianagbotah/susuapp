@@ -12,6 +12,7 @@ import {draftPensionReport} from './tier2-report';
 import {draftAccrual} from './draft-accrual';
 import {statutorySummary} from './statutory-summary';
 import {draftPayslip,PayrollSnapshot} from './draft-payslip';
+import {voluntaryPayroll,voluntaryPolicyId,VoluntaryElectionSnapshot} from './voluntary-payroll';
 import {payrollPolicy} from './payroll-calculation';
 class CreateRunDto {@Matches(/^2026-(09|10|11|12)$/) period:string;}
 class CorrectionDto {@IsString() @MinLength(5) @MaxLength(500) reason:string;}
@@ -22,7 +23,7 @@ async function findRun(tx:Prisma.TransactionClient,id:string){
  const correction=await tx.payrollDraftCorrection.findUnique({where:{id}});
  return correction?{...correction,kind:'correction' as const}:null;
 }
-const fields=['grossP','employeePensionP','employerPensionP','tier1P','tier2P','payeP','netP','employerCostP'] as const;
+const fields=['grossP','employeePensionP','employerPensionP','tier1P','tier2P','payeP','netP','employerCostP','employeeTier3P','employerTier3P','tier3P'] as const;
 @ApiTags('Payroll draft runs') @ApiBearerAuth() @UseGuards(JwtAuthGuard,RolesGuard)
 @Controller('payroll/runs')
 export class PayrollRunController {
@@ -54,7 +55,7 @@ export class PayrollRunController {
    if(correction&&!prior)throw new NotFoundException('Draft run not found');
    if(prior&&(prior.status!=='rejected'||await tx.payrollDraftCorrection.findUnique({where:{supersedesId:prior.id}})))throw new ConflictException('Only the latest rejected draft can be replaced');
    const period=prior?.period??requestedPeriod;if(!period)throw new BadRequestException('Missing payroll month');
-   const staff=await tx.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{memberships:{include:{provider:true}},salaries:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1,include:{amendments:{orderBy:{revision:'desc'},take:1}}},eligibility:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1},statutoryIdentities:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1}}});
+   const staff=await tx.payrollStaff.findMany({take:501,orderBy:{staffCode:'asc'},include:{memberships:{include:{provider:true}},salaries:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1,include:{amendments:{orderBy:{revision:'desc'},take:1}}},eligibility:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1},statutoryIdentities:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1},tier3Elections:{where:{effectiveMonth:{lte:period}},orderBy:{effectiveMonth:'desc'},take:1,include:{review:true,scheme:{include:{review:true}}}}}});
    if(!staff.length||staff.length>500)throw new BadRequestException('Register a reviewed roster of 1–500 employees first');
    if(staff.some(s=>!s.eligibility[0]||s.eligibility[0].status==='requires_review'))throw new BadRequestException('Each registered employee requires resolved payroll eligibility for the selected month');
    const included=staff.filter(s=>s.eligibility[0].status==='eligible');
@@ -63,9 +64,13 @@ export class PayrollRunController {
    const earnings=included.map(s=>{const base=s.salaries[0];const v=base.amendments[0]??base;return {staffId:s.id,basicP:v.basicP,cashAllowancesP:v.housingP+v.transportP+v.otherCashP};});
    let report:ReturnType<typeof draftPensionReport>;try{report=draftPensionReport(period,included,earnings);}catch{throw new BadRequestException('Roster calculation failed');}
    if(report.missingMembershipCount)throw new BadRequestException('Every employee needs an applicable Tier 2 membership');
-   const totals=Object.fromEntries(fields.map(f=>[f,report.rows.reduce((sum,r)=>sum+r[f],0)])) as Record<typeof fields[number],number>;
-   if(Object.values(totals).some(n=>!Number.isSafeInteger(n))||totals.netP+totals.payeP+totals.tier1P+totals.tier2P!==totals.employerCostP)throw new BadRequestException('Payroll totals do not reconcile');
-   const snapshot={...report,scope:'eligible_registered_roster',totals,statutoryIdentitySnapshot:included.map(s=>({staffId:s.id,identityVersionId:s.statutoryIdentities[0]?.id??null,ssnitNumber:s.statutoryIdentities[0]?.ssnitNumber??null,taxpayerReference:s.statutoryIdentities[0]?.taxpayerReference??null,verification:'unverified'})),eligibilitySnapshot:staff.map(s=>({staffId:s.id,staffCode:s.staffCode,status:s.eligibility[0].status,eligibilityVersionId:s.eligibility[0].id})),sourceSalaryVersions:included.map(s=>({staffId:s.id,salaryVersionId:s.salaries[0].id,salaryAmendmentId:s.salaries[0].amendments[0]?.id??null})),limitation:'Draft arithmetic only; employment eligibility and statutory policy require review. Not authorized to post or pay.'};
+   const rows=report.rows.map(row=>{const e=included.find(s=>s.id===row.staffId)!.tier3Elections[0];let voluntaryElection:VoluntaryElectionSnapshot|null=null;
+    if(e){if(e.review?.decision!=='reviewed')throw new BadRequestException('Applicable voluntary pension election requires independent review');if(e.employeeP||e.employerP){if(e.scheme?.review?.decision!=='reviewed'||!e.memberReference||e.review.basicP===null)throw new BadRequestException('Voluntary scheme or salary evidence requires review');voluntaryElection={electionId:e.id,reviewId:e.review.id,schemeReviewId:e.scheme.review.id,schemeReference:e.scheme.schemeReference,schemeName:e.scheme.schemeName,trusteeName:e.scheme.trusteeName,memberReference:e.memberReference,employeeP:e.employeeP,employerP:e.employerP,reviewedBasicP:e.review.basicP,policyId:voluntaryPolicyId};}}
+    try{return {...row,...voluntaryPayroll(row,voluntaryElection),voluntaryElection};}catch{throw new BadRequestException('Voluntary pension contribution requires salary or ceiling review');}
+   });
+   const totals=Object.fromEntries(fields.map(f=>[f,rows.reduce((sum,r)=>sum+r[f],0)])) as Record<typeof fields[number],number>;
+   if(Object.values(totals).some(n=>!Number.isSafeInteger(n))||totals.netP+totals.payeP+totals.tier1P+totals.tier2P+totals.tier3P!==totals.employerCostP)throw new BadRequestException('Payroll totals do not reconcile');
+   const snapshot={...report,rows,voluntaryPolicyId,scope:'eligible_registered_roster',totals,statutoryIdentitySnapshot:included.map(s=>({staffId:s.id,identityVersionId:s.statutoryIdentities[0]?.id??null,ssnitNumber:s.statutoryIdentities[0]?.ssnitNumber??null,taxpayerReference:s.statutoryIdentities[0]?.taxpayerReference??null,verification:'unverified'})),eligibilitySnapshot:staff.map(s=>({staffId:s.id,staffCode:s.staffCode,status:s.eligibility[0].status,eligibilityVersionId:s.eligibility[0].id})),sourceSalaryVersions:included.map(s=>({staffId:s.id,salaryVersionId:s.salaries[0].id,salaryAmendmentId:s.salaries[0].amendments[0]?.id??null})),limitation:'Draft arithmetic only; employment eligibility and statutory policy require review. Not authorized to post or pay.'};
    const data={period,policyId:payrollPolicy.id,preparedBy:user.sub,snapshotJson:JSON.stringify(snapshot)};
    const run=prior&&correction?await tx.payrollDraftCorrection.create({data:{...data,rootId:prior.rootId,supersedesId:prior.id,revision:prior.revision+1,correctionReason:correction.reason}}):await tx.payrollDraftRun.create({data});
    await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:prior?'payroll.run.correct':'payroll.run.prepare',entityType:'payroll_run',entityId:run.id,detail:JSON.stringify({supersedesId:prior?.id??null,authorization:'no financial posting'})}});
