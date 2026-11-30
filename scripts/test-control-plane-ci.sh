@@ -20,3 +20,19 @@ BEGIN UPDATE workspace_request SET status='ready' WHERE slug='sample-one'; RAISE
 END $$;
 SQL
 echo 'Separate control-plane request registry: distinct names, branch limits, reserved names, duplicate rejection and activation lock verified'
+
+psql_control < "$root/control-plane/migrations/002_subscription_proposals.sql"
+psql_control <<'SQL'
+DO $$ DECLARE r uuid:='00000000-0000-4000-8000-000000000003'; p uuid:='00000000-0000-4000-8000-000000000004'; BEGIN
+IF record_workspace_proposal(r,p,'sample-three','growth',5,'managed')<>p THEN RAISE EXCEPTION 'Proposal identity differs'; END IF;
+IF record_workspace_proposal(r,p,'sample-three','growth',5,'managed')<>p THEN RAISE EXCEPTION 'Replay differs'; END IF;
+IF (SELECT count(*) FROM subscription_proposal WHERE workspace_request_id=r)<>1 THEN RAISE EXCEPTION 'Duplicate proposal'; END IF;
+IF (SELECT monthly_p FROM package_revision WHERE plan_id='growth')<>39900 THEN RAISE EXCEPTION 'Incorrect proposal price'; END IF;
+BEGIN PERFORM record_workspace_proposal(r,p,'sample-three','growth',4,'managed'); RAISE EXCEPTION 'Conflicting replay accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN PERFORM record_workspace_proposal(r,'00000000-0000-4000-8000-000000000005','sample-three','growth',5,'managed'); RAISE EXCEPTION 'Conflicting proposal id accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN UPDATE package_revision SET monthly_p=1 WHERE plan_id='growth'; RAISE EXCEPTION 'Revision mutated'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN UPDATE subscription_proposal SET status='active' WHERE id=p; RAISE EXCEPTION 'Unverified activation accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN INSERT INTO subscription_proposal(id,workspace_request_id,catalog_version,plan_id) VALUES('00000000-0000-4000-8000-000000000006','00000000-0000-4000-8000-000000000001','proposal-2026-11-30-v1','enterprise'); RAISE EXCEPTION 'Mismatched plan accepted'; EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+END $$;
+SQL
+echo 'Immutable proposed catalog, atomic request/proposal recording, replay and activation denial verified'
