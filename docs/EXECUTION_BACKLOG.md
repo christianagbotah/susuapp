@@ -309,3 +309,4 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Hubtel server-side readiness inventory
 - Add admin-only, no-store GET inventory of nine isolated systemd credential slots: collection, disbursement and SMS. Inspect regular nonempty private file metadata only, never contents. Independently report complete slot presence, not credential validity; verification remains not_verified and activation disabled even when all slots exist. No network call, credential write, secret export or provider activation. Unit and role checks added.
+- Admin Payments and SMS readiness pages now query actual server-side slot metadata on request; display complete and partial group counts separately from unverified/disabled status. Browser fixtures assert even all three collection slots do not activate a service.

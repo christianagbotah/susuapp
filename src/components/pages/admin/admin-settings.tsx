@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import {apiFetch} from '@/lib/api-client';
 import { useAdminStore, useConfigStore } from '@/store/app-store';
 import { getInitials, formatPhoneGH, formatDate, formatGHS } from '@/lib/formatters';
 import { GHANA_REGIONS } from '@/lib/formatters';
@@ -687,6 +688,14 @@ function CompanyDetailsTab() {
 // =============================================
 // PAYMENT GATEWAYS TAB
 // =============================================
+type HubtelGroup={fields:{slot:string;provisioned:boolean}[];provisioned:boolean;verification:'not_verified';activation:'disabled'};
+type HubtelStatus={provider:'hubtel';collection:HubtelGroup;disbursement:HubtelGroup;sms:HubtelGroup;authorization:'not_authorized';credentialEntry:'locked'};
+function HubtelServerReadiness({groups}:{groups:('collection'|'disbursement'|'sms')[]}){
+ const [status,setStatus]=useState<HubtelStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function load(){setStatus(null);setError('');setBusy(true);try{const r=await apiFetch<HubtelStatus>('/api/v1/integrations/hubtel/readiness');if(r.provider!=='hubtel'||r.authorization!=='not_authorized'||r.credentialEntry!=='locked'||groups.some(g=>r[g]?.verification!=='not_verified'||r[g]?.activation!=='disabled'||!Array.isArray(r[g]?.fields)||r[g].fields.length!==3||r[g].fields.some(f=>typeof f.provisioned!=='boolean')||r[g].provisioned!==r[g].fields.every(f=>f.provisioned)))throw new Error('Unexpected readiness response');setStatus(r);}catch{setError('Server provisioning status could not be confirmed. No integration is activated.');}finally{setBusy(false);}}
+ return <Card><CardHeader><CardTitle className="text-base">Server provisioning status</CardTitle><CardDescription>Check protected credential-slot presence without retrieving credentials or calling Hubtel.</CardDescription></CardHeader><CardContent className="space-y-3"><Button size="sm" variant="outline" disabled={busy} onClick={()=>void load()}>{busy?'Checking…':'Refresh provisioning status'}</Button>{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}{status&&groups.map(g=><div key={g} className="rounded border p-3 text-sm space-y-1"><p className="font-medium capitalize">{g} · {status[g].fields.filter(f=>f.provisioned).length}/3 credential slots provisioned</p><p className="text-muted-foreground">Provider not verified · Activation disabled</p></div>)}<p className="text-xs text-muted-foreground">Provisioning does not confirm valid credentials, merchant permissions, payment settlement or SMS delivery.</p></CardContent></Card>;
+}
+
 // Preview the exact provider credential schema without accepting secrets in this release.
 function HubtelCredentialFields({fields}:{fields:{label:string;description:string}[]}) {
   return <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Required Hubtel configuration fields">{fields.map(field=><div key={field.label} className="min-w-0 space-y-1"><dt className="text-sm font-medium">{field.label}</dt><dd className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" aria-label={field.label+' — entry locked'}>Server configuration required</dd><dd className="text-xs text-muted-foreground">{field.description}</dd></div>)}</dl>;
@@ -694,6 +703,7 @@ function HubtelCredentialFields({fields}:{fields:{label:string;description:strin
 
 function PaymentGatewaysTab() {
   return <div className="space-y-4">
+    <HubtelServerReadiness groups={['collection','disbursement']}/>
     <Card className="border-amber-300"><CardHeader><CardTitle className="text-base">Payment integration readiness</CardTitle><CardDescription>Provider configuration and live financial operations are disabled in this synthetic preview.</CardDescription></CardHeader><CardContent className="space-y-2 text-sm"><Badge variant="outline">Not authorized for live payments</Badge><p>Do not enter real API keys in the preview or browser storage. Credentials must be provisioned through a protected server-side configuration after the integration contract and authorization controls are verified.</p><p>Possession of keys is not evidence of settlement, permission or successful connectivity.</p></CardContent></Card>
     <Card><CardHeader><CardTitle className="text-base">Hubtel — primary provider</CardTitle><CardDescription>Required merchant capabilities and integration evidence.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm">{[
       ['Receive money / hosted checkout','Collection account and approved payment channels; documented checkout and collection contracts.'],
@@ -721,7 +731,7 @@ function PaymentGatewaysTab() {
 // SMS & OTP PROVIDERS TAB
 // =============================================
 function SMSProvidersTab() {
-  return <div className="space-y-4"><Card className="border-amber-300"><CardHeader><CardTitle className="text-base">SMS and OTP integration readiness</CardTitle><CardDescription>No provider has been verified or authorized in this preview.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm"><Badge variant="outline">Not connected</Badge><p>Credential entry is locked until protected server-side storage is available. No messages are sent from this interface.</p></CardContent></Card>
+  return <div className="space-y-4"><HubtelServerReadiness groups={['sms']}/><Card className="border-amber-300"><CardHeader><CardTitle className="text-base">SMS and OTP integration readiness</CardTitle><CardDescription>No provider has been verified or authorized in this preview.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm"><Badge variant="outline">Not connected</Badge><p>Credential entry is locked until protected server-side storage is available. No messages are sent from this interface.</p></CardContent></Card>
     <Card><CardHeader><CardTitle className="text-base">Hubtel SMS API</CardTitle><CardDescription>Independent SMS credentials. POST requests use HTTP Basic authentication with Client ID and Client Secret.</CardDescription></CardHeader><CardContent className="space-y-3"><HubtelCredentialFields fields={[
       {label:'SMS Sender ID',description:'Approved sender name displayed to recipients; maximum 11 characters.'},
       {label:'SMS Client ID (API ID)',description:'Hubtel SMS authentication username, not the payment API ID.'},
