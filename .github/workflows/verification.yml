@@ -165,6 +165,10 @@ jobs:
         env:
           ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
         run: bash ../../scripts/test-postgres-ci-boundary.sh
+      - name: Rehearse separate SaaS control-plane request registry
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-control-plane-ci.sh
       - name: Package verified PostgreSQL API runtime
         run: |
           npm prune --omit=dev

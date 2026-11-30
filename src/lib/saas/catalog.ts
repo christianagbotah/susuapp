@@ -1,9 +1,9 @@
 /** Proposed commercial catalog, not a billing or authorization service. */
 export const features=['core_savings','rotating_susu','basic_reports','audit_security','data_export','loans','field_agents','advanced_accounting','sms','payroll','multi_branch_reporting','offline_capture','custom_domain','client_hosting'] as const;
 export type Feature=typeof features[number];
-const core:Feature[]=['core_savings','rotating_susu','basic_reports','audit_security','data_export'];
+const core:Feature[]=['core_savings','rotating_susu','basic_reports','audit_security','data_export','offline_capture'];
 const starter:Feature[]=[...core,'loans','field_agents'];
-const growth:Feature[]=[...starter,'advanced_accounting','sms','multi_branch_reporting','offline_capture'];
+const growth:Feature[]=[...starter,'advanced_accounting','sms','multi_branch_reporting'];
 const pro:Feature[]=[...growth,'payroll'];
 export const plans=[
  {id:'free',name:'Free',branches:1,monthlyP:0,features:core},
