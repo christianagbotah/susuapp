@@ -2,6 +2,7 @@
 import {SusuCycleReview} from './susu-cycle-review';
 import {Tier3Registry} from '@/components/pages/shared/tier3-registry';
 import {Tier3Estimate} from '@/components/pages/shared/tier3-estimate';
+import {AccountCatalogReview} from '@/components/pages/shared/account-catalog-review';
 import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState } from 'react';
@@ -46,6 +47,7 @@ export function AccountantDashboard() {
   return (
     <div className="space-y-6">
       <PayrollRunReview role="accountant"/>
+      <AccountCatalogReview role="accountant"/>
       <Tier3Estimate/>
       <Tier3Registry role="accountant"/>
       <SusuCycleReview/>

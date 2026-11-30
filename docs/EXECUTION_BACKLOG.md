@@ -238,3 +238,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Candidate chart of accounts
 - Server-defined versioned chart candidates for assets, liabilities, equity, income and expenses; explicit normal balances, preserved legacy aliases and distinct mandatory/voluntary payroll liabilities. Member savings/wallet principal explicitly classified as liabilities. Payroll accrual lines carry proposed account codes; no historical journal rewrites or posting authority, balances or final chart approval. Accountant acceptance, approved chart persistence, opening balances and authoritative financial statements remain open.
+
+- Catalog review persists version/revision, SHA-256 snapshot, preparation note, independent accountant review/rejection and immutable replacement after rejection; source definitions compared before review. Admin/accountant UI shows definitions, normal sides and historical proposals, payroll accrual displays candidate codes. No approval to post, no balance or operational accounting mutation. Unit tests 7/7 passed; combined CI pending.
