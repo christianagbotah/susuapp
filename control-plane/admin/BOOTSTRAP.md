@@ -15,7 +15,22 @@ Enter an authorized PostgreSQL administrator username and the corresponding data
 
 The initial supported configuration requires PostgreSQL 15 or later, an authorized administrator, and unused dedicated names. Existing names require a manual ownership/migration reconciliation rather than overwrite. This preflight only establishes access and availability; it does not create anything.
 
-## 2. Provision only after full PostgreSQL CI acceptance
+## 2. Install the dedicated metadata control plane
+
+The owner supplied a successful interactive PostgreSQL preflight (all four checks true). Corrected GitHub repository lookup confirms full release verification 46396793140 at commit 46d7888, including PostgreSQL-domain isolation and control-plane migration tests. Commercial security acceptance still fails and remains a separate activation gate.
+
+In the same private root SSH terminal, run:
+
+```sh
+cd /root/isusu-review/susuapp
+bash control-plane/admin/install-control-plane.sh
+```
+
+Press Enter for the default administrator username `postgres`, enter the PostgreSQL administrator password privately, then choose a **new, unique, strong reporting-role password**. Enter that new password twice when `psql` prompts and once more to install the protected reporting credential. No password should be sent in chat. The installer keeps the DBA credential only in a root-private temporary directory under `/run` during installation and removes that temporary file on exit; the reporting credential remains in its protected mode-0600 slot. The installer verifies the exact release evidence before asking for credentials, rejects existing database or role names, and never drops or overwrites objects. If any step fails, stop and reconcile the dedicated objects; do not rerun blindly.
+
+Use `bash control-plane/admin/install-control-plane.sh --check` to verify the pinned release gate without touching PostgreSQL. The installer creates an empty, non-commercial metadata control plane only. It records the migration checksums, restricts the new database and schema, and verifies the reporting identity can read the inventory view but not the base tables or migration evidence. It does not alter access grants or authentication on other databases; global cross-database access of newly created roles must be reviewed by the DBA before commercial operation.
+
+### Manual DBA reference
 
 A DBA must create `isusu_control_owner` as a non-login, non-superuser owner and `isusu_control_plane` with that owner. Disable PUBLIC access to this new database before allowing application connections. Provision a distinct, password-authenticated reporting role with no privileged attributes or role memberships. Apply the exact versioned `control-plane/migrations` SQL files in order to the new database as the dedicated owner, recording the verified source commit and migration checksums. Run `control-plane/admin/grant-report-role.sql` from the new database as an authorized DBA. It verifies the reporter has no unexpected privileges before committing. Do not run these migrations against tenant or shared application databases. Do not alter existing applications' roles or grants.
 
@@ -23,4 +38,4 @@ The protected `/etc/isusupro-control-plane/credentials/reporter.pgpass` file mus
 
 ## Current gate
 
-Embedded PostgreSQL single-session migration tests 001–008 passed. They are useful evidence but not a substitute for real multi-session PostgreSQL, migration-role, cross-database and release verification. GitHub Actions API access remains unavailable. Do not apply an unverified production migration or enable public onboarding. The actual DBA preflight and grant application have not been executed.
+Embedded PostgreSQL single-session migration tests 001–008 passed. They are useful evidence but not a substitute for real multi-session PostgreSQL, migration-role, cross-database and release verification. Full release and PostgreSQL-domain CI are confirmed for the pinned migration baseline. The owner completed the DBA preflight; actual installer execution and reporting grants remain outstanding. Do not enable commercial onboarding or financial operations until separate security and provisioning acceptance pass.
