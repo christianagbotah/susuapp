@@ -377,3 +377,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 - CI 46368743220 exposed a concurrent exact-replay race on the secondary unique slug constraint: `ON CONFLICT(id)` did not catch the competing slug insertion. Correct unpublished control-plane migration 002 to handle all uniqueness conflicts, then require the exact request identity and matching immutable fields; a different identity with an already-reserved name still raises unique violation. Retain real simultaneous client tests. No production migration applied.
 - Prepared root-owned mode 0700 Cloudflare credential directory. Owner enters token and zone ID directly in private VPS terminal; no value requested in chat.
+
+- Deployed verified release 1ba948d (CI 46368619930), exact original record values preserved in 37 tables, API/web active, public /plans 200, payment gate 503.
+- Implement Cloudflare CNAME-only create component against official API contract with mandatory injected durable claim, exact re-check, one POST and independent reconciliation, no update/delete or activation. Four additional mock tests; no live worker/credentials used. Persistent authorized claim, origin/TLS routing and actual connectivity remain pending.

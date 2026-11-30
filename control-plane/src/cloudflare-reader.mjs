@@ -20,5 +20,23 @@ export function cloudflareReader({token,zoneId,transport=fetch}){
   }
   fail();
  }
- return {verifyZone,async inspectWorkspace({slug,workspaceId}){await verifyZone();const name=managedHostname(slug);const records=await exactRecords(name);const plan=dnsPlan({slug,workspaceId,origin:'isusu-origin.lightworldtech.com',records,complete:true});return {name,decision:plan.action,reason:plan.reason??null,authority:'read_only',writePermission:'not_verified',activation:'disabled'};}};
+ async function createAfterClaim({slug,workspaceId,claimAttempt}){
+  // The future private worker must provide an atomic, durable claim. No HTTP route or CLI invokes this method.
+  if(typeof claimAttempt!=='function')throw new Error('Durable DNS authorization required');
+  await verifyZone();const name=managedHostname(slug),input={slug,workspaceId,origin:'isusu-origin.lightworldtech.com',complete:true};
+  const before=dnsPlan({...input,records:await exactRecords(name)});
+  const result=(state,reason,recordId=null)=>({name,state,reason,recordId,activation:'disabled'});
+  if(before.action==='review')return result('review',before.reason);
+  // Existing records still require a matching durable authorization before they may be adopted.
+  let claim;try{claim=await claimAttempt({workspaceId,name,record:before.action==='create_proposal'?before.record:null,existingRecordId:before.recordId??null});}catch{return result('review','CLAIM_NOT_VERIFIED');}
+  if(claim?.decision!=='claimed'||claim.workspaceId!==workspaceId||claim.hostname!==name||claim.origin!==input.origin||claim.operation!==(before.action==='create_proposal'?'create':'reconcile')||typeof claim.attemptId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claim.attemptId))return result('review','CLAIM_NOT_VERIFIED');
+  if(before.action==='already_matches')return result('verified_record','OWNED_RECORD_MATCH',before.recordId);
+  // Re-check after the claim, so any observed intervening changes block POST.
+  const fresh=dnsPlan({...input,records:await exactRecords(name)});if(fresh.action==='review')return result('review',fresh.reason);if(fresh.action==='already_matches')return result('verified_record','OWNED_RECORD_MATCH',fresh.recordId);
+  // Exactly one attempt, no blind retry, no update or delete. Provider response is not settlement evidence.
+  try{await transport(new URL(endpoint+`/zones/${zoneId}/dns_records`),{method:'POST',headers:{Authorization:`Bearer ${token}`,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(fresh.record),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});}catch{/* Ambiguous outcome: independently re-read below. */}
+  try{const after=dnsPlan({...input,records:await exactRecords(name)});if(after.action==='already_matches')return result('verified_record','OWNED_RECORD_MATCH',after.recordId);}catch{/* Do not retry or disclose provider response. */}
+  return result('review','CREATE_OUTCOME_UNVERIFIED');
+ }
+ return {verifyZone,createAfterClaim,async inspectWorkspace({slug,workspaceId}){await verifyZone();const name=managedHostname(slug);const records=await exactRecords(name);const plan=dnsPlan({slug,workspaceId,origin:'isusu-origin.lightworldtech.com',records,complete:true});return {name,decision:plan.action,reason:plan.reason??null,authority:'read_only',writePermission:'not_verified',activation:'disabled'};}};
 }
