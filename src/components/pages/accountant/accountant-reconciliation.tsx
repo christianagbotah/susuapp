@@ -1,5 +1,6 @@
 'use client';
 
+import {StatementReviewHistory} from '@/components/pages/shared/statement-review-history';
 import {StatementComparison} from '@/components/pages/shared/statement-comparison';
 import { useState } from 'react';
 import { useAccountantStore } from '@/store/staff-stores';
@@ -32,6 +33,7 @@ export function AccountantReconciliation() {
   return (
     <div className="space-y-5">
       <StatementComparison/>
+      <StatementReviewHistory role="accountant"/>
       <div>
         <h2 className="flex items-center gap-2 text-lg font-semibold"><Scale className="h-5 w-5 text-slate-600 dark:text-slate-300" /> Bank & MoMo Reconciliation — sample</h2>
         <p className="text-xs text-muted-foreground">Sample reconciliation records only. No bank or mobile money statement has been verified and no accounting entries are posted from this screen.</p>

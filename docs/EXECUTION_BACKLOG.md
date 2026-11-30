@@ -267,3 +267,4 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Saved supplied reconciliation evidence
 - Administrative comparison snapshots include same-period source rows, both supplied balances and recomputed report, SHA-256 integrity, request UUID idempotency and audited independent accountant decision. A reviewed discrepancy remains unresolved; no adjustment, verified bank statement, accounting posting or settlement. PostgreSQL additive migration and domain tests added. Preview remains synthetic and read-only; source authenticity and institutional scoping remain outstanding.
+- Admin comparison preparation and request-UUID retry controls, read-only original evidence history and accountant independent review interface added. Review keeps unresolved differences visible; no match/post action. Full CI pending.
