@@ -14,7 +14,20 @@ const roles = [
     const page=await browser.newPage({viewport:{width,height:800},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
     await page.route('**/api/nest/**',async route=>{
       if(route.request().url().endsWith('/auth/login')) await route.fulfill({json:{accessToken:'local-ui-test-only',user:{name,role,phone:'0200000000'}}});
-      else await route.fulfill({status:503,json:{message:'UI fixture only'}});
+      else if(route.request().method()==='GET'){
+        const path=new URL(route.request().url()).pathname;
+        const account={code:'2080',name:'Tier 3 pension payable',type:'liability',normalSide:'credit',scope:'Synthetic voluntary pension classification',legacyNames:[]};
+        const evidence={groupId:'ui-group',groupName:'Synthetic payout review group',round:1,beneficiaryId:'ui-member',periods:['2026-11-01'],amountP:200,verifiedP:200,missing:0,reasons:[],eligible:true,receipts:[{},{}],authorization:'not_authorized'};
+        const data={
+          '/api/nest/accounting/catalog':{version:'UI-FIXTURE',status:'proposed_not_approved',authorization:'not_authorized',accounts:[account],limitations:['Synthetic account definitions only']},
+          '/api/nest/accounting/catalog/reviews':[{id:'ui-catalog',version:'UI-FIXTURE',revision:1,status:'draft',matchesCurrentCatalog:true,preparationNote:'Synthetic catalog preparation',snapshot:{version:'UI-FIXTURE',accounts:[account]}}],
+          '/api/nest/payroll/tier3':{status:'recorded_unverified',schemes:[{id:'ui-scheme',trusteeName:'Synthetic Trustee',schemeName:'Synthetic Voluntary Scheme',schemeReference:'UI-SCHEME'}],staff:[{id:'ui-staff',staffCode:'UI-STAFF',name:'Synthetic Staff',tier3Elections:[]}]},
+          '/api/nest/susu/groups':[{id:'ui-group',name:'Synthetic payout review group',myRole:'treasurer'}],
+          '/api/nest/susu/payout-drafts':[{id:'ui-payout',groupId:'ui-group',round:1,revision:1,status:'draft',amountP:200,beneficiaryId:'ui-member',preparationNote:'Synthetic payout preparation',evidence}],
+          '/api/nest/susu/groups/ui-group/current-payout':{...evidence,receiptCount:2},
+        }[path];
+        if(data!==undefined)await route.fulfill({json:data});else await route.fulfill({status:503,json:{message:'UI fixture only'}});
+      }else await route.fulfill({status:503,json:{message:'UI fixture only'}});
     });
     await page.goto('http://127.0.0.1:3333/',{waitUntil:'domcontentloaded'});
     await page.getByText('QA preview — sample accounts only.',{exact:false}).waitFor();
@@ -33,13 +46,25 @@ const roles = [
       }
       count++;
     };
-    const dialog=async(title)=>{
-      const modal=page.getByRole('dialog').filter({has:page.getByText(title,{exact:true})}); await modal.waitFor(); await page.waitForTimeout(250);
+    const dialog=async(title,expected)=>{
+      const modal=page.getByRole('dialog').filter({has:page.getByText(title,{exact:true})}); await modal.waitFor(); if(expected)await modal.getByText(expected,{exact:false}).first().waitFor(); await page.waitForTimeout(250);
       const b=await modal.boundingBox(); const m=await modal.evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth}));
       if(!b||b.x<7||b.x+b.width>width-7||Math.abs(b.x+b.width/2-width/2)>2||b.y<0||b.y+b.height>801||m.scroll>m.client+1) failures.push(`${width} ${title} ${JSON.stringify({b,m})}`);
       await modal.getByRole('button',{name:'Close',exact:true}).click(); await modal.waitFor({state:'hidden'});
     };
-    await check('dashboard');
+    const tested=new Set();
+    const newReviewDialogs=async()=>{
+      for(const [button,title,expected] of [
+        ['Open accounting catalog','Accounting catalog review','Synthetic account definitions only'],
+        ['Open Tier 3 registry','Voluntary pension registry','Synthetic Voluntary Scheme'],
+        ['Open payout review','Funded-round payout evidence','Synthetic payout review group'],
+      ]){
+        const trigger=page.getByRole('button',{name:button,exact:true});
+        if(tested.has(button)||await trigger.count()!==1||!await trigger.isVisible())continue;
+        await trigger.click();await dialog(title,expected);tested.add(button);count++;
+      }
+    };
+    await check('dashboard');await newReviewDialogs();
     if(role==='admin') {await page.getByRole('button',{name:'View Tema Community branch details'}).click(); await dialog('Branch Details');}
     const menu=page.getByRole('navigation',{name:'Mobile portal navigation'});
     await page.getByRole('button',{name:'Open menu'}).click();
@@ -48,11 +73,13 @@ const roles = [
     for(let i=0;i<labels.length;i++){
       if(i>0) await page.getByRole('button',{name:'Open menu'}).click();
       await menu.getByRole('button',{name:labels[i],exact:true}).click(); await menu.waitFor({state:'hidden'});
-      await check(labels[i]);
+      await check(labels[i]);await newReviewDialogs();
       if(role==='accountant'&&/statement/i.test(labels[i])) {await page.getByText('Sample statement previews only.',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Finalize',exact:true}).count(),0,'Sample statements must not be finalized');}
       if(role==='admin'&&labels[i]==='Agents') {await page.getByRole('button',{name:'View Profile',exact:true}).last().click(); await dialog('Agent Profile');}
     }
-    console.log(`${width}px ${role}: ${labels.length} menu pages checked`); await page.close();
+    if(role==='admin'||role==='accountant')for(const name of ['Open accounting catalog','Open Tier 3 registry','Open payout review'])assert.ok(tested.has(name),`${role}: ${name} not exercised`);
+    if(role==='treasurer')assert.ok(tested.has('Open payout review'),'Treasurer payout review not exercised');
+    console.log(`${width}px ${role}: ${labels.length} menu pages checked; ${tested.size} new review dialogs checked`); await page.close();
    }
   }
   console.log(`${count} portal view checks; ${failures.length} geometry failures`); if(failures.length) console.error(failures.join('\n')); assert.equal(failures.length,0);
