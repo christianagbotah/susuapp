@@ -3,6 +3,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {runProvisioningRehearsal,rehearsalStore} from '../src/provisioning-rehearsal.mjs';
+import {operatorReport} from '../src/operator-report.mjs';
 import {readWorkspaceOverview} from '../src/workspace-overview.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));const db=new PGlite();
 const shell=readFileSync(root+'/scripts/test-control-plane-ci.sh','utf8');
@@ -22,4 +23,5 @@ try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('A
  const report=await readWorkspaceOverview(query);const completed=report.rows.find(r=>r.slug==='race-replay');const review=report.rows.find(r=>r.slug==='sample-three');
  assert.equal(completed.rehearsal,'rehearsal_complete');assert.equal(completed.verifiedStages,6);assert.equal(completed.activation,'disabled');assert.equal(review.rehearsal,'review_required');assert.equal(review.verifiedStages,1);
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_rehearsal_attempt WHERE allocation_id=$1::uuid',[allocationId])).rows[0].n,6);
+ const html=await operatorReport(query);assert.match(html,/race-replay-isusu\.lightworldtech\.com/);assert.match(html,/6\/6 fixture stages/);assert.match(html,/Review required/);assert.match(html,/Synthetic rehearsal only/);
  console.log('PASS SQL-backed orchestrator, replay without duplicate stages and private overview integration');}finally{await db.close();}

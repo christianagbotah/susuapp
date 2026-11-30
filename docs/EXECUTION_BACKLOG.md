@@ -403,3 +403,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Migration 007 adds private workspace rehearsal overview, including allocation pending, unresolved attempt, review and completed fixture states, without exposing provider secrets or granting activation. Add bounded parameterized query adapter and two unit tests; no public endpoint or authenticated live back-office service yet.
 
 - Pinned embedded harness successfully verified migrations 001–007. Extend harness to run the actual JavaScript provisioning orchestration and private report query over the embedded SQL state, including persisted stage claims and replay. No live provisioning or activation.
+
+- Implement a private, read-only HTML workspace administration report directly from the validated query adapter, with result-set counts, package/hosting/subscription and provisioning state, no scripts, forms, external calls or activation. Unit tests and embedded SQL integration assertions added. This is not an authenticated live back-office web service.
