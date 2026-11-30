@@ -435,7 +435,7 @@ export function LoginPage() {
                   Sign in to your iSusuPro account to continue
                 </p>
 
-                <div role="note" className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">QA preview — sample accounts only. Do not enter real customer, staff or payment information. Financial operations are disabled.</div>
+                <div role="note" className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">QA preview — sample accounts only. Do not enter real customer, staff or payment information. Financial operations are disabled.<a href="/plans" className="mt-2 block font-medium underline">Explore proposed subscription packages</a></div>
 
                 {/* Phone Number with +233 prefix */}
                 <motion.div variants={formFieldVariants} className="mt-6 space-y-2">
