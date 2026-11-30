@@ -162,3 +162,19 @@ IF EXISTS(SELECT 1 FROM workspace_rehearsal_overview WHERE activation_allowed) T
 END $$;
 SQL
 echo 'Private workspace overview reports pending, review and client-hosted requests without activation'
+
+psql_control < "$root/control-plane/migrations/008_subscription_month_quotes.sql"
+psql_control <<'SQL'
+DO $$ DECLARE s uuid:='00000000-0000-4000-8000-000000000004'; q uuid:='00000000-0000-4000-8000-000000000050'; n uuid:='00000000-0000-4000-8000-000000000051'; BEGIN
+IF record_subscription_month_quote(q,s,DATE '2026-12-01')<>q OR record_subscription_month_quote(q,s,DATE '2026-12-01')<>q THEN RAISE EXCEPTION 'Quote replay differs'; END IF;
+IF NOT EXISTS(SELECT 1 FROM subscription_month_quote WHERE id=q AND monthly_p=39900 AND period_end=DATE '2027-01-01' AND status='proposed') THEN RAISE EXCEPTION 'Incorrect immutable quote'; END IF;
+BEGIN PERFORM record_subscription_month_quote(n,s,DATE '2026-12-01'); RAISE EXCEPTION 'Duplicate month accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN PERFORM record_subscription_month_quote(n,s,DATE '2027-01-15'); RAISE EXCEPTION 'Partial calendar month accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF record_subscription_month_quote(n,s,DATE '2027-01-01')<>n THEN RAISE EXCEPTION 'Next month quote unavailable'; END IF;
+BEGIN UPDATE subscription_month_quote SET monthly_p=1 WHERE id=q; RAISE EXCEPTION 'Quote price modified'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN UPDATE subscription_month_quote SET status='paid' WHERE id=q; RAISE EXCEPTION 'Unverified payment accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN PERFORM record_subscription_month_quote('00000000-0000-4000-8000-000000000052','00000000-0000-4000-8000-000000000024',DATE '2026-12-01'); RAISE EXCEPTION 'Enterprise price fabricated'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF (SELECT status FROM subscription_proposal WHERE id=s)<>'pending_approval' THEN RAISE EXCEPTION 'Quote activated subscription'; END IF;
+END $$;
+SQL
+echo 'Versioned monthly subscription quotes: exact price, unique period, replay, renewal proposal and disabled activation verified'
