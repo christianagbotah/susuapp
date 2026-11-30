@@ -39,8 +39,9 @@ DECLARE existing workspace_request%ROWTYPE; existing_proposal uuid;
 BEGIN
  INSERT INTO workspace_request(id,slug,plan_id,catalog_version,requested_branches,hosting)
  VALUES(request_id,requested_slug,requested_plan,'proposal-2026-11-30-v1',requested_branch_count,requested_hosting)
- ON CONFLICT(id) DO NOTHING;
- SELECT * INTO STRICT existing FROM workspace_request WHERE id=request_id FOR UPDATE;
+ ON CONFLICT DO NOTHING;
+ SELECT * INTO existing FROM workspace_request WHERE id=request_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Workspace name is already reserved' USING ERRCODE='unique_violation'; END IF;
  IF existing.slug IS DISTINCT FROM requested_slug OR existing.plan_id IS DISTINCT FROM requested_plan OR existing.requested_branches IS DISTINCT FROM requested_branch_count OR existing.hosting IS DISTINCT FROM requested_hosting OR existing.catalog_version<>'proposal-2026-11-30-v1' THEN
    RAISE EXCEPTION 'Request identity conflicts with recorded proposal' USING ERRCODE='check_violation';
  END IF;
