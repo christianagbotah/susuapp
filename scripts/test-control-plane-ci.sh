@@ -125,3 +125,16 @@ BEGIN UPDATE workspace_allocation SET status='active' WHERE id=a; RAISE EXCEPTIO
 END $$;
 SQL
 echo 'Persistent workspace allocation: exact replay, cross-service port uniqueness and atomic rollback verified'
+
+psql_control < "$root/control-plane/migrations/005_package_features.sql"
+psql_control <<'SQL'
+DO $$ BEGIN
+IF (SELECT array_agg(n ORDER BY ordinal) FROM (SELECT p.plan_id,CASE p.plan_id WHEN 'free' THEN 1 WHEN 'starter' THEN 2 WHEN 'growth' THEN 3 WHEN 'professional' THEN 4 ELSE 5 END ordinal,count(f.feature) n FROM package_revision p JOIN package_feature_revision f USING(catalog_version,plan_id) GROUP BY p.plan_id) x)<>ARRAY[6,8,11,12,14]::bigint[] THEN RAISE EXCEPTION 'Package feature matrix differs'; END IF;
+IF EXISTS(SELECT 1 FROM package_feature_revision WHERE plan_id IN ('free','starter') AND feature IN ('sms','payroll')) THEN RAISE EXCEPTION 'Restricted feature leaked'; END IF;
+IF EXISTS(SELECT 1 FROM package_revision p WHERE NOT EXISTS(SELECT 1 FROM package_feature_revision f WHERE f.catalog_version=p.catalog_version AND f.plan_id=p.plan_id AND f.feature='audit_security')) THEN RAISE EXCEPTION 'Mandatory security missing'; END IF;
+IF NOT EXISTS(SELECT 1 FROM proposed_workspace_entitlements WHERE slug='sample-three' AND plan_id='growth' AND max_branches=5 AND 'sms'=ANY(proposed_features) AND NOT ('payroll'=ANY(proposed_features)) AND activation_allowed=false) THEN RAISE EXCEPTION 'Incorrect proposal snapshot'; END IF;
+BEGIN INSERT INTO package_feature_revision VALUES('proposal-2026-11-30-v1','free','payroll'); RAISE EXCEPTION 'Feature mutation accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN DELETE FROM package_feature_revision WHERE plan_id='free' AND feature='audit_security'; RAISE EXCEPTION 'Mandatory safety feature removed'; EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+SQL
+echo 'Immutable proposed feature matrix and non-activating workspace entitlement view verified'

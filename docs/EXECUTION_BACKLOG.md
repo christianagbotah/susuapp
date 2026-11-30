@@ -393,3 +393,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 - Standalone generated Nginx candidate passed `nginx -t` using temporary self-signed fixture TLS only; no production reload, public certificate, or actual hostname provisioned.
 - Add Ed25519 signed QA device entitlement verification protocol, binding workspace/device/user/package/exact managed origin and bounded 24-hour validity. Tests reject tampering, cross-tenant/device/user, untrusted origin, expired and commercial authority claims. Test-only signing keys; no production license issuance, activation, native integration or offline sync.
+
+- Migration 005 persists immutable 14-feature package matrix (6/8/11/12/14 per proposed tier), exposes a subscription-linked proposed entitlement view and explicitly denies activation. Added disposable PostgreSQL matrix/restriction/immutability tests; full CI not accessible and no runtime authorization claimed.
