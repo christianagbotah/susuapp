@@ -1,6 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, HttpStatus, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DataStoreService } from '../../data/data-store.service';
+import {createHash} from 'node:crypto';
 import {Prisma} from '@prisma/client';
 import { prisma, toP, toGhs } from '../../data/persistence';
 import { JournalService } from '../../data/journal.service';
@@ -8,7 +9,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {planCycle,reconcileCycleSnapshot,scheduledRound} from './cycle-plan';
 import { assessPayout } from './payout-readiness';
-import { ContributeDto, PayoutReadinessDto, CyclePlanDto, SaveCyclePlanDto, ReviewCyclePlanDto, AuthorizeCycleScheduleDto } from './dto/contribute.dto';
+import { ContributeDto, PayoutReadinessDto, CyclePlanDto, SaveCyclePlanDto, ReviewCyclePlanDto, AuthorizeCycleScheduleDto, PreparePayoutDto } from './dto/contribute.dto';
 
 // Ghana uses UTC year-round. Weekly period begins Monday; a provisional
 // fixed-contribution policy until an approved group schedule is implemented.
@@ -151,8 +152,15 @@ export class SusuController {
       if(g.status!=='active'||g.currentRound<1||g.currentRound>g.totalRounds) throw new BadRequestException('Group not eligible for review');
       const plan=await this.authorizedPlan(tx,g);
       if(plan){let round:ReturnType<typeof scheduledRound>;try{round=scheduledRound(plan,g.currentRound);}catch{throw new ConflictException('Authorized round requires reconciliation');}if(dto.beneficiaryId!==round.beneficiaryId||JSON.stringify(dto.periods)!==JSON.stringify(round.periods))throw new BadRequestException('Use the authorized beneficiary and period schedule');}
+      const {assessment}=await this.inspectRound(tx,g,dto);
+      const {receiptIds,...result}=assessment;
+      return {...result,groupId:g.id,round:g.currentRound,verifiedReceiptCount:receiptIds.length,authorization:'not_authorized',scheduleStatus:plan?'authorized_schedule_only':'proposed_not_approved'};
+    });
+  }
+
+  private async inspectRound(tx:Prisma.TransactionClient,g:{id:string;currentRound:number;memberCount:number;contributionFrequency:string;contributionAmountP:number},dto:PayoutReadinessDto){
       const members=await tx.susuMembership.findMany({where:{groupId:g.id,status:'active',user:{role:'customer'}},select:{userId:true}});
-      const rows=await tx.contribution.findMany({where:{groupId:g.id,round:g.currentRound}});
+      const rows=await tx.contribution.findMany({where:{groupId:g.id,round:g.currentRound},orderBy:{id:'asc'}});
       const refs=rows.flatMap(r=>r.transactionRef?[r.transactionRef]:[]);
       const entries=rows.flatMap(r=>r.journalEntryNo?[r.journalEntryNo]:[]);
       const [txns,journals]=await Promise.all([tx.txn.findMany({where:{reference:{in:refs}}}),tx.journalEntry.findMany({where:{entryNo:{in:entries}},include:{lines:true}})]);
@@ -163,9 +171,42 @@ export class SusuController {
         return {memberId:r.memberId,periodKey:r.periodKey,amountP:r.amountP,verified,receiptId:r.id};
       });
       const assessment=assessPayout({members:members.map(m=>m.userId),expectedMemberCount:g.memberCount,periods:dto.periods,frequency:g.contributionFrequency,beneficiary:dto.beneficiaryId,amountP:g.contributionAmountP,receipts:evidence,today:new Date().toISOString().slice(0,10)});
-      const {receiptIds,...result}=assessment;
-      return {...result,groupId:g.id,round:g.currentRound,verifiedReceiptCount:receiptIds.length,authorization:'not_authorized',scheduleStatus:plan?'authorized_schedule_only':'proposed_not_approved'};
-    });
+      return {assessment,receipts:rows.map(r=>({id:r.id,memberId:r.memberId,periodKey:r.periodKey,amountP:r.amountP,transactionRef:r.transactionRef,journalEntryNo:r.journalEntryNo}))};
+  }
+
+  private async payoutEvidence(tx:Prisma.TransactionClient,groupId:string){
+    const g=await tx.susuGroup.findUnique({where:{id:groupId},include:{cycleAuthorization:true}});
+    if(!g||!g.cycleAuthorization||g.status!=='active'||g.currentRound<1||g.currentRound>g.totalRounds)throw new BadRequestException('Authorized active round required');
+    const plan=await this.authorizedPlan(tx,g);if(!plan)throw new BadRequestException('Authorized schedule required');
+    const round=scheduledRound(plan,g.currentRound);
+    const {assessment,receipts}=await this.inspectRound(tx,g,{groupId,beneficiaryId:round.beneficiaryId,periods:round.periods});
+    return {groupId,groupName:g.name,scheduleId:g.cycleAuthorization.id,round:g.currentRound,beneficiaryId:round.beneficiaryId,periods:round.periods,amountP:assessment.expectedP,verifiedP:assessment.verifiedP,missing:assessment.missing,reasons:assessment.reasons,eligible:assessment.eligible,receipts};
+  }
+
+  @Get('groups/:id/current-payout')
+  async currentPayout(@CurrentUser() user:{sub:string;role:string},@Param('id') id:string){
+    if(user.role!=='treasurer')throw new ForbiddenException('Treasurer access required');
+    return prisma.$transaction(async tx=>{const m=await tx.susuMembership.findUnique({where:{groupId_userId:{groupId:id,userId:user.sub}}});if(!m||m.status!=='active'||m.role!=='treasurer')throw new NotFoundException('Managed group not found');const e=await this.payoutEvidence(tx,id);const {receipts,...summary}=e;return {...summary,receiptCount:receipts.length,authorization:'not_authorized'};},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }
+
+  @Get('payout-drafts')
+  async payoutDrafts(@CurrentUser() user:{sub:string;role:string}){
+    if(!['treasurer','accountant','admin'].includes(user.role))throw new ForbiddenException('Payout review access required');
+    const where=user.role==='treasurer'?{group:{memberships:{some:{userId:user.sub,role:'treasurer',status:'active'}}}}:{};
+    const rows=await prisma.susuPayoutDraft.findMany({where,orderBy:[{createdAt:'desc'},{revision:'desc'}],take:501});if(rows.length>500)throw new BadRequestException('Payout history exceeds supported size');
+    return rows.map(({evidenceJson,...r})=>({...r,evidence:JSON.parse(evidenceJson),authorization:'not_authorized'}));
+  }
+
+  @Post('payout-drafts')
+  async preparePayout(@CurrentUser() user:{sub:string;role:string;name:string},@Body() dto:PreparePayoutDto){
+    if(user.role!=='treasurer')throw new ForbiddenException('Treasurer access required');const note=dto.note.trim();if(note.length<5)throw new BadRequestException('Preparation note required');
+    try{return await prisma.$transaction(async tx=>{const m=await tx.susuMembership.findUnique({where:{groupId_userId:{groupId:dto.groupId,userId:user.sub}}});if(!m||m.status!=='active'||m.role!=='treasurer')throw new NotFoundException('Managed group not found');const e=await this.payoutEvidence(tx,dto.groupId);if(!e.eligible)throw new BadRequestException('Round is not fully funded and reconciled');const latest=await tx.susuPayoutDraft.findFirst({where:{groupId:e.groupId,round:e.round},orderBy:{revision:'desc'}});if(latest?(latest.status!=='rejected'||latest.id!==dto.supersedesId):!!dto.supersedesId)throw new ConflictException('Only latest rejected proposal may be replaced');const evidenceJson=JSON.stringify(e),evidenceHash=createHash('sha256').update(evidenceJson).digest('hex');const r=await tx.susuPayoutDraft.create({data:{groupId:e.groupId,scheduleId:e.scheduleId,round:e.round,revision:(latest?.revision??0)+1,supersedesId:latest?.id,beneficiaryId:e.beneficiaryId,amountP:e.amountP,evidenceJson,evidenceHash,preparedBy:user.sub,preparationNote:note}});await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.payout.prepare',entityType:'susu_payout_draft',entityId:r.id,detail:JSON.stringify({groupId:e.groupId,round:e.round,amountP:e.amountP,authorization:'none'})}});return {id:r.id,revision:r.revision,status:r.status,authorization:'not_authorized'};},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('Payout records changed; reload');throw e;}
+  }
+
+  @Post('payout-drafts/:id/review') @HttpCode(200)
+  async reviewPayout(@CurrentUser() user:{sub:string;role:string;name:string},@Param('id') id:string,@Body() dto:ReviewCyclePlanDto){
+    if(user.role!=='accountant')throw new ForbiddenException('Independent accountant review required');const note=dto.note.trim();if(note.length<5)throw new BadRequestException('Review note required');
+    try{return await prisma.$transaction(async tx=>{const r=await tx.susuPayoutDraft.findUnique({where:{id}});if(!r)throw new NotFoundException('Payout proposal not found');if(r.preparedBy===user.sub)throw new ForbiddenException('Independent reviewer required');if(r.status!=='draft')throw new ConflictException('Payout already reviewed');if(dto.decision==='reviewed'){const e=await this.payoutEvidence(tx,r.groupId);if(!e.eligible||r.evidenceHash!==createHash('sha256').update(r.evidenceJson).digest('hex')||r.evidenceHash!==createHash('sha256').update(JSON.stringify(e)).digest('hex')||r.amountP!==e.amountP||r.beneficiaryId!==e.beneficiaryId||r.round!==e.round||r.scheduleId!==e.scheduleId)throw new ConflictException('Payout evidence changed; reject and reconcile');}const changed=await tx.susuPayoutDraft.updateMany({where:{id,status:'draft'},data:{status:dto.decision,reviewedBy:user.sub,reviewedAt:new Date(),reviewNote:note}});if(changed.count!==1)throw new ConflictException('Payout changed during review');await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.payout.review',entityType:'susu_payout_draft',entityId:id,detail:JSON.stringify({decision:dto.decision,authorization:'none'})}});return {id,status:dto.decision,authorization:'not_authorized'};},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2034')throw new ConflictException('Payout changed; reload');throw e;}
   }
 
   @Post('contribute')

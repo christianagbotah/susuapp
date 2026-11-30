@@ -307,9 +307,9 @@ check('18i REPAYMENT-BOOKS',s==200 and len(repay)==2 and sum(round(l['credit']*1
 
 # Synthetic group fixture: membership is authoritative, not a client role label.
 s,gs=call('GET','/susu/groups',ama_token)
-check('19 MEMBER-GROUPS',s==200 and {g['id'] for g in gs}=={'grp-001','grp-002','grp-cycle-qa'} and all(g['myRole']=='member' for g in gs))
+check('19 MEMBER-GROUPS',s==200 and {g['id'] for g in gs}=={'grp-001','grp-002','grp-cycle-qa','grp-payout-qa'} and all(g['myRole']=='member' for g in gs))
 s,gs=call('GET','/susu/groups',kt)
-check('19b NONMEMBER-GROUPS-HIDDEN',s==200 and {g['id'] for g in gs}=={'grp-cycle-qa'})
+check('19b NONMEMBER-GROUPS-HIDDEN',s==200 and {g['id'] for g in gs}=={'grp-cycle-qa','grp-payout-qa'})
 req={'groupId':'grp-001','amount':500,'requestId':str(uuid4())}
 a0,k0=main_balance_for(ama_token),main_balance_for(kt)
 s,_=call('POST','/susu/contribute',kt,req)
@@ -372,7 +372,7 @@ replacement_id=r['id']
 s,r=call('POST','/susu/cycle-drafts/'+replacement_id+'/review',kwesi_token,{'decision':'reviewed','note':'Synthetic plan reviewed'})
 check('20n CYCLE-REVIEW-NO-AUTHORITY',s==200 and r.get('authorization')=='not_authorized')
 s,r=call('GET','/susu/cycle-drafts',pt)
-check('20o CYCLE-HISTORY-PRESERVED',s==200 and len(r)==2 and r[0]['snapshot']['rounds'][0]['beneficiaryId']=='usr-001' and r[1]['status']=='rejected')
+check('20o CYCLE-HISTORY-PRESERVED',s==200 and len([v for v in r if v['groupId']=='grp-cycle-qa'])==2 and any(v['groupId']=='grp-cycle-qa' and v['revision']==2 and v['snapshot']['rounds'][0]['beneficiaryId']=='usr-001' for v in r) and any(v['groupId']=='grp-cycle-qa' and v['status']=='rejected' for v in r))
 s,_=call('GET','/susu/cycle-drafts',ama_token)
 check('20p CYCLE-CUSTOMER-DENIED',s==403)
 s,_=call('POST','/susu/cycle-drafts/'+replacement_id+'/authorize-schedule',kwesi_token,{'note':'Synthetic unauthorized authorizer'})
@@ -686,6 +686,31 @@ s,r=call('GET',ac,kwesi_token)
 check('42f CHART-HISTORY-PRESERVED',s==200 and len(r)==2 and any(v['status']=='rejected' for v in r) and all(v['matchesCurrentCatalog'] for v in r))
 s,_=call('POST',ac,daniel_token,{'note':'Synthetic duplicate'})
 check('42g REVIEWED-CHART-CANNOT-BE-REPLACED',s==409)
+
+# Funded synthetic round uses real isolated API contributions; review never moves funds.
+pp='/susu/payout-drafts'
+qa={'groupId':'grp-payout-qa','note':'Synthetic payout evidence'}
+s,_=call('POST',pp,pt,qa)
+check('43 UNFUNDED-PAYOUT-DRAFT-DENIED',s==400)
+s,_=call('GET','/susu/groups/grp-payout-qa/current-payout',ama_token)
+check('43b CUSTOMER-CANNOT-INSPECT-POOL',s==403)
+a_start,k_start=main_balance_for(ama_token),main_balance_for(kt)
+for token in (ama_token,kt):
+    s,r=call('POST','/susu/contribute',token,{'groupId':'grp-payout-qa','amount':1,'requestId':str(uuid4())})
+    check('43c SYNTHETIC-ROUND-CONTRIBUTION',s==201 and r.get('contribution',{}).get('amountP')==100)
+s,r=call('GET','/susu/groups/grp-payout-qa/current-payout',pt)
+check('43d FUNDED-ROUND-RECONCILES',s==200 and r.get('eligible') is True and r.get('amountP')==200 and r.get('verifiedP')==200 and r.get('receiptCount')==2)
+s,r=call('POST',pp,pt,qa)
+check('43e FUNDED-PAYOUT-PROPOSAL',s==201 and r.get('authorization')=='not_authorized')
+payout_id=r['id']
+s,_=call('POST',pp,pt,qa)
+check('43f DUPLICATE-PAYOUT-PROPOSAL-DENIED',s==409)
+s,_=call('POST',pp+'/'+payout_id+'/review',pt,{'decision':'reviewed','note':'Synthetic maker review'})
+check('43g MAKER-PAYOUT-REVIEW-DENIED',s==403)
+s,r=call('POST',pp+'/'+payout_id+'/review',kwesi_token,{'decision':'reviewed','note':'Synthetic pool reconciled'})
+check('43h PAYOUT-REVIEW-NO-SETTLEMENT',s==200 and r.get('authorization')=='not_authorized' and main_balance_for(ama_token)==a_start-100 and main_balance_for(kt)==k_start-100)
+s,r=call('GET',pp,pt)
+check('43i PAYOUT-EVIDENCE-PRESERVED',s==200 and any(v['id']==payout_id and v['status']=='reviewed' and len(v['evidence']['receipts'])==2 for v in r))
 
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

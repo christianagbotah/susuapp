@@ -4,6 +4,7 @@
 // All demo accounts use PIN 123456 (bcrypt-hashed, never stored plain).
 // ============================================================
 import * as bcrypt from 'bcryptjs';
+import {planCycle} from '../modules/susu/cycle-plan';
 import { prisma, toP } from './persistence';
 
 const DEMO_PIN = '123456';
@@ -48,6 +49,7 @@ async function main() {
   await prisma.loan.deleteMany();
   await prisma.loanProduct.deleteMany();
   await prisma.contribution.deleteMany();
+  await prisma.susuPayoutDraft.deleteMany();
   await prisma.susuCycleAuthorization.deleteMany();
   await prisma.susuCycleDraft.deleteMany();
   await prisma.susuMembership.deleteMany();
@@ -130,6 +132,15 @@ async function main() {
   // Reconciled synthetic group for cycle planning regression only.
   await prisma.susuGroup.create({data:{id:'grp-cycle-qa',name:'Synthetic cycle QA',description:'Synthetic fixture; not an approved savings product',contributionFrequency:'weekly',contributionAmountP:1250,memberCount:2,currentRound:1,totalRounds:2,status:'active'}});
   await prisma.susuMembership.createMany({data:[{groupId:'grp-cycle-qa',userId:'usr-001',role:'member'},{groupId:'grp-cycle-qa',userId:'usr-002',role:'member'},{groupId:'grp-cycle-qa',userId:'usr-003',role:'treasurer'}]});
+  // Disposable CI-only fixture: prior schedule review, actual collections exercised by API tests.
+  if(process.env.CI==='true'){
+    const firstPeriod=new Date().toISOString().slice(0,10),members=['usr-001','usr-002'];
+    await prisma.susuGroup.create({data:{id:'grp-payout-qa',name:'Synthetic funded round QA',description:'CI-only payout reconciliation fixture',contributionFrequency:'daily',contributionAmountP:100,memberCount:2,currentRound:1,totalRounds:2,status:'active'}});
+    await prisma.susuMembership.createMany({data:[{groupId:'grp-payout-qa',userId:members[0],role:'member'},{groupId:'grp-payout-qa',userId:members[1],role:'member'},{groupId:'grp-payout-qa',userId:'usr-003',role:'treasurer'}]});
+    const snapshot=planCycle({members,order:members,memberCount:2,totalRounds:2,frequency:'daily',amountP:100,firstPeriod,periodsPerRound:1,today:daysAgo(1).toISOString().slice(0,10)});
+    const draft=await prisma.susuCycleDraft.create({data:{groupId:'grp-payout-qa',revision:1,status:'reviewed',preparedBy:'usr-003',reviewedBy:'usr-009',reviewedAt:new Date(),reviewNote:'Synthetic schedule evidence',snapshotJson:JSON.stringify(snapshot)}});
+    await prisma.susuCycleAuthorization.create({data:{groupId:'grp-payout-qa',draftId:draft.id,authorizedBy:'usr-011',note:'Synthetic schedule only'}});
+  }
   await prisma.contribution.createMany({
     data: [
       { id: 'sc-001', groupId: 'grp-001', groupName: 'Makola Market Women', memberId: 'usr-001', memberName: 'Ama Mensah', amountP: toP(500), date: daysAgo(2, 9), status: 'paid', collectedByName: 'Self Payment', round: 11 },

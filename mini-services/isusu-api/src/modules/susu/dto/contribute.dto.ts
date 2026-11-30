@@ -45,3 +45,9 @@ export class ReviewCyclePlanDto {
 export class AuthorizeCycleScheduleDto {
  @IsString() @MinLength(5) @MaxLength(500) note:string;
 }
+
+export class PreparePayoutDto {
+ @IsString() @MaxLength(100) groupId:string;
+ @IsString() @MinLength(5) @MaxLength(500) note:string;
+ @IsOptional() @IsString() @MaxLength(100) supersedesId?:string;
+}

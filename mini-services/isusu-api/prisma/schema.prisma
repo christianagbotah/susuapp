@@ -90,6 +90,7 @@ model SusuGroup {
   memberships           SusuMembership[]
   cycleDrafts           SusuCycleDraft[]
   cycleAuthorization    SusuCycleAuthorization?
+  payoutDrafts          SusuPayoutDraft[]
 }
 
 model SusuMembership {
@@ -498,6 +499,7 @@ model SusuCycleAuthorization {
   authorizedAt DateTime @default(now())
   group SusuGroup @relation(fields:[groupId],references:[id])
   draft SusuCycleDraft @relation(fields:[draftId],references:[id])
+  payoutDrafts SusuPayoutDraft[]
 }
 
 // Recorded voluntary scheme details, not proof of licensing or tax eligibility.
@@ -588,4 +590,28 @@ model AccountCatalogReview {
   reviewNote String?
   createdAt DateTime @default(now())
   @@unique([version,revision])
+}
+
+// Evidence-bound payout proposal; review never releases money.
+model SusuPayoutDraft {
+  id String @id @default(cuid())
+  groupId String
+  scheduleId String
+  round Int
+  revision Int
+  supersedesId String? @unique
+  beneficiaryId String
+  amountP Int
+  evidenceJson String
+  evidenceHash String
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  group SusuGroup @relation(fields:[groupId],references:[id])
+  schedule SusuCycleAuthorization @relation(fields:[scheduleId],references:[id])
+  @@unique([groupId,round,revision])
 }
