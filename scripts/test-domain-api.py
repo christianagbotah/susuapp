@@ -732,5 +732,17 @@ s,j=call('GET','/journal?limit=200',kwesi_token)
 payout_entries=[v for v in j if v.get('source')=='susu_payout']
 check('44f PAYOUT-JOURNAL-RECONCILES',s==200 and len(payout_entries)==1 and payout_entries[0]['entryNo']==receipt.get('journalEntryNo') and sum(l['debit'] for l in payout_entries[0]['lines'] if l['account'].startswith('2010'))==2 and sum(l['credit'] for l in payout_entries[0]['lines'] if l['account'].startswith('2030'))==2)
 
+# Comparison returns candidates only; never mutates books or wallet.
+row={'id':'book1','reference':'QA-REF','date':'2026-11-01','direction':'in','amountP':100}
+comparison={'book':[row],'statement':[{**row,'id':'statement1'}]}
+s,r=call('POST','/reconciliation/compare',kwesi_token,comparison)
+check('46 EXACT-STATEMENT-CANDIDATE',s==200 and len(r.get('candidates',[]))==1 and r.get('authorization')=='not_authorized' and r.get('differenceP')==0)
+s,r=call('POST','/reconciliation/compare',kwesi_token,{'book':[row,{**row,'id':'book2'}],'statement':comparison['statement']})
+check('46b AMBIGUOUS-STATEMENT-REFERENCE',s==200 and not r.get('candidates') and r.get('unresolved',[{}])[0].get('reason')=='AMBIGUOUS_REFERENCE')
+s,_=call('POST','/reconciliation/compare',ama_token,comparison)
+check('46c STATEMENT-CUSTOMER-DENIED',s==403)
+s,_=call('POST','/reconciliation/compare',kwesi_token,{'book':[{**row,'amountP':1.5}],'statement':[]})
+check('46d STATEMENT-INVALID-PRECISION',s==400)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
