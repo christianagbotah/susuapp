@@ -224,3 +224,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Historical snapshots remain unchanged. New snapshots preserve election/review references and separate voluntary policy identity. Draft payslip, statutory totals, scheme allocation and balanced accrual all recompute from snapshot. UI and CSV/print expose voluntary amounts. Existing six payroll projection unit tests passed; integrated positive and negative CI tests pending.
 - Remaining: scheme/election correction and re-review, employer tax treatment acceptance, institution security, approved ledger/posting/settlement.
 - Dedicated voluntary payroll regression tests cover employer-only treatment, combined ceiling and stale review, snapshot corruption, per-scheme liability, immutable historical payslip and balanced accrual.
+
+### Internal remittance detail checkpoint
+- Draft staff-level PAYE and Tier 1/2/3 remittance reconciliation, separate employee/employer voluntary amounts and scheme totals, calculated from the immutable saved run and checked against statutory summary. Deliberately excludes personal statutory and membership references, no external filing or payment. Internal report only; agency/merchant file format and independent payment approval remain outstanding.
+- Readiness release a679864 deployed from successful 46328903352, all 30 original tables preserved, both services active and write gates maintained. Integrated voluntary payroll unit tests 3/3 passed; SQLite domain also passed at a4ab36a, combined verification pending.

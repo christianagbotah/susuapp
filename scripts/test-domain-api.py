@@ -635,5 +635,11 @@ check('38d VOLUNTARY-ACCRUAL-RECONCILIATION',s==200 and r.get('debitP')==638500 
 s,r=call('GET','/payroll/runs/'+run_id+'/payslips/'+employee['id'],kwesi_token)
 check('38e HISTORICAL-PAYSLIP-UNCHANGED',s==200 and r.get('netP')==448487 and r['remittances']['tier3P']==0)
 
+# Internal remittance detail excludes member references and reconciles to the snapshot.
+s,r=call('GET','/payroll/runs/'+vol_id+'/remittance-detail',kwesi_token)
+check('39 REMITTANCE-DETAIL-RECONCILES',s==200 and r.get('authorization')=='not_authorized' and r['totals']['totalP']==223763 and r['tier3Groups'][0]['amountP']==55000 and 'QA-VOL-001' not in json.dumps(r))
+s,_=call('GET','/payroll/runs/'+vol_id+'/remittance-detail',ama_token)
+check('39b REMITTANCE-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
