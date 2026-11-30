@@ -33,10 +33,21 @@ jobs:
       - run: npm ci && npm run typecheck && npm test
       - run: npx expo prebuild --platform android --no-install
       - name: Bundle QA APK without Metro dependency
+        shell: bash
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --no-daemon
+          # Retry only the observed external Gradle plugin-resolution failure.
+          # Preserve all other build failures and never change repositories or signing.
+          log="$RUNNER_TEMP/isusu-android-gradle.log"
+          if ! ./gradlew :app:assembleRelease --no-daemon 2>&1 | tee "$log"; then
+            if grep -Fq "Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention'" "$log" && grep -Fq 'could not resolve plugin artifact' "$log"; then
+              sleep 15
+              ./gradlew :app:assembleRelease --no-daemon --refresh-dependencies
+            else
+              exit 1
+            fi
+          fi
       - name: Verify APK package and signature
         run: |
           mkdir -p artifacts
