@@ -91,6 +91,7 @@ model SusuGroup {
   cycleDrafts           SusuCycleDraft[]
   cycleAuthorization    SusuCycleAuthorization?
   payoutDrafts          SusuPayoutDraft[]
+  payoutReceipts        SusuPayoutReceipt[]
 }
 
 model SusuMembership {
@@ -613,5 +614,24 @@ model SusuPayoutDraft {
   createdAt DateTime @default(now())
   group SusuGroup @relation(fields:[groupId],references:[id])
   schedule SusuCycleAuthorization @relation(fields:[scheduleId],references:[id])
+  settlement SusuPayoutReceipt?
   @@unique([groupId,round,revision])
+}
+
+// Once-only internal wallet settlement receipt; no external provider claim.
+model SusuPayoutReceipt {
+  id String @id @default(cuid())
+  draftId String @unique
+  groupId String
+  round Int
+  beneficiaryId String
+  amountP Int
+  transactionRef String @unique
+  journalEntryNo String @unique
+  authorizedBy String
+  authorizationNote String
+  settledAt DateTime @default(now())
+  draft SusuPayoutDraft @relation(fields:[draftId],references:[id])
+  group SusuGroup @relation(fields:[groupId],references:[id])
+  @@unique([groupId,round])
 }

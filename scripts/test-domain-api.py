@@ -712,5 +712,25 @@ check('43h PAYOUT-REVIEW-NO-SETTLEMENT',s==200 and r.get('authorization')=='not_
 s,r=call('GET',pp,pt)
 check('43i PAYOUT-EVIDENCE-PRESERVED',s==200 and any(v['id']==payout_id and v['status']=='reviewed' and len(v['evidence']['receipts'])==2 for v in r))
 
+# Synthetic internal wallet settlement: exact amount, independent administrator, once-only receipt and round rotation.
+settle_path=pp+'/'+payout_id+'/settle-wallet'
+s,_=call('POST',settle_path,kwesi_token,{'note':'Synthetic reviewer cannot settle'})
+check('44 PAYOUT-REVIEWER-SETTLEMENT-DENIED',s==403)
+if os.getenv('ISUSU_CI_POSTGRES_RACES')=='1':
+    results=simultaneous_posts(settle_path,daniel_token,{'note':'Synthetic wallet settlement'})
+    check('44b CONCURRENT-PAYOUT-ONE-SETTLEMENT',all(s in (200,409) for s,_ in results) and sum(s==200 and not r.get('replayed') for s,r in results)==1)
+    s,r=next(((s,r) for s,r in results if s==200 and not r.get('replayed')),(0,{}))
+else:
+    s,r=call('POST',settle_path,daniel_token,{'note':'Synthetic wallet settlement'})
+check('44c PAYOUT-SETTLED-EXACTLY',s==200 and r.get('amountP')==200 and r.get('channel')=='synthetic_internal_wallet' and main_balance_for(ama_token)==a_start+100 and main_balance_for(kt)==k_start-100)
+receipt=r
+s,r=call('POST',settle_path,daniel_token,{'note':'Synthetic idempotent retry'})
+check('44d PAYOUT-REPLAY-SAME-RECEIPT',s==200 and r.get('replayed') is True and r.get('id')==receipt.get('id') and main_balance_for(ama_token)==a_start+100)
+s,groups=call('GET','/susu/groups',ama_token)
+check('44e ROUND-ADVANCED-ONCE',s==200 and next(g for g in groups if g['id']=='grp-payout-qa')['currentRound']==2)
+s,j=call('GET','/journal?limit=200',kwesi_token)
+payout_entries=[v for v in j if v.get('source')=='susu_payout']
+check('44f PAYOUT-JOURNAL-RECONCILES',s==200 and len(payout_entries)==1 and payout_entries[0]['entryNo']==receipt.get('journalEntryNo') and sum(l['debit'] for l in payout_entries[0]['lines'] if l['account'].startswith('2010'))==2 and sum(l['credit'] for l in payout_entries[0]['lines'] if l['account'].startswith('2030'))==2)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

@@ -49,6 +49,7 @@ async function main() {
   await prisma.loan.deleteMany();
   await prisma.loanProduct.deleteMany();
   await prisma.contribution.deleteMany();
+  await prisma.susuPayoutReceipt.deleteMany();
   await prisma.susuPayoutDraft.deleteMany();
   await prisma.susuCycleAuthorization.deleteMany();
   await prisma.susuCycleDraft.deleteMany();

@@ -193,7 +193,7 @@ export class SusuController {
   async payoutDrafts(@CurrentUser() user:{sub:string;role:string}){
     if(!['treasurer','accountant','admin'].includes(user.role))throw new ForbiddenException('Payout review access required');
     const where=user.role==='treasurer'?{group:{memberships:{some:{userId:user.sub,role:'treasurer',status:'active'}}}}:{};
-    const rows=await prisma.susuPayoutDraft.findMany({where,orderBy:[{createdAt:'desc'},{revision:'desc'}],take:501});if(rows.length>500)throw new BadRequestException('Payout history exceeds supported size');
+    const rows=await prisma.susuPayoutDraft.findMany({where,orderBy:[{createdAt:'desc'},{revision:'desc'}],include:{settlement:true},take:501});if(rows.length>500)throw new BadRequestException('Payout history exceeds supported size');
     return rows.map(({evidenceJson,...r})=>({...r,evidence:JSON.parse(evidenceJson),authorization:'not_authorized'}));
   }
 
@@ -207,6 +207,32 @@ export class SusuController {
   async reviewPayout(@CurrentUser() user:{sub:string;role:string;name:string},@Param('id') id:string,@Body() dto:ReviewCyclePlanDto){
     if(user.role!=='accountant')throw new ForbiddenException('Independent accountant review required');const note=dto.note.trim();if(note.length<5)throw new BadRequestException('Review note required');
     try{return await prisma.$transaction(async tx=>{const r=await tx.susuPayoutDraft.findUnique({where:{id}});if(!r)throw new NotFoundException('Payout proposal not found');if(r.preparedBy===user.sub)throw new ForbiddenException('Independent reviewer required');if(r.status!=='draft')throw new ConflictException('Payout already reviewed');if(dto.decision==='reviewed'){const e=await this.payoutEvidence(tx,r.groupId);if(!e.eligible||r.evidenceHash!==createHash('sha256').update(r.evidenceJson).digest('hex')||r.evidenceHash!==createHash('sha256').update(JSON.stringify(e)).digest('hex')||r.amountP!==e.amountP||r.beneficiaryId!==e.beneficiaryId||r.round!==e.round||r.scheduleId!==e.scheduleId)throw new ConflictException('Payout evidence changed; reject and reconcile');}const changed=await tx.susuPayoutDraft.updateMany({where:{id,status:'draft'},data:{status:dto.decision,reviewedBy:user.sub,reviewedAt:new Date(),reviewNote:note}});if(changed.count!==1)throw new ConflictException('Payout changed during review');await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.payout.review',entityType:'susu_payout_draft',entityId:id,detail:JSON.stringify({decision:dto.decision,authorization:'none'})}});return {id,status:dto.decision,authorization:'not_authorized'};},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2034')throw new ConflictException('Payout changed; reload');throw e;}
+  }
+
+  @Post('payout-drafts/:id/settle-wallet') @HttpCode(200)
+  async settleWallet(@CurrentUser() user:{sub:string;role:string;name:string},@Param('id') id:string,@Body() dto:AuthorizeCycleScheduleDto){
+    if(user.role!=='admin')throw new ForbiddenException('Distinct administrator settlement authorization required');
+    // The commercial release remains gated; only disposable synthetic GitHub CI can exercise this path.
+    const url=process.env.DATABASE_URL??'';let isolated=url==='file:/tmp/isusu-ci.db';
+    if(/^postgres(?:ql)?:/i.test(url)){const parsed=new URL(url);isolated=parsed.hostname==='127.0.0.1'&&parsed.port==='5432'&&['/isusu_ci','/isusu_ci_transfer'].includes(parsed.pathname)&&parsed.username==='isusu_ci'&&parsed.searchParams.get('schema')==='public';}
+    if(process.env.NODE_ENV==='production'||process.env.CI!=='true'||process.env.GITHUB_ACTIONS!=='true'||process.env.ISUSU_ALLOW_DEMO_SEED!=='1'||!isolated)throw new ForbiddenException('Internal settlement is restricted to isolated synthetic verification');
+    const note=dto.note.trim();if(note.length<5)throw new BadRequestException('Authorization note required');
+    try{return await prisma.$transaction(async tx=>{
+      const r=await tx.susuPayoutDraft.findUnique({where:{id},include:{settlement:true}});if(!r)throw new NotFoundException('Payout proposal not found');
+      if(r.groupId!=='grp-payout-qa'||r.status!=='reviewed'||!r.reviewedBy||r.preparedBy===user.sub||r.reviewedBy===user.sub||r.preparedBy===r.reviewedBy)throw new ForbiddenException('Reviewed synthetic proposal and three distinct actors required');
+      if(r.settlement)return {...r.settlement,replayed:true,channel:'synthetic_internal_wallet'};
+      const e=await this.payoutEvidence(tx,r.groupId);
+      if(!e.eligible||r.evidenceHash!==createHash('sha256').update(r.evidenceJson).digest('hex')||r.evidenceHash!==createHash('sha256').update(JSON.stringify(e)).digest('hex')||r.amountP!==e.amountP||r.beneficiaryId!==e.beneficiaryId||r.round!==e.round||r.scheduleId!==e.scheduleId)throw new ConflictException('Payout evidence changed; reconcile before release');
+      const g=await tx.susuGroup.findUniqueOrThrow({where:{id:r.groupId}});const plan=await this.authorizedPlan(tx,g);if(!plan)throw new ConflictException('Authorized schedule missing');
+      const wallets=await tx.wallet.findMany({where:{userId:r.beneficiaryId,type:'main',status:'active'},take:2});if(wallets.length!==1||wallets[0].balanceP>2147483647-r.amountP)throw new BadRequestException('Beneficiary wallet requires reconciliation');
+      const reference='SUSU-PAYOUT-'+r.id;
+      const transaction=await this.store.credit(r.beneficiaryId,toGhs(r.amountP),{type:'susu_payout',description:'Synthetic internal susu payout',reference,category:'Susu'},'susu_payout',tx);
+      const journal=await this.journal.post(user.name,'Synthetic internal susu payout','susu_payout',[{account:'2010 Member Savings Deposits (Susu)',debit:toGhs(r.amountP)},{account:'2030 Member Wallet Liability',credit:toGhs(r.amountP)}],user.sub,tx);
+      const receipt=await tx.susuPayoutReceipt.create({data:{draftId:id,groupId:r.groupId,round:r.round,beneficiaryId:r.beneficiaryId,amountP:r.amountP,transactionRef:transaction.reference,journalEntryNo:journal.entryNo,authorizedBy:user.sub,authorizationNote:note}});
+      const next=plan.rounds.find(v=>v.round===r.round+1);const changed=await tx.susuGroup.updateMany({where:{id:r.groupId,status:'active',currentRound:r.round},data:next?{currentRound:next.round,nextPayoutDate:next.periods[next.periods.length-1]}:{status:'completed',nextPayoutDate:null}});if(changed.count!==1)throw new ConflictException('Round changed during settlement');
+      await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.payout.settle_wallet',entityType:'susu_payout_receipt',entityId:receipt.id,detail:JSON.stringify({draftId:id,round:r.round,reference,amountP:r.amountP,nextRound:next?.round??null,synthetic:true})}});
+      return {...receipt,replayed:false,channel:'synthetic_internal_wallet'};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('Settlement state changed; reload before retrying');throw e;}
   }
 
   @Post('contribute')
