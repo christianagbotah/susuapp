@@ -668,5 +668,24 @@ check('41b ACCOUNT-CATALOG-CUSTOMER-DENIED',s==403)
 s,r=call('GET','/payroll/runs/'+vol_id+'/accrual-preview',kwesi_token)
 check('41c VOLUNTARY-CANDIDATE-MAPPING',s==200 and any(l.get('candidateAccount',{}).get('code')=='2080' and l['amountP']==55000 for l in r.get('lines',[])))
 
+# Chart review does not grant posting permission.
+ac='/accounting/catalog/reviews'
+s,r=call('POST',ac,daniel_token,{'note':'Synthetic chart review request'})
+check('42 CHART-PROPOSAL-SAVED',s==201 and r.get('authorization')=='not_authorized')
+chart_id=r['id']
+s,_=call('POST',ac+'/'+chart_id+'/decision',daniel_token,{'decision':'reviewed','note':'Synthetic self review'})
+check('42b CHART-MAKER-REVIEW-DENIED',s==403)
+s,r=call('POST',ac+'/'+chart_id+'/decision',kwesi_token,{'decision':'rejected','note':'Synthetic classification needs review'})
+check('42c CHART-REJECTION-RECORDED',s==200 and r.get('status')=='rejected')
+s,r=call('POST',ac,daniel_token,{'supersedesId':chart_id,'note':'Synthetic revised review request'})
+check('42d CHART-REVISION-SAVED',s==201 and r.get('revision')==2)
+chart_new=r['id']
+s,r=call('POST',ac+'/'+chart_new+'/decision',kwesi_token,{'decision':'reviewed','note':'Synthetic chart reviewed for classification only'})
+check('42e CHART-REVIEW-NO-POSTING-AUTHORITY',s==200 and r.get('authorization')=='not_authorized')
+s,r=call('GET',ac,kwesi_token)
+check('42f CHART-HISTORY-PRESERVED',s==200 and len(r)==2 and any(v['status']=='rejected' for v in r) and all(v['matchesCurrentCatalog'] for v in r))
+s,_=call('POST',ac,daniel_token,{'note':'Synthetic duplicate'})
+check('42g REVIEWED-CHART-CANNOT-BE-REPLACED',s==409)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

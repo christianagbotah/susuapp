@@ -571,3 +571,21 @@ model Tier3PeriodReview {
   election Tier3Election @relation(fields:[electionId],references:[id])
   @@unique([electionId,period])
 }
+
+// Versioned accounting catalog proposal; review alone does not authorize posting.
+model AccountCatalogReview {
+  id String @id @default(cuid())
+  version String
+  revision Int
+  supersedesId String? @unique
+  snapshotJson String
+  snapshotHash String
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@unique([version,revision])
+}
