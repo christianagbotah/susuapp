@@ -31,7 +31,7 @@ export class LoansService {
   }
 
   async portfolioMonitoring(){
-    return prisma.$transaction(async tx=>{const rows=await tx.loan.findMany({where:{status:{in:['active','defaulted']}},select:{id:true,status:true,quoteJson:true,disbursedAt:true,amountP:true,remainingBalanceP:true,totalPaidP:true,repayments:{select:{amountP:true,principalP:true,interestP:true}}},take:501});if(rows.length>500)throw new BadRequestException('Portfolio exceeds supported report size');return portfolioMonitor(rows,new Date());},{isolationLevel:'Serializable'});
+    return prisma.$transaction(async tx=>{const rows=await tx.loan.findMany({where:{status:{in:['active','defaulted']}},select:{id:true,status:true,quoteJson:true,disbursedAt:true,amountP:true,remainingBalanceP:true,totalPaidP:true,repayments:{select:{amountP:true,principalP:true,interestP:true,createdAt:true}}},take:501});if(rows.length>500)throw new BadRequestException('Portfolio exceeds supported report size');return portfolioMonitor(rows,new Date());},{isolationLevel:'Serializable'});
   }
 
   async scheduleFor(loanId:string,user:Pick<JwtPayload,'sub'|'role'>) {

@@ -1,6 +1,6 @@
 import {loanSchedule} from './loan-schedule';
 import type {LoanQuote} from './loan-quote';
-type LoanEvidence={id:string;status:string;quoteJson:string|null;disbursedAt:Date|null;amountP:number;remainingBalanceP:number;totalPaidP:number;repayments:{amountP:number;principalP:number;interestP:number}[]};
+type LoanEvidence={id:string;status:string;quoteJson:string|null;disbursedAt:Date|null;amountP:number;remainingBalanceP:number;totalPaidP:number;repayments:{amountP:number;principalP:number;interestP:number;createdAt:Date}[]};
 /** Contractual arrears monitoring, not a general ledger, impairment calculation or regulatory return. */
 export function portfolioMonitor(loans:LoanEvidence[],asOf:Date){
  if(loans.length>500)throw new RangeError('Portfolio exceeds supported report size');
@@ -10,6 +10,7 @@ export function portfolioMonitor(loans:LoanEvidence[],asOf:Date){
  for(const l of loans){if(ids.has(l.id)||!['active','defaulted'].includes(l.status))throw new Error('Unexpected portfolio record');ids.add(l.id);let reason='RECONCILIATION_REQUIRED';try{
   if(!l.quoteJson||!l.disbursedAt){reason='MISSING_CONTRACT_EVIDENCE';throw new Error(reason);}
   const q=JSON.parse(l.quoteJson) as LoanQuote,s=loanSchedule(q,l.disbursedAt,l.totalPaidP,asOf);
+  if(l.repayments.some(r=>!Number.isFinite(r.createdAt.getTime())||r.createdAt<l.disbursedAt!||r.createdAt>asOf))throw new Error(reason);
   if(q.principalP!==l.amountP||s.remainingP!==l.remainingBalanceP||s.remainingP<=0||l.repayments.some(r=>![r.amountP,r.principalP,r.interestP].every(integer)||r.amountP<=0||r.principalP+r.interestP!==r.amountP)||l.repayments.reduce((n,r)=>n+r.amountP,0)!==s.paidP||l.repayments.reduce((n,r)=>n+r.principalP,0)!==q.principalP-s.principalOutstandingP||l.repayments.reduce((n,r)=>n+r.interestP,0)!==q.interestP-s.interestOutstandingP)throw new Error(reason);
   const days=s.daysPastDue,b=buckets[days===0?0:days<=30?1:days<=60?2:days<=90?3:4];b.count++;b.principalP+=s.principalOutstandingP;b.arrearsP+=s.arrearsP;eligibleCount++;principalP+=s.principalOutstandingP;interestP+=s.interestOutstandingP;arrearsP+=s.arrearsP;
  }catch{excludedCount++;exceptions[reason]=(exceptions[reason]??0)+1;}}

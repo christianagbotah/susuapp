@@ -24,6 +24,7 @@ const roles = [
         const evidence={groupId:'ui-group',groupName:'Synthetic payout review group',round:1,beneficiaryId:'ui-member',periods:['2026-11-01'],amountP:200,verifiedP:200,missing:0,reasons:[],eligible:true,receipts:[{},{}],authorization:'not_authorized'};
         const data={
           '/api/nest/integrations/hubtel/readiness':{provider:'hubtel',authorization:'not_authorized',credentialEntry:'locked',...Object.fromEntries(['collection','disbursement','sms'].map(g=>[g,{fields:[1,2,3].map(n=>({slot:g+'-'+n,provisioned:g==='collection'||n===1})),provisioned:g==='collection',verification:'not_verified',activation:'disabled'}]))},
+          '/api/nest/loans/portfolio-monitoring':{status:'contractual_monitoring_only',asOf:'2026-11-30',recordCount:2,eligibleCount:1,excludedCount:1,coverage:'partial',buckets:['Current','1–30 days','31–60 days','61–90 days','91+ days'].map((label,i)=>({label,count:i===1?1:0,principalP:i===1?50000:0,arrearsP:i===1?17500:0})),principalP:50000,interestP:2500,arrearsP:17500,overduePrincipalP:50000,exceptions:{MISSING_CONTRACT_EVIDENCE:1},limitations:['Synthetic monitoring only']},
           '/api/nest/accounting/catalog':{version:'UI-FIXTURE',status:'proposed_not_approved',authorization:'not_authorized',accounts:[account],limitations:['Synthetic account definitions only']},
           '/api/nest/accounting/catalog/reviews':[{id:'ui-catalog',version:'UI-FIXTURE',revision:1,status:'draft',matchesCurrentCatalog:true,preparationNote:'Synthetic catalog preparation',snapshot:{version:'UI-FIXTURE',accounts:[account]}}],
           '/api/nest/payroll/tier3':{status:'recorded_unverified',schemes:[{id:'ui-scheme',trusteeName:'Synthetic Trustee',schemeName:'Synthetic Voluntary Scheme',schemeReference:'UI-SCHEME'}],staff:[{id:'ui-staff',staffCode:'UI-STAFF',name:'Synthetic Staff',tier3Elections:[]}]},
@@ -70,6 +71,8 @@ const roles = [
       }
     };
     await check('dashboard');await newReviewDialogs();
+    if(['admin','accountant','compliance_officer'].includes(role)){await page.getByRole('button',{name:'Load portfolio monitoring',exact:true}).click();await page.getByText('Partial coverage — 1 excluded',{exact:true}).waitFor();await page.getByText('missing contract evidence: 1',{exact:true}).waitFor();await page.getByText('91+ days',{exact:true}).waitFor();await check('populated contractual loan aging');}
+
     if(role==='admin') {await page.getByRole('button',{name:'View Tema Community branch details'}).click(); await dialog('Branch Details');}
     const menu=page.getByRole('navigation',{name:'Mobile portal navigation'});
     await page.getByRole('button',{name:'Open menu'}).click();
