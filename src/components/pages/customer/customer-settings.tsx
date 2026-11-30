@@ -20,8 +20,6 @@ import { GhanaCardVerification } from './ghana-card-verification';
 export function CustomerSettings() {
   const { user } = useCustomerStore();
 
-  // KYC verification wizard state
-  const [showVerification, setShowVerification] = useState(false);
 
   // Profile form
   const [fullName, setFullName] = useState(user.name);
@@ -135,22 +133,6 @@ export function CustomerSettings() {
       description: `${label} upload is not available in demo mode.`,
     });
   };
-
-  // KYC level logic
-  const kycSteps = [
-    { label: 'Phone Verified', completed: user.kycLevel !== 'none' },
-    { label: 'ID Verified', completed: user.kycLevel === 'basic' || user.kycLevel === 'full' },
-    { label: 'Address Verified', completed: user.kycLevel === 'full' },
-  ];
-  const kycProgress = kycSteps.filter((s) => s.completed).length;
-  const kycLevelLabel =
-    user.kycLevel === 'full' ? 'Full KYC' : user.kycLevel === 'basic' ? 'Basic KYC' : 'Not Verified';
-  const kycLevelColor =
-    user.kycLevel === 'full'
-      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400'
-      : user.kycLevel === 'basic'
-        ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400'
-        : 'bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-400';
 
   return (
     <div className="space-y-6">
@@ -275,148 +257,7 @@ export function CustomerSettings() {
 
         {/* ============ KYC TAB ============ */}
         <TabsContent value="kyc" className="space-y-6">
-          {/* Current Level — always visible */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Shield className="h-5 w-5" />
-                KYC Verification Level
-              </CardTitle>
-              <CardDescription>
-                Complete verification to unlock higher transaction limits and features
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Badge className={`text-sm px-3 py-1 ${kycLevelColor}`}>
-                    {kycLevelLabel}
-                  </Badge>
-                  {user.kycLevel === 'full' && (
-                    <span className="text-sm text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <CheckCircle className="h-4 w-4" /> Fully Verified
-                    </span>
-                  )}
-                </div>
-                <span className="text-sm text-muted-foreground">
-                  {kycProgress} of {kycSteps.length} steps
-                </span>
-              </div>
-
-              {/* Progress steps */}
-              <div className="space-y-3">
-                <Progress value={(kycProgress / kycSteps.length) * 100} className="h-2" />
-                <div className="grid gap-3 sm:grid-cols-3 overflow-x-auto overscroll-x-contain">
-                  {kycSteps.map((step, i) => (
-                    <div
-                      key={i}
-                      className={`flex items-center gap-2 rounded-lg border p-3 text-sm ${
-                        step.completed
-                          ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30'
-                          : 'border-muted bg-muted/30'
-                      }`}
-                    >
-                      {step.completed ? (
-                        <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
-                      ) : (
-                        <div className="h-4 w-4 rounded-full border-2 border-muted-foreground/30 shrink-0" />
-                      )}
-                      <span className={step.completed ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground'}>
-                        {step.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Verified state — show documents & next of kin */}
-          {user.kycLevel === 'full' && !showVerification && (
-            <>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Verification Documents</CardTitle>
-                  <CardDescription>Your submitted documents have been verified</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {[
-                    {
-                      label: 'Ghana Card',
-                      description: 'National ID card verified via OCR',
-                      verified: true,
-                    },
-                    {
-                      label: 'Selfie Verification',
-                      description: 'Liveness check completed successfully',
-                      verified: true,
-                    },
-                    {
-                      label: 'NIA Database Check',
-                      description: 'Identity confirmed with NIA records',
-                      verified: true,
-                    },
-                  ].map((doc, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between rounded-lg border p-4"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <CheckCircle className="h-5 w-5 text-emerald-600 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="font-medium text-sm">{doc.label}</p>
-                          <p className="text-xs text-muted-foreground">{doc.description}</p>
-                        </div>
-                      </div>
-                      <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 shrink-0 ml-3">
-                        Verified
-                      </Badge>
-                    </div>
-                  ))}
-
-                  {/* Next of Kin */}
-                  <Separator className="my-2" />
-                  <div>
-                    <h4 className="font-medium text-sm mb-3">Next of Kin Information</h4>
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Name</Label>
-                        <Input defaultValue="Kwame Mensah" disabled />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Phone</Label>
-                        <Input defaultValue="+233 24 555 1234" disabled />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Relationship</Label>
-                        <Input defaultValue="Spouse" disabled />
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Update Documents link */}
-              <div className="flex justify-center">
-                <Button
-                  variant="outline"
-                  onClick={() => setShowVerification(true)}
-                  className="min-h-[44px]"
-                >
-                  <Upload className="mr-2 h-4 w-4" />
-                  Update Documents
-                </Button>
-              </div>
-            </>
-          )}
-
-          {/* Non-verified state or re-verify — show verification wizard */}
-          {(user.kycLevel !== 'full' || showVerification) && (
-            <GhanaCardVerification
-              onComplete={() => setShowVerification(false)}
-              onCancel={() => setShowVerification(false)}
-            />
-          )}
+          <GhanaCardVerification />
         </TabsContent>
 
         {/* ============ SECURITY TAB ============ */}

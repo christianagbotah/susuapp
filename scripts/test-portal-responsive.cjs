@@ -102,6 +102,17 @@ const roles = [
       if(i>0) await page.getByRole('button',{name:'Open menu'}).click();
       await menu.getByRole('button',{name:labels[i],exact:true}).click(); await menu.waitFor({state:'hidden'});
       await check(labels[i]);await newReviewDialogs();
+      if(role==='agent'&&labels[i]==='Customers'){
+        const trigger=page.getByRole('button',{name:'Verification readiness',exact:true}).filter({visible:true}).first();
+        if(await trigger.count()){await trigger.click();const modal=page.getByRole('dialog',{name:'Identity verification',exact:true});await modal.waitFor();await modal.getByText('Verification is not enabled in this release.',{exact:true}).waitFor();assert.equal(await modal.locator('input').count(),0);await modal.getByRole('button',{name:'Done',exact:true}).click();await modal.waitFor({state:'hidden'});}
+      }
+      if(role==='customer'&&labels[i]==='Settings'){
+        await page.getByRole('tab',{name:'KYC',exact:true}).click();
+        await page.getByText('Verification is not enabled in this release.',{exact:true}).waitFor();
+        assert.equal(await root.locator('input[type=file]:visible').count(),0);
+        await page.getByText('Do not submit real Ghana Card numbers, images, selfies or next-of-kin details in the demo.',{exact:true}).waitFor();
+        await check('identity verification readiness');
+      }
       if(role==='admin'&&/^payroll$/i.test(labels[i])){
         await page.getByRole('tab',{name:'Payslips',exact:true}).click();
         await page.getByRole('button',{name:'View Details',exact:true}).first().click();
