@@ -151,6 +151,22 @@ jobs:
           done
           curl -fsS http://localhost:4000/api/v1/health
           python3 ../../scripts/test-domain-api.py
+      - name: Package verified PostgreSQL API runtime
+        run: |
+          npm prune --omit=dev
+          test -f node_modules/.prisma/client/schema.prisma
+          grep -Eq 'provider[[:space:]]*=[[:space:]]*"postgresql"' node_modules/.prisma/client/schema.prisma
+          printf 'database_engine=postgresql\ncommit=%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/isusu-postgres-runtime-manifest.txt"
+          tar -czf "$RUNNER_TEMP/isusu-postgres-api-runtime.tar.gz" dist node_modules package.json prisma/postgresql
+          sha256sum "$RUNNER_TEMP/isusu-postgres-api-runtime.tar.gz" "$RUNNER_TEMP/isusu-postgres-runtime-manifest.txt" | sed "s|$RUNNER_TEMP/||g" > "$RUNNER_TEMP/isusu-postgres-SHA256SUMS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isusu-postgres-api-runtime
+          path: |
+            ${{ runner.temp }}/isusu-postgres-api-runtime.tar.gz
+            ${{ runner.temp }}/isusu-postgres-runtime-manifest.txt
+            ${{ runner.temp }}/isusu-postgres-SHA256SUMS
+          if-no-files-found: error
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
