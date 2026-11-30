@@ -151,3 +151,14 @@ BEGIN PERFORM finish_workspace_rehearsal_step(n,'verified_fixture',h); RAISE EXC
 END $$;
 SQL
 echo 'Durable ordered rehearsal claim and terminal evidence checks verified'
+
+psql_control < "$root/control-plane/migrations/007_workspace_overview.sql"
+psql_control <<'SQL'
+DO $$ BEGIN
+IF NOT EXISTS(SELECT 1 FROM workspace_rehearsal_overview WHERE slug='sample-three' AND rehearsal_status='review_required' AND verified_stages=1 AND NOT activation_allowed) THEN RAISE EXCEPTION 'Review state lost'; END IF;
+IF NOT EXISTS(SELECT 1 FROM workspace_rehearsal_overview WHERE slug='race-replay' AND rehearsal_status='rehearsal_pending' AND verified_stages=0) THEN RAISE EXCEPTION 'Pending state lost'; END IF;
+IF NOT EXISTS(SELECT 1 FROM workspace_rehearsal_overview WHERE slug='client-fixture' AND hosting='client' AND hostname IS NULL AND rehearsal_status='allocation_pending') THEN RAISE EXCEPTION 'Client-hosted request lost'; END IF;
+IF EXISTS(SELECT 1 FROM workspace_rehearsal_overview WHERE activation_allowed) THEN RAISE EXCEPTION 'Unexpected activation'; END IF;
+END $$;
+SQL
+echo 'Private workspace overview reports pending, review and client-hosted requests without activation'
