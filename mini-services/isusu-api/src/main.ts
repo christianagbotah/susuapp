@@ -12,7 +12,7 @@ async function bootstrap() {
   const boundary=deploymentBoundary(process.env);
   if(boundary.kind==='postgres_preview'){
     try{
-      const proof=await prisma.$queryRaw<RoleProof[]>`SELECT current_database()::text AS database, current_user::text AS role, rolsuper AS superuser, rolcreaterole AS "createRole", rolcreatedb AS "createDb", rolreplication AS replication, rolbypassrls AS "bypassRls", EXISTS(SELECT 1 FROM pg_database d WHERE left(d.datname,9)='isusupro_' AND d.datname<>current_database() AND has_database_privilege(current_user,d.datname,'CONNECT')) AS "otherInstanceConnect" FROM pg_roles WHERE rolname=current_user`;
+      const proof=await prisma.$queryRaw<RoleProof[]>`SELECT current_database()::text AS database, current_user::text AS role, rolsuper AS superuser, rolcreaterole AS "createRole", rolcreatedb AS "createDb", rolreplication AS replication, rolbypassrls AS "bypassRls", EXISTS(SELECT 1 FROM pg_database d WHERE left(d.datname,9)='isusupro_' AND d.datname<>current_database() AND has_database_privilege(current_user,d.datname,'CONNECT')) AS "otherInstanceConnect", EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=pg_roles.oid) AS "roleMembership", has_database_privilege(current_user,current_database(),'CREATE') AS "databaseCreate", EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND has_schema_privilege(current_user,n.oid,'CREATE')) AS "schemaCreate", EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE n.nspname='public' AND c.relowner=pg_roles.oid) AS "ownsRelations" FROM pg_roles WHERE rolname=current_user`;
       verifyPostgresBoundary(boundary,proof);
     }catch{throw new Error('Institution database boundary not verified');}
   }

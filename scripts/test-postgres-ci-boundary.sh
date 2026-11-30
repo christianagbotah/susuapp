@@ -14,6 +14,19 @@ REVOKE CONNECT ON DATABASE isusupro_qa_two FROM PUBLIC;
 GRANT CONNECT ON DATABASE isusupro_qa_one TO isusupro_qa_one_app;
 GRANT CONNECT ON DATABASE isusupro_qa_two TO isusupro_qa_two_app;
 SQL
+# Use the administrative CI identity for migrations, not the runtime login.
+DATABASE_URL='postgresql://isusu_ci:isusu_ci_ephemeral@127.0.0.1:5432/isusupro_qa_one?schema=public' npx prisma migrate deploy --schema prisma/postgresql/schema.postgresql.ci.prisma
+docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U isusu_ci -d isusupro_qa_one <<'SQL'
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO isusupro_qa_one_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO isusupro_qa_one_app;
+REVOKE ALL ON TABLE public._prisma_migrations FROM isusupro_qa_one_app;
+SQL
+runtime_sql(){ docker exec -e PGPASSWORD=ci-boundary-fixture-one "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U isusupro_qa_one_app -d isusupro_qa_one -c "$1"; }
+runtime_sql 'SELECT count(*) FROM public."SusuGroup"' >/dev/null
+runtime_sql "BEGIN; INSERT INTO public.\"SusuGroup\" (id,name,description,\"contributionFrequency\",\"contributionAmountP\",\"memberCount\",\"currentRound\",\"totalRounds\") VALUES ('qa-grant-check','Synthetic','CI','daily',100,2,1,2); ROLLBACK" >/dev/null
+if runtime_sql 'CREATE TABLE public.qa_unexpected_ddl (id int)' >/dev/null 2>&1; then echo 'Runtime role unexpectedly has DDL privilege'; exit 1; fi
+if runtime_sql 'SELECT count(*) FROM public._prisma_migrations' >/dev/null 2>&1; then echo 'Runtime role unexpectedly reads migration metadata'; exit 1; fi
 base='postgresql://isusupro_qa_one_app:ci-boundary-fixture-one@127.0.0.1:5432/isusupro_qa_one?schema=public'
 log=$(mktemp "$RUNNER_TEMP/isusu-boundary.XXXXXX")
 pid=''

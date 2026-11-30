@@ -11,7 +11,7 @@ export function deploymentBoundary(env:NodeJS.ProcessEnv):Boundary{
  try{const url=new URL(env.DATABASE_URL??'');if(!['postgresql:','postgres:'].includes(url.protocol)||url.hostname!=='127.0.0.1'||!url.port||url.pathname!=='/'+database||decodeURIComponent(url.username)!==role||!url.password||url.hash||url.searchParams.get('schema')!=='public'||[...url.searchParams.keys()].some(k=>k!=='schema')||url.searchParams.getAll('schema').length!==1)return deny() as never;}catch{return deny() as never;}
  return {kind:'postgres_preview',database,role};
 }
-export type RoleProof={database:string;role:string;superuser:boolean;createRole:boolean;createDb:boolean;replication:boolean;bypassRls:boolean;otherInstanceConnect:boolean};
+export type RoleProof={database:string;role:string;superuser:boolean;createRole:boolean;createDb:boolean;replication:boolean;bypassRls:boolean;otherInstanceConnect:boolean;roleMembership:boolean;databaseCreate:boolean;schemaCreate:boolean;ownsRelations:boolean};
 export function verifyPostgresBoundary(boundary:Extract<Boundary,{kind:'postgres_preview'}>,rows:RoleProof[]){
- const r=rows[0];if(rows.length!==1||!r||r.database!==boundary.database||r.role!==boundary.role||r.superuser!==false||r.createRole!==false||r.createDb!==false||r.replication!==false||r.bypassRls!==false||r.otherInstanceConnect!==false)deny();
+ const r=rows[0];if(rows.length!==1||!r||r.database!==boundary.database||r.role!==boundary.role||r.superuser!==false||r.createRole!==false||r.createDb!==false||r.replication!==false||r.bypassRls!==false||r.otherInstanceConnect!==false||r.roleMembership!==false||r.databaseCreate!==false||r.schemaCreate!==false||r.ownsRelations!==false)deny();
 }
