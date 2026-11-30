@@ -788,5 +788,11 @@ check('50 HUBTEL-ADMIN-READINESS-LOCKED',s==200 and r.get('authorization')=='not
 s,_=call('GET','/integrations/hubtel/readiness',ama_token)
 check('50b HUBTEL-CUSTOMER-READINESS-DENIED',s==403)
 
+# Contractual portfolio monitoring does not invent balances for legacy loans.
+s,r=call('GET','/loans/portfolio-monitoring',kwesi_token)
+check('51 PORTFOLIO-MONITORING-EXCLUSIONS',s==200 and r.get('status')=='contractual_monitoring_only' and r.get('excludedCount',0)>0 and r['recordCount']==r['eligibleCount']+r['excludedCount'] and sum(b['count'] for b in r['buckets'])==r['eligibleCount'])
+s,_=call('GET','/loans/portfolio-monitoring',ama_token)
+check('51b PORTFOLIO-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

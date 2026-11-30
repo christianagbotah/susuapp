@@ -324,3 +324,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 - PostgreSQL startup now compares exact public domain table names against the generated Prisma models, requires each runtime DML privilege, and rejects runtime access to migration metadata. Unit checks cover missing/extra tables and privilege drift; CI deliberately revokes Wallet UPDATE and requires startup rejection. This verifies table presence and grants, not complete column/constraint drift (existing migration diff remains required).
 - Release e2e4cb7 deployed after successful 46343172821, backup/rehearsal and 37 preserved tables; API and web active, database reachable, public manual 200, payment config 503, unauthenticated readiness 401. New schema boundary and credential metadata changes await combined CI.
+
+### Contractual portfolio monitoring
+- Release 055c833 passed 46344999170 (all three jobs), deployed with checksum-verified artifacts, backup and preservation of 37 original tables. API/web healthy; manual 200, payments 503, unauthenticated integration readiness 401.
+- Add restricted read-only contractual aging of active/defaulted loans from stored quote and repayment allocations, explicit legacy/reconciliation exclusions, no borrower identifiers in aggregate, principal and interest outstanding separated from overdue installments and outstanding principal of overdue loans. Bounded 500 records and consistent transaction; no GL, regulatory PAR, impairment or collection authority. Unit and API regression added.

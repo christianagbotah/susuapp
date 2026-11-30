@@ -4,6 +4,7 @@ import { prisma, toP, toGhs } from '../../data/persistence';
 import { DataStoreService } from '../../data/data-store.service';
 import { JournalService } from '../../data/journal.service';
 import { AuditService } from '../../data/audit.service';
+import {portfolioMonitor} from './portfolio-monitor';
 import { loanSchedule } from './loan-schedule';
 import { quoteLoan, dueDate, LoanQuote, TermUnit, allocatePayment } from './loan-quote';
 import { PipelineApplication, PipelineAppraisal, JwtPayload, JournalLineDto } from '../../data/types';
@@ -27,6 +28,10 @@ export class LoansService {
       return this.store.listLoans();
     }
     return this.store.listLoansFor(user.sub);
+  }
+
+  async portfolioMonitoring(){
+    return prisma.$transaction(async tx=>{const rows=await tx.loan.findMany({where:{status:{in:['active','defaulted']}},select:{id:true,status:true,quoteJson:true,disbursedAt:true,amountP:true,remainingBalanceP:true,totalPaidP:true,repayments:{select:{amountP:true,principalP:true,interestP:true}}},take:501});if(rows.length>500)throw new BadRequestException('Portfolio exceeds supported report size');return portfolioMonitor(rows,new Date());},{isolationLevel:'Serializable'});
   }
 
   async scheduleFor(loanId:string,user:Pick<JwtPayload,'sub'|'role'>) {

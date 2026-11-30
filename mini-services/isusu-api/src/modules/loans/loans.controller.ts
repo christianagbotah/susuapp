@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -26,6 +26,9 @@ export class LoansController {
   @Roles('customer')
   @ApiOperation({summary:'Read-only indicative quotation from the same calculation as the loan application'})
   quotePreview(@Query() dto:QuoteLoanDto){return this.loans.previewQuote(dto);}
+
+  @Get('portfolio-monitoring') @Header('Cache-Control','no-store') @Roles('admin','accountant','compliance_officer')
+  portfolioMonitoring(){return this.loans.portfolioMonitoring();}
 
   @Get('pipeline')
   @Roles('loan_officer', 'branch_manager', 'admin')
