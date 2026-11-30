@@ -47,7 +47,7 @@ const roles = [
       count++;
     };
     const dialog=async(title,expected)=>{
-      const modal=page.getByRole('dialog').filter({has:page.getByText(title,{exact:true})}); await modal.waitFor(); if(expected)await modal.getByText(expected,{exact:false}).first().waitFor(); await page.waitForTimeout(250);
+      const modal=page.getByRole('dialog').filter({has:page.getByText(title,{exact:true})}); await modal.waitFor(); if(expected)await modal.getByText(expected,{exact:false}).filter({visible:true}).first().waitFor(); await page.waitForTimeout(250);
       const b=await modal.boundingBox(); const m=await modal.evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth}));
       if(!b||b.x<7||b.x+b.width>width-7||Math.abs(b.x+b.width/2-width/2)>2||b.y<0||b.y+b.height>801||m.scroll>m.client+1) failures.push(`${width} ${title} ${JSON.stringify({b,m})}`);
       await modal.getByRole('button',{name:'Close',exact:true}).click(); await modal.waitFor({state:'hidden'});
