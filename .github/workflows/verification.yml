@@ -192,7 +192,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bunx prisma generate
-      - run: bun test src/lib/saas/catalog.test.ts
+      - run: bun test src/lib/saas/catalog.test.ts src/lib/saas/lifecycle.test.ts
       - run: bunx tsc --noEmit
       - run: bun run build
       - name: Browser regression — responsive manual
