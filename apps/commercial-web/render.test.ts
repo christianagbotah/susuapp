@@ -20,8 +20,8 @@ test('all package and account pages are inert and avoid unverified payment or do
   assert.ok(renderPackage('starter').includes('Checkout not available yet'));
   assert.throws(()=>renderPackage('unknown'));
 });
-test('only the downloads page links to the exact distribution status endpoint, not an installer',()=>{
-  const status='https://dist.lightworldtech.com/downloads/isusupro/manifest.json';
+test('only the downloads page links to the official distribution landing, not an installer',()=>{
+  const status='https://dist.lightworldtech.com/';
   const html=renderInfo('downloads');
   assert.deepEqual(html.match(/https?:\/\/[^"\s]+/g),[status]);
   assert.ok(html.includes('No commercial installation files are available yet'));

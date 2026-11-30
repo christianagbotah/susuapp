@@ -231,7 +231,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun test apps/commercial-web/render.test.ts src/lib/saas/catalog.test.ts
-      - run: python3 scripts/test-distribution-preview.py
+      - run: python3 scripts/test-distribution-preview.py && python3 scripts/test-distribution-landing.py
       - name: Build independent commercial preview artifact
         run: |
           bun apps/commercial-web/build.ts "$RUNNER_TEMP/isusu-commercial-web"
@@ -243,4 +243,15 @@ jobs:
           path: |
             ${{ runner.temp }}/isusu-commercial-web.tar.gz
             ${{ runner.temp }}/isusu-commercial-web-SHA256SUMS
+          if-no-files-found: error
+      - name: Package distribution landing only
+        run: |
+          tar -C apps/distribution-web -czf "$RUNNER_TEMP/isusu-distribution-landing.tar.gz" index.html distribution.css
+          (cd "$RUNNER_TEMP" && sha256sum isusu-distribution-landing.tar.gz > isusu-distribution-SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isusu-distribution-landing
+          path: |
+            ${{ runner.temp }}/isusu-distribution-landing.tar.gz
+            ${{ runner.temp }}/isusu-distribution-SHA256SUMS
           if-no-files-found: error
