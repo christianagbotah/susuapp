@@ -151,6 +151,10 @@ jobs:
           done
           curl -fsS http://localhost:4000/api/v1/health
           python3 ../../scripts/test-domain-api.py
+      - name: Verify dedicated PostgreSQL institution boundary in isolated CI
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-postgres-ci-boundary.sh
       - name: Package verified PostgreSQL API runtime
         run: |
           npm prune --omit=dev
