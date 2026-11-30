@@ -1,4 +1,5 @@
 'use client';
+import {LoanPortfolioMonitor} from '@/components/pages/shared/loan-portfolio-monitor';
 
 import { useState } from 'react';
 import { useAdminStore } from '@/store/app-store';
@@ -99,6 +100,7 @@ export function AdminDashboard() {
 
   return (
     <div className="space-y-6">
+      <LoanPortfolioMonitor/>
       {confirmDialog}
       {/* System Overview Banner */}
       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 p-4 lg:p-6 text-white">

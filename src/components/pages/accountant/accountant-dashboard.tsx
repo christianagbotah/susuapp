@@ -1,4 +1,5 @@
 'use client';
+import {LoanPortfolioMonitor} from '@/components/pages/shared/loan-portfolio-monitor';
 import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
 import {SusuCycleReview} from './susu-cycle-review';
 import {Tier3Registry} from '@/components/pages/shared/tier3-registry';
@@ -47,6 +48,7 @@ export function AccountantDashboard() {
 
   return (
     <div className="space-y-6">
+      <LoanPortfolioMonitor/>
       <PayrollRunReview role="accountant"/>
       <AccountCatalogReview role="accountant"/>
       <Tier3Estimate/>

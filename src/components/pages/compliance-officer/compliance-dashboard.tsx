@@ -1,4 +1,5 @@
 'use client';
+import {LoanPortfolioMonitor} from '@/components/pages/shared/loan-portfolio-monitor';
 
 import { useState } from 'react';
 import { useComplianceStore } from '@/store/staff-stores';
@@ -39,13 +40,14 @@ export function ComplianceDashboard() {
     { title: 'Open AML Alerts', value: `${open.length}`, sub: `${critical.length} critical`, icon: ShieldAlert, color: 'text-red-600 dark:text-red-400', bg: 'bg-red-100 dark:bg-red-900/30', page: 'aml-alerts' as const },
     { title: 'STRs Filed (YTD)', value: `${filed.length}`, sub: 'FIC & BoG', icon: FileWarning, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-100 dark:bg-amber-900/30', page: 'str-reports' as const },
     { title: 'BoG Returns Due', value: `${dueReturns.length}`, sub: 'NBFRI cycle', icon: Landmark, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-100 dark:bg-blue-900/30', page: 'bog-returns' as const },
-    { title: 'KYC Compliance', value: '87%', sub: 'customers with full KYC', icon: Gauge, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-100 dark:bg-emerald-900/30', page: 'aml-alerts' as const },
+    { title: 'KYC Compliance', value: 'Unverified', sub: 'KYC evidence not certified', icon: Gauge, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-100 dark:bg-emerald-900/30', page: 'aml-alerts' as const },
   ];
 
   const criticalAlerts = alerts.filter(a => a.severity === 'critical').slice(0, 3);
 
   return (
     <div className="space-y-6">
+      <LoanPortfolioMonitor/>
       {/* Welcome */}
       <motion.div {...fadeUp}>
         <Card className="overflow-hidden border-0 bg-gradient-to-r from-slate-900 via-gray-900 to-red-950 text-white">
@@ -60,7 +62,7 @@ export function ComplianceDashboard() {
               </div>
               <div className="flex items-center gap-2 text-gray-300">
                 <FileCheck2 className="h-5 w-5" />
-                <span className="text-sm">FIC registered institution</span>
+                <span className="text-sm">Synthetic compliance preview</span>
               </div>
             </div>
           </CardContent>
@@ -76,6 +78,7 @@ export function ComplianceDashboard() {
         onNavigate={setActivePage}
       />
 
+      <p className="text-sm text-muted-foreground">The legacy AML alerts, filing figures and triage below contain illustrative records, not verified regulatory submissions.</p>
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {statsCards.map((stat, i) => (
