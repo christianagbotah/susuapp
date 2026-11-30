@@ -110,3 +110,18 @@ BEGIN PERFORM record_dns_intent('00000000-0000-4000-8000-000000000025','00000000
 END $$;
 SQL
 echo 'Managed DNS intent identity, matched proposal, immutable hostname and activation lock verified'
+
+psql_control < "$root/control-plane/migrations/004_workspace_allocations.sql"
+psql_control <<'SQL'
+DO $$ DECLARE r uuid:='00000000-0000-4000-8000-000000000003'; a uuid:='00000000-0000-4000-8000-000000000030'; b uuid:='00000000-0000-4000-8000-000000000031'; r2 uuid:='00000000-0000-4000-8000-000000000010'; rev text:=repeat('a',40); BEGIN
+IF record_workspace_allocation(a,r,rev,20001,20002)<>a OR record_workspace_allocation(a,r,rev,20001,20002)<>a THEN RAISE EXCEPTION 'Allocation replay mismatch'; END IF;
+IF (SELECT count(*) FROM workspace_port_reservation WHERE allocation_id=a)<>2 THEN RAISE EXCEPTION 'Port allocation incomplete'; END IF;
+BEGIN PERFORM record_workspace_allocation(a,r,rev,20003,20002); RAISE EXCEPTION 'Changed allocation accepted'; EXCEPTION WHEN unique_violation THEN NULL; END;
+PERFORM record_dns_intent('00000000-0000-4000-8000-000000000032',r2);
+BEGIN PERFORM record_workspace_allocation(b,r2,rev,20002,20003); RAISE EXCEPTION 'Cross-service port collision accepted'; EXCEPTION WHEN unique_violation THEN NULL; END;
+IF EXISTS(SELECT 1 FROM workspace_allocation WHERE id=b) OR EXISTS(SELECT 1 FROM workspace_port_reservation WHERE port=20003) THEN RAISE EXCEPTION 'Partial allocation persisted'; END IF;
+IF record_workspace_allocation(b,r2,rev,20003,20004)<>b THEN RAISE EXCEPTION 'Second allocation failed'; END IF;
+BEGIN UPDATE workspace_allocation SET status='active' WHERE id=a; RAISE EXCEPTION 'Activation allowed'; EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+SQL
+echo 'Persistent workspace allocation: exact replay, cross-service port uniqueness and atomic rollback verified'
