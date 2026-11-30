@@ -49,3 +49,6 @@ Official API contracts: https://developers.cloudflare.com/api/resources/zones/me
 
 ### Create-record component (not connected to live worker)
 Add a canonical CNAME-only creation component with a mandatory injected durable authorization claim matching workspace, hostname, approved origin and operation. Re-check exact inventory after claim, issue at most one POST, then independently re-query after every outcome, including timeout. Never update or delete, never return credential or raw response, and never activate an institution. No public route or administrative CLI calls the create method. A real persistent claim implementation, route/TLS verification, origin setup and controlled integration test are required before wiring it into a live worker.
+
+### Interactive administrator setup
+From a private SSH terminal, run `bash /root/isusu-review/susuapp/control-plane/src/install-cloudflare-credentials.sh`. It prompts separately for the token and Zone ID with input hidden, validates their format, creates only missing mode-0600 slots in the existing root-owned directory, leaves existing valid slots unchanged, and runs the read-only zone verifier. If SSH disconnects, reconnect and rerun. Never run this interactive installer through logged automation or send credentials in chat.

@@ -380,3 +380,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 - Deployed verified release 1ba948d (CI 46368619930), exact original record values preserved in 37 tables, API/web active, public /plans 200, payment gate 503.
 - Implement Cloudflare CNAME-only create component against official API contract with mandatory injected durable claim, exact re-check, one POST and independent reconciliation, no update/delete or activation. Four additional mock tests; no live worker/credentials used. Persistent authorized claim, origin/TLS routing and actual connectivity remain pending.
+
+- CI 46372873322 and 46372582918 passed full release verification, including concurrent request replay fix and DNS intent registry. Commercial dependency gate remains failed. Owner SSH disconnected before credential entry; metadata check confirms both slots absent. Add private interactive root-only installer with hidden prompts, strict slot protection, no overwrite, reconnect-safe resume, and read-only verification. No secrets entered by agent.
