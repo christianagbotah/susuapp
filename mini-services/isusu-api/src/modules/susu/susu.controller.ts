@@ -8,16 +8,14 @@ import { JournalService } from '../../data/journal.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import {planCycle,reconcileCycleSnapshot,scheduledRound} from './cycle-plan';
+import {collectionPeriod,verifiedCollection} from './contribution-evidence';
 import { assessPayout } from './payout-readiness';
 import { ContributeDto, PayoutReadinessDto, CyclePlanDto, SaveCyclePlanDto, ReviewCyclePlanDto, AuthorizeCycleScheduleDto, PreparePayoutDto } from './dto/contribute.dto';
 
 // Ghana uses UTC year-round. Weekly period begins Monday; a provisional
 // fixed-contribution policy until an approved group schedule is implemented.
 export function contributionPeriod(date:Date, frequency:string):string {
-  const d=new Date(date.getTime());
-  if(frequency==='weekly') d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));
-  else if(frequency!=='daily') throw new BadRequestException('Unsupported contribution frequency');
-  return d.toISOString().slice(0,10);
+  try{return collectionPeriod(date,frequency);}catch{throw new BadRequestException('Unsupported contribution period');}
 }
 
 @ApiTags('Susu')
@@ -167,7 +165,7 @@ export class SusuController {
       const txByRef=new Map(txns.map(t=>[t.reference,t]));const journalByRef=new Map(journals.map(j=>[j.entryNo,j]));
       const evidence=rows.map(r=>{
         const t=txByRef.get(r.transactionRef||''),j=journalByRef.get(r.journalEntryNo||'');
-        const verified=!!t&&!!j&&r.status==='paid'&&t.userId===r.memberId&&t.type==='susu_contribution'&&t.status==='completed'&&t.amountP===r.amountP&&j.source==='susu_contribution'&&j.lines.length===2&&j.lines.some(l=>l.account==='2030 Member Wallet Liability'&&l.debitP===r.amountP&&l.creditP===0)&&j.lines.some(l=>l.account==='2010 Member Savings Deposits (Susu)'&&l.creditP===r.amountP&&l.debitP===0);
+        const verified=verifiedCollection(r,t,j,g.contributionFrequency);
         return {memberId:r.memberId,periodKey:r.periodKey,amountP:r.amountP,verified,receiptId:r.id};
       });
       const assessment=assessPayout({members:members.map(m=>m.userId),expectedMemberCount:g.memberCount,periods:dto.periods,frequency:g.contributionFrequency,beneficiary:dto.beneficiaryId,amountP:g.contributionAmountP,receipts:evidence,today:new Date().toISOString().slice(0,10)});

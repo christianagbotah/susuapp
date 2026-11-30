@@ -251,3 +251,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Reconciliation presentation safeguard
 - Removed sample bank/MoMo reconciliation's local Match & Post action and success claim. Store resolution no-op; sample figures and status clearly labeled; narrow browser test checks absence of posting controls. Actual statement import, proof matching, adjustment authorization and reconciled financial reports remain outstanding.
+
+- Strengthen verified contribution evidence: original group/member/UUID request must produce the exact transaction reference; receipt and transaction must match Ghana period, currency, amount, status, journal identity, actor and both liability postings. Unit tests cover altered identities, date, currency, amount and journal sides. Legacy missing references remain ineligible.
