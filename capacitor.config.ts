@@ -6,7 +6,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * The Next.js app is SERVER-DEPENDENT (API routes + NestJS backend + Prisma),
  * so the native shell is a thin WebView that loads the hosted deployment:
  *
- *   APP_SERVER_URL=https://isusupro.lightworldtech.com bun run cap:sync
+ *   APP_SERVER_URL=https://isusu-demo.lightworldtech.com bun run cap:sync
  *
  * • `server.url` points the WebView at the live server (bridge + plugins inject).
  * • `webDir: 'dist'` holds a branded bootstrap/offline shell (scripts/build-native-shell.mjs)
@@ -32,7 +32,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const serverUrl =
   process.env.APP_SERVER_URL ||
   process.env.CAP_SERVER_URL ||
-  'https://isusupro.lightworldtech.com';
+  'https://isusu-demo.lightworldtech.com';
 
 const parsed = new URL(serverUrl);
 const localDev = process.env.ISUSU_NATIVE_DEV === '1' && ['localhost','127.0.0.1','10.0.2.2'].includes(parsed.hostname) && parsed.protocol === 'http:';

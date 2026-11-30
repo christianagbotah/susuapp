@@ -3,7 +3,7 @@
 Owner direction (30 November 2026): permanent isolated demo, commercial SaaS with database per institution, subscriptions, managed subdomains or client hosting, and online/offline web and native clients. No real money, credentials or customer identities in the demo.
 
 ## Deployment model
-- Existing isusupro.lightworldtech.com remains the synthetic QA preview. A future isolated resettable demo can exercise fictional transactions without provider traffic.
+- The permanent synthetic QA demo is isusu-demo.lightworldtech.com; isusupro.lightworldtech.com is the commercial storefront preview. A future isolated resettable demo can exercise fictional transactions without provider traffic.
 - Separate Lightworld control-plane database holds institution requests, subscription revisions, verified software billing evidence, provisioning attempts and device entitlement metadata, never member savings, loan balances, journals, payroll or merchant credentials.
 - Managed customers receive an approved slug-isusu.lightworldtech.com address, dedicated PostgreSQL database, restricted application identity, separate migration identity, unique application secrets and backup scope. Begin with separately isolated application instances; capacity and DNS/TLS provisioning require approved infrastructure. Branches share their own institution database only and require server-side branch authorization.
 - Enterprise client-hosted deployments use signed release artifacts, an approved server/domain and equivalent migration, backup and security acceptance. The authoritative server must be reachable for online financial operations; no dependency on one staff computer remaining online.

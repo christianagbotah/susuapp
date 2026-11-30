@@ -15,7 +15,7 @@
  *   • Tauri `frontendDist` (window loads dist/index.html which redirects)
  *
  * Usage:
- *   APP_SERVER_URL=https://isusupro.lightworldtech.com bun run shell:build
+ *   APP_SERVER_URL=https://isusu-demo.lightworldtech.com bun run shell:build
  *
  * Env precedence:
  *   APP_SERVER_URL > CAP_SERVER_URL > TAURI_SERVER_URL > default
@@ -32,7 +32,7 @@ const PUBLIC = join(ROOT, 'public');
 
 // ---- Resolve target server URL -------------------------------------------------
 
-const DEFAULT_SERVER_URL = 'https://isusupro.lightworldtech.com';
+const DEFAULT_SERVER_URL = 'https://isusu-demo.lightworldtech.com';
 const serverUrl =
   process.env.APP_SERVER_URL ||
   process.env.CAP_SERVER_URL ||

@@ -1,5 +1,5 @@
 /** Independent, online-only customer QA client. No financial-write endpoints. */
-export const origin='https://isusupro.lightworldtech.com';
+export const origin='https://isusu-demo.lightworldtech.com';
 export type Session={token:string;user:{id:string;name:string;role:'customer'}};
 export type Wallet={id:string;type:string;balance:number};
 export type Transaction={id:string;description:string;type:string;amount:number;status:string;reference:string;date:string};

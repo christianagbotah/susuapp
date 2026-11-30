@@ -3,7 +3,7 @@ use reqwest::{Client,redirect::Policy};
 use serde::Serialize;
 use serde_json::Value;
 use std::time::Duration;
-const ORIGIN:&str="https://isusupro.lightworldtech.com/api/nest";
+const ORIGIN:&str="https://isusu-demo.lightworldtech.com/api/nest";
 const MAX_RESPONSE:usize=2*1024*1024;
 #[derive(Serialize)]
 struct ApiResult { status:u16, body:String }

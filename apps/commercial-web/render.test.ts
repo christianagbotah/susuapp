@@ -26,5 +26,9 @@ test('only the downloads page links to the exact distribution status endpoint, n
   assert.deepEqual(html.match(/https?:\/\/[^"\s]+/g),[status]);
   assert.ok(html.includes('No commercial installation files are available yet'));
   assert.ok(html.includes('Linux'));
-  for(const other of [renderStorefront(),...plans.map(p=>renderPackage(p.id)),renderInfo('demo'),renderInfo('account')]) assert.doesNotMatch(other,/https?:\/\//);
+  for(const other of [renderStorefront(),...plans.map(p=>renderPackage(p.id)),renderInfo('account')]) assert.doesNotMatch(other,/https?:\/\//);
+});
+
+test('demo page links only to permanent synthetic demo',()=>{
+  assert.deepEqual(renderInfo('demo').match(/https?:\/\/[^"\s]+/g),['https://isusu-demo.lightworldtech.com/']);
 });
