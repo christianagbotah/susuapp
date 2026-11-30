@@ -3,9 +3,10 @@ from pathlib import Path
 import unittest
 
 class Page(HTMLParser):
-    def __init__(self): super().__init__(); self.links=[]; self.tags=[]
+    def __init__(self): super().__init__(); self.links=[]; self.tags=[]; self.icons=[]
     def handle_starttag(self,tag,attrs):
         self.tags.append(tag)
+        if tag=='svg': self.icons.append(dict(attrs))
         if tag=='a': self.links.append(dict(attrs).get('href'))
 
 class LandingTests(unittest.TestCase):
@@ -18,5 +19,11 @@ class LandingTests(unittest.TestCase):
         self.assertIn('Commercial release not published',html)
         self.assertIn('noindex,nofollow',html)
         self.assertIn('/distribution.css',html)
+        self.assertEqual(len(page.icons),6)
+        self.assertEqual({i['class'] for i in page.icons},{'platform-icon windows','platform-icon macos','platform-icon linux','platform-icon android','platform-icon ios','action-icon'})
+        for i in page.icons:
+            self.assertEqual(i['aria-hidden'],'true')
+            self.assertEqual(i['focusable'],'false')
+        self.assertFalse(set(page.tags)&{'image','use','foreignobject'})
 
 if __name__=='__main__':unittest.main()
