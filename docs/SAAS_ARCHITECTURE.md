@@ -55,3 +55,6 @@ From a private SSH terminal, run `bash /root/isusu-review/susuapp/control-plane/
 
 ### Managed deployment manifest
 The registry-derived manifest fixes dedicated paths, database, runtime and migration role, loopback web/API endpoints and immutable release SHA. The provisional allocation range is 20000–29999; a persistent global reservation and host-level port availability check are required before deployment. Exact host resolution has no unknown-host/demo fallback. The manifest remains synthetic-only; it does not allocate ports, create DNS, run a server, or verify release signature.
+
+### Signed device entitlement foundation
+The QA-only signed envelope verifier uses a trusted Ed25519 public key and exact workspace, device, user, package and managed HTTPS origin binding. Proposed maximum validity is 24 hours and the envelope can express only pending-capture preview, never settlement or activation. The real enrollment service, revocation check, OS-backed storage, trusted time/clock rollback handling, commercial signing keys and native integration remain required.
