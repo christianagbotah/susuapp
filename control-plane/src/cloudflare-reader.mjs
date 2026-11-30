@@ -1,8 +1,9 @@
+import {cloudflareIpv4Transport} from './cloudflare-ipv4.mjs';
 import {managedHostname,dnsPlan} from './dns-policy.mjs';
 const endpoint='https://api.cloudflare.com/client/v4';
 const zoneName='lightworldtech.com';
 const fail=()=>{throw new Error('Cloudflare read verification failed');};
-export function cloudflareReader({token,zoneId,transport=fetch}){
+export function cloudflareReader({token,zoneId,transport=cloudflareIpv4Transport}){
  if(typeof token!=='string'||!/^[A-Za-z0-9_-]{20,256}$/.test(token)||typeof zoneId!=='string'||!/^[a-f0-9]{32}$/i.test(zoneId))fail();
  async function get(path,params){
   const url=new URL(endpoint+path);if(params)for(const [key,value] of Object.entries(params))url.searchParams.set(key,String(value));
