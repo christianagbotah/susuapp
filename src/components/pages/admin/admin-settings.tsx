@@ -687,6 +687,11 @@ function CompanyDetailsTab() {
 // =============================================
 // PAYMENT GATEWAYS TAB
 // =============================================
+// Preview the exact provider credential schema without accepting secrets in this release.
+function HubtelCredentialFields({fields}:{fields:{label:string;description:string}[]}) {
+  return <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Required Hubtel configuration fields">{fields.map(field=><div key={field.label} className="min-w-0 space-y-1"><dt className="text-sm font-medium">{field.label}</dt><dd className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" aria-label={field.label+' — entry locked'}>Server configuration required</dd><dd className="text-xs text-muted-foreground">{field.description}</dd></div>)}</dl>;
+}
+
 function PaymentGatewaysTab() {
   return <div className="space-y-4">
     <Card className="border-amber-300"><CardHeader><CardTitle className="text-base">Payment integration readiness</CardTitle><CardDescription>Provider configuration and live financial operations are disabled in this synthetic preview.</CardDescription></CardHeader><CardContent className="space-y-2 text-sm"><Badge variant="outline">Not authorized for live payments</Badge><p>Do not enter real API keys in the preview or browser storage. Credentials must be provisioned through a protected server-side configuration after the integration contract and authorization controls are verified.</p><p>Possession of keys is not evidence of settlement, permission or successful connectivity.</p></CardContent></Card>
@@ -696,8 +701,18 @@ function PaymentGatewaysTab() {
       ['Status verification','Provider-side transaction query and exact reference, currency, amount and fee evidence.'],
       ['Refunds','Collection-account entitlement, original provider order reference and documented refund status.'],
       ['Notifications','Documented callback authentication or verification procedure, approved callback URL and any allowlisting.'],
-      ['Credentials','Client ID and Client Secret for each permitted service or account; server-side provisioning only.'],
+      ['Credentials','Sales API ID and API Key for each permitted service or account; server-side provisioning only.'],
     ].map(([title,description])=><div key={title} className="border rounded-lg p-3 space-y-1"><p className="font-medium">{title}</p><p className="text-muted-foreground">{description}</p></div>)}<p className="text-xs text-muted-foreground">No connection test, provider activation or fee claim has been recorded.</p></CardContent></Card>
+    <Card><CardHeader><CardTitle className="text-base">Hubtel Payment API — collection</CardTitle><CardDescription>Sales API authentication uses API ID as username and API Key as password. Credential entry is locked in this preview.</CardDescription></CardHeader><CardContent><HubtelCredentialFields fields={[
+      {label:'Payment API ID',description:'Hubtel Sales API identifier (called clientId in the existing implementations).'},
+      {label:'Payment API Key',description:'Hubtel Sales API secret (called clientSecret in the existing implementations).'},
+      {label:'Merchant ID / Collection Account Number',description:'Merchant account number used for hosted checkout and direct collections.'},
+    ]}/></CardContent></Card>
+    <Card><CardHeader><CardTitle className="text-base">Hubtel Payment API — disbursement</CardTitle><CardDescription>Separate service entitlement and credentials; do not assume that collection access permits payouts.</CardDescription></CardHeader><CardContent><HubtelCredentialFields fields={[
+      {label:'Disbursement API ID',description:'API identifier authorized for Send Money.'},
+      {label:'Disbursement API Key',description:'API secret authorized for Send Money.'},
+      {label:'Disbursement Account Number',description:'Hubtel account from which outgoing payments are funded.'},
+    ]}/><p className="mt-3 text-xs text-muted-foreground">Payment references, checkout IDs and transaction IDs identify individual payments, not reusable API credentials.</p></CardContent></Card>
     <Card><CardHeader><CardTitle className="text-base">Paystack — optional secondary provider</CardTitle><CardDescription>Not enabled. Independent provider contract, settlement checks and credentials are required before authorization.</CardDescription></CardHeader></Card>
   </div>;
 }
@@ -706,7 +721,14 @@ function PaymentGatewaysTab() {
 // SMS & OTP PROVIDERS TAB
 // =============================================
 function SMSProvidersTab() {
-  return <div className="space-y-4"><Card className="border-amber-300"><CardHeader><CardTitle className="text-base">SMS and OTP integration readiness</CardTitle><CardDescription>No provider has been verified or authorized in this preview.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm"><Badge variant="outline">Not connected</Badge><p>Hubtel SMS and Arkesel are planned providers. Supply the current sender-ID approval, service documentation, delivery-status contract and OTP limits. API credentials must be provisioned on the server, not entered in this preview.</p><p>Test success requires actual provider evidence and a controlled test recipient. This interface does not send messages or claim that OTP has been delivered.</p></CardContent></Card></div>;
+  return <div className="space-y-4"><Card className="border-amber-300"><CardHeader><CardTitle className="text-base">SMS and OTP integration readiness</CardTitle><CardDescription>No provider has been verified or authorized in this preview.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm"><Badge variant="outline">Not connected</Badge><p>Credential entry is locked until protected server-side storage is available. No messages are sent from this interface.</p></CardContent></Card>
+    <Card><CardHeader><CardTitle className="text-base">Hubtel SMS API</CardTitle><CardDescription>Independent SMS credentials. POST requests use HTTP Basic authentication with Client ID and Client Secret.</CardDescription></CardHeader><CardContent className="space-y-3"><HubtelCredentialFields fields={[
+      {label:'SMS Sender ID',description:'Approved sender name displayed to recipients; maximum 11 characters.'},
+      {label:'SMS Client ID (API ID)',description:'Hubtel SMS authentication username, not the payment API ID.'},
+      {label:'SMS Client Secret (API Secret / Key)',description:'Hubtel SMS authentication password. Required in addition to the Client ID.'},
+    ]}/><p className="text-xs text-muted-foreground">A successful submission is not proof of SMS delivery. Delivery status must be checked separately. OTP uses the configured SMS service and requires independent expiry, retry and abuse controls.</p></CardContent></Card>
+    <Card><CardHeader><CardTitle className="text-base">Arkesel — optional SMS provider</CardTitle><CardDescription>Separate provider-specific configuration and verification required. Hubtel credential fields must not be reused for Arkesel.</CardDescription></CardHeader></Card>
+  </div>;
 }
 
 // =============================================
