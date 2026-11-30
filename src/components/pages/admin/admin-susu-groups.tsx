@@ -1,4 +1,5 @@
 'use client';
+import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
 import {SusuCycleReview} from '../accountant/susu-cycle-review';
 
 import { useMemo, useState } from 'react';
@@ -127,6 +128,7 @@ export function AdminSusuGroups() {
 
   return (
     <div className="space-y-6">
+      <SusuPayoutReview role="admin"/>
       <SusuCycleReview role="admin"/>
       <p role="note" className="text-sm text-muted-foreground">The legacy group statistics below are sample data. Use the schedule authorization panel for confirmed proposals.</p>
       {/* Stats */}

@@ -1,4 +1,5 @@
 'use client';
+import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
 
 import { useState } from 'react';
 import { useTreasurerStore } from '@/store/app-store';
@@ -126,6 +127,8 @@ export function TreasurerPayouts() {
 
   return (
     <div className="space-y-6">
+      <SusuPayoutReview role="treasurer"/>
+      <p role="note" className="text-sm text-muted-foreground">The legacy payout cards, charts and receipts below contain illustrative sample records, not confirmed settlements.</p>
       {/* Stats Row */}
       <div className="grid grid-cols-1 gap-3 lg:gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {statsCards.map((stat, i) => (

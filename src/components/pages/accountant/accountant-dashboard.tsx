@@ -1,4 +1,5 @@
 'use client';
+import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
 import {SusuCycleReview} from './susu-cycle-review';
 import {Tier3Registry} from '@/components/pages/shared/tier3-registry';
 import {Tier3Estimate} from '@/components/pages/shared/tier3-estimate';
@@ -50,6 +51,7 @@ export function AccountantDashboard() {
       <AccountCatalogReview role="accountant"/>
       <Tier3Estimate/>
       <Tier3Registry role="accountant"/>
+      <SusuPayoutReview role="accountant"/>
       <SusuCycleReview/>
       {/* Welcome */}
       <motion.div {...fadeUp}>
