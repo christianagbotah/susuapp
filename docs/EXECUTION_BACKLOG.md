@@ -271,3 +271,9 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Native QA bootstrap hardening
 - Align mobile/desktop default with existing HTTPS QA origin; reject credentials, non-root paths and cleartext except explicit local emulator development. Extract bootstrap into a local script compatible with the Tauri CSP; bounded credential-free reachability probe, retry and offline state instead of automatic navigation after a network error. Remove unsupported offline collection and compliance claims. Existing Capacitor/Tauri shells remain hosted WebViews, not independent native apps; signing and device acceptance remain outstanding.
+
+### Readiness and deployment evidence
+- Reconciliation release 3ed66dd deployed from successful 46333402263; checksum verified archives, 36 original SQLite tables preserved, both preview services active, manual HTTP 200, payments HTTP 503 and reconciliation write gate HTTP 405.
+- Native bootstrap 61e9d6f local validation passed; QA package workflows 46334105880 (mobile) and 46334102992 (desktop) dispatched against hosted preview. These are shells, not completed native clients.
+- PostgreSQL client available on VPS; no server binaries located in standard installed paths, shared cluster credentials unavailable and multiple existing listeners. Do not install or restart a shared PostgreSQL service or reuse another application's credentials. Dedicated approved provisioning and cutover still required.
+- Health probe now checks database connectivity without returning counts or raw failure details; no-store response and generic 503 if database is unavailable. Unit and domain regressions included.

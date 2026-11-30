@@ -778,5 +778,9 @@ check('48i STATEMENT-REVIEW-IMMUTABLE',s==409)
 s,_=call('GET',rc+'/'+comparison_id,ama_token)
 check('48j STATEMENT-CUSTOMER-DENIED',s==403)
 
+# Public readiness checks database reachability but does not disclose business counts.
+s,r=call('GET','/health',None)
+check('49 DATABASE-READINESS-NO-BUSINESS-DATA',s==200 and r.get('database')=='reachable' and 'stats' not in r and r.get('status')=='ok')
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
