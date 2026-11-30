@@ -57,7 +57,7 @@ const roles = [
       for(const [button,title,expected] of [
         ['Open accounting catalog','Accounting catalog review','Synthetic account definitions only'],
         ['Open Tier 3 registry','Voluntary pension registry','Synthetic Voluntary Scheme'],
-        ['Open payout review','Funded-round payout evidence','Synthetic payout review group'],
+        ['Open payout review','Funded-round payout evidence','Synthetic payout review group · Round 1'],
       ]){
         const trigger=page.getByRole('button',{name:button,exact:true});
         if(tested.has(button)||await trigger.count()!==1||!await trigger.isVisible())continue;
