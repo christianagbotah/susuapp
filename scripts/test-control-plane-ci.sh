@@ -96,3 +96,17 @@ curl -fsS http://127.0.0.1:4401/api/v1/health >/dev/null
 [[ $(psql_control -At -c "SELECT status FROM workspace_request WHERE slug='race-replay'") == requested ]]
 [[ $(psql_control -At -c "SELECT s.status FROM subscription_proposal s JOIN workspace_request w ON w.id=s.workspace_request_id WHERE w.slug='race-replay'") == pending_approval ]]
 echo 'Request-derived workspace rehearsal: separate migration and runtime identities, empty migrated schema, healthy isolated API, denied cross-access, no activation'
+
+psql_control < "$root/control-plane/migrations/003_workspace_dns_intents.sql"
+psql_control <<'SQL'
+DO $$ DECLARE r uuid:='00000000-0000-4000-8000-000000000003'; i uuid:='00000000-0000-4000-8000-000000000020'; BEGIN
+IF record_dns_intent(i,r)<>i OR record_dns_intent(i,r)<>i THEN RAISE EXCEPTION 'DNS intent replay differs'; END IF;
+IF (SELECT hostname FROM workspace_dns_intent WHERE id=i)<>'sample-three-isusu.lightworldtech.com' THEN RAISE EXCEPTION 'Incorrect managed hostname'; END IF;
+BEGIN PERFORM record_dns_intent('00000000-0000-4000-8000-000000000021',r); RAISE EXCEPTION 'Conflicting intent accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN UPDATE workspace_dns_intent SET state='created' WHERE id=i; RAISE EXCEPTION 'Unauthorized state accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN PERFORM record_dns_intent('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001'); RAISE EXCEPTION 'Missing subscription proposal accepted'; EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+PERFORM record_workspace_proposal('00000000-0000-4000-8000-000000000023','00000000-0000-4000-8000-000000000024','client-fixture','enterprise',3,'client');
+BEGIN PERFORM record_dns_intent('00000000-0000-4000-8000-000000000025','00000000-0000-4000-8000-000000000023'); RAISE EXCEPTION 'Client-hosted workspace accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+SQL
+echo 'Managed DNS intent identity, matched proposal, immutable hostname and activation lock verified'
