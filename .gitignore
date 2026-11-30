@@ -83,3 +83,10 @@ db/
 
 # user-uploaded attachments (input only, not repo material)
 upload/
+
+# Independently rendered native QA client
+/apps/mobile-native/.expo/
+/apps/mobile-native/dist-android/
+/apps/mobile-native/dist-ios/
+/apps/mobile-native/android/
+/apps/mobile-native/ios/

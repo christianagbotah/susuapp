@@ -42,6 +42,7 @@
     "examples",
     "capacitor.config.ts",
     "src-tauri",
-    "skills"
+    "skills",
+    "apps/mobile-native"
   ]
 }
