@@ -37,6 +37,7 @@ async function main() {
   console.log('Seeding iSusuPro database…');
 
   // Wipe in FK-safe order
+  await prisma.statementComparisonReview.deleteMany();
   await prisma.accountCatalogReview.deleteMany();
   await prisma.journalLine.deleteMany();
   await prisma.journalEntry.deleteMany();

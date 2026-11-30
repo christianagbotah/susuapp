@@ -753,5 +753,30 @@ check('47b CLOSING-BALANCE-DIFFERENCE',s==200 and r.get('arithmeticStatus')=='re
 s,_=call('POST','/reconciliation/compare',kwesi_token,{**comparison,'bookBalance':balance})
 check('47c BOTH-BALANCE-SOURCES-REQUIRED',s==400)
 
+# Saved supplied evidence and independent review do not authorize reconciliation adjustments.
+rc='/reconciliation/reviews'
+request={'requestId':str(uuid4()),'sourceLabel':'Synthetic statement QA','period':'2026-11','note':'Synthetic source comparison',**comparison,'bookBalance':balance,'statementBalance':{'openingP':1000,'closingP':1101}}
+s,_=call('POST',rc,kwesi_token,request)
+check('48 STATEMENT-MAKER-ROLE-REQUIRED',s==403)
+s,r=call('POST',rc,daniel_token,request)
+check('48b STATEMENT-EVIDENCE-SAVED',s==201 and r.get('status')=='draft' and r.get('authorization')=='not_authorized')
+comparison_id=r['id']
+s,r=call('POST',rc,daniel_token,request)
+check('48c STATEMENT-EVIDENCE-REPLAY',s==201 and r.get('replayed') is True and r.get('id')==comparison_id)
+s,_=call('POST',rc,daniel_token,{**request,'note':'Different evidence note'})
+check('48d STATEMENT-REQUEST-CONFLICT',s==409)
+s,_=call('POST',rc,daniel_token,{**request,'requestId':str(uuid4()),'period':'2026-12'})
+check('48e STATEMENT-PERIOD-MISMATCH',s==400)
+s,_=call('POST',rc+'/'+comparison_id+'/decision',daniel_token,{'decision':'reviewed','note':'Synthetic self review'})
+check('48f STATEMENT-MAKER-REVIEW-DENIED',s==403)
+s,r=call('POST',rc+'/'+comparison_id+'/decision',kwesi_token,{'decision':'reviewed','note':'Synthetic unresolved variance reviewed'})
+check('48g REVIEW-DOES-NOT-RESOLVE-VARIANCE',s==200 and r.get('authorization')=='not_authorized')
+s,r=call('GET',rc+'/'+comparison_id,kwesi_token)
+check('48h STATEMENT-EVIDENCE-PRESERVED',s==200 and r.get('status')=='reviewed' and r['evidence']['report']['arithmeticStatus']=='requires_resolution')
+s,_=call('POST',rc+'/'+comparison_id+'/decision',kwesi_token,{'decision':'reviewed','note':'Synthetic repeat review'})
+check('48i STATEMENT-REVIEW-IMMUTABLE',s==409)
+s,_=call('GET',rc+'/'+comparison_id,ama_token)
+check('48j STATEMENT-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

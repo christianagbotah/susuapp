@@ -635,3 +635,21 @@ model SusuPayoutReceipt {
   group SusuGroup @relation(fields:[groupId],references:[id])
   @@unique([groupId,round])
 }
+
+// Supplied comparison evidence only; never an authenticated statement or ledger adjustment.
+model StatementComparisonReview {
+  id String @id @default(cuid())
+  requestId String @unique
+  sourceLabel String
+  period String
+  evidenceJson String
+  evidenceHash String
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@index([period,createdAt])
+}
