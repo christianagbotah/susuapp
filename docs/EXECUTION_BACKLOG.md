@@ -335,3 +335,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 ### Recovery evidence and active execution sequence
 - CI 46357162078 completed successfully for 2ae551b, including all three oversight portal populated portfolio fixtures.
 - Add read-only SQLite recovery evidence: compare exact typed original field values and duplicate multiplicity across independent backup or additive-migration copies, verify integrity and FK checks, and verify schema equality for exact restore. No row values or hashes printed; five synthetic tests include equal-count mutation rejection. CI rehearses recovery of the post-regression synthetic DB. Full CI pending.
+
+- Deploy 2ae551b with checksum-verified packages, backup and exact typed record preservation across all 37 original tables; public manual 200, API/web active, payments 503 and unauthenticated portfolio report 401.
+- Retire local compliance mutation and fabricated FIC/BoG submission, acknowledgement and escalation controls; sample AML/STR/returns remain illustrative and cannot export as official evidence. Discard old persisted demo case outcomes during store migration, retain only menu selection. Add responsive browser assertions; actual compliance case management, protected evidence and regulator acceptance remain outstanding.

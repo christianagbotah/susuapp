@@ -703,31 +703,12 @@ export const useComplianceStore = create<ComplianceState>()(
         }
       },
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      updateAlertStatus: (id, status) => set((s) => ({
-        alerts: s.alerts.map((a) => (a.id === id ? { ...a, status, assignedTo: s.user.name } : a)),
-      })),
-      fileSTR: (data) => set((s) => ({
-        strs: [
-          {
-            ...data,
-            id: `str-${Date.now()}`,
-            filedDate: '2026-10-25',
-            status: 'filed',
-            reference: `FIC/STR/2026/0${900 + s.strs.length + 1}`,
-          },
-          ...s.strs,
-        ],
-        alerts: s.alerts.map((a) => (a.id === data.alertId ? { ...a, status: 'closed_str_filed' } : a)),
-      })),
-      updateSTRStatus: (id, status) => set((s) => ({
-        strs: s.strs.map((r) => (r.id === id ? { ...r, status } : r)),
-      })),
-      updateReturnProgress: (id, completion) => set((s) => ({
-        bogReturns: s.bogReturns.map((r) =>
-          r.id === id ? { ...r, completion, status: completion >= 100 ? 'submitted' : 'in_progress' } : r
-        ),
-      })),
+      // Sample cases cannot establish a real regulatory decision or submission.
+      updateAlertStatus: () => undefined,
+      fileSTR: () => undefined,
+      updateSTRStatus: () => undefined,
+      updateReturnProgress: () => undefined,
     }),
-    { name: 'isusupro-comp' }
+    { name: 'isusupro-comp', version: 1, partialize: (s) => ({activePage:s.activePage}), migrate: () => ({activePage:'dashboard'}) }
   )
 );

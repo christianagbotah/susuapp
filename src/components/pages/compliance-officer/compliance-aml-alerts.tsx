@@ -7,11 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { toast } from 'sonner';
 import { motion } from 'framer-motion';
-import { useConfirm } from '@/components/shared/confirm-dialog';
 import { EmptyState } from '@/components/shared/mobile-components';
 import { ShieldAlert, Search, FileWarning, Send, CheckCircle2, Eye, XCircle } from 'lucide-react';
 import type { AMLAlert } from '@/lib/types';
@@ -32,44 +28,14 @@ const statusMeta: Record<AMLAlert['status'], string> = {
 };
 
 export function ComplianceAmlAlerts() {
-  const { alerts, updateAlertStatus, fileSTR } = useComplianceStore();
+  const { alerts } = useComplianceStore();
   const [filter, setFilter] = useState('active');
   const [detail, setDetail] = useState<AMLAlert | null>(null);
-  const [strOpen, setStrOpen] = useState<AMLAlert | null>(null);
-  const [strActivity, setStrActivity] = useState('');
-  const [strTarget, setStrTarget] = useState('Financial Intelligence Centre (FIC)');
-
-  // Confirmation dialog for sensitive actions
-  const [confirmDialog, askConfirm] = useConfirm();
-
-  const filtered = alerts.filter(a =>
-    filter === 'all' ? true : filter === 'active' ? ['open', 'investigating', 'escalated'].includes(a.status) : a.status === filter
-  );
-
-  const handleFileStr = () => {
-    if (!strOpen) return;
-    if (!strActivity.trim()) {
-      toast.error('Describe the suspicious activity — FIC requires the grounds for suspicion.');
-      return;
-    }
-    fileSTR({
-      alertId: strOpen.id,
-      subjectName: strOpen.customerName,
-      suspiciousActivity: strActivity.trim(),
-      amountInvolved: strOpen.amount,
-      filedWith: strTarget as never,
-    });
-    toast.success('STR filed', {
-      description: `${strTarget} · reference FIC/STR/2026. Alert closed and subject flagged for enhanced monitoring.`,
-    });
-    setStrOpen(null);
-    setStrActivity('');
-    setDetail(null);
-  };
+  const filtered = alerts.filter(a => filter === 'all' ? true : filter === 'active' ? ['open', 'investigating', 'escalated'].includes(a.status) : a.status === filter);
 
   return (
     <div className="space-y-5">
-      {confirmDialog}
+      <p className="rounded-lg border border-amber-300 p-3 text-sm">Sample AML alerts only. Investigation, escalation and STR submission require a verified case-management service. No real customer information should be entered.</p>
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
         {([
@@ -149,72 +115,13 @@ export function ComplianceAmlAlerts() {
                     <p className="font-mono text-sm">{detail.customerId}</p>
                   </div>
                 </div>
-                {detail.status !== 'closed_str_filed' && detail.status !== 'closed_false_positive' && (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    <Button size="sm" variant="outline" className="min-h-[42px] touch-manipulation" onClick={() => { updateAlertStatus(detail.id, 'investigating'); toast.info('Case moved to investigating'); setDetail(null); }}>
-                      <Search className="mr-1 h-4 w-4" /> Investigate
-                    </Button>
-                    <Button size="sm" variant="outline" className="min-h-[42px] touch-manipulation" onClick={() => { updateAlertStatus(detail.id, 'escalated'); toast.warning('Escalated to MLRO & Branch Manager'); setDetail(null); }}>
-                      <ShieldAlert className="mr-1 h-4 w-4" /> Escalate
-                    </Button>
-                    <Button size="sm" className="min-h-[42px] bg-red-600 hover:bg-red-700 touch-manipulation" onClick={() => { setStrOpen(detail); }}>
-                      <FileWarning className="mr-1 h-4 w-4" /> File STR
-                    </Button>
-                  </div>
-                )}
-                {detail.status === 'closed_str_filed' && (
-                  <p className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" /> Closed — STR filed with FIC. Subject under enhanced monitoring (EDD).
-                  </p>
-                )}
-                {detail.status === 'closed_false_positive' && (
-                  <p className="flex items-center gap-2 rounded-lg bg-slate-100 p-3 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    <XCircle className="h-4 w-4 shrink-0" /> Closed as false positive — rationale retained for FIC audit.
-                  </p>
-                )}
+                <p className="text-sm text-muted-foreground">Illustrative case only. No investigation outcome, external escalation or regulatory filing is verified.</p>
               </div>
             </>
           )}
         </DialogContent>
       </Dialog>
 
-      {/* STR filing dialog */}
-      <Dialog open={!!strOpen} onOpenChange={(open) => { if (!open) { setStrOpen(null); setStrActivity(''); } }}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>File Suspicious Transaction Report</DialogTitle>
-            <DialogDescription>Statutory duty under Act 874 (Anti-Terrorism Act, 2020) & AML Act 2020 (Act 1044).</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="rounded-lg bg-muted/50 p-3 text-sm">
-              <p><span className="font-semibold">{strOpen?.customerName}</span> · {strOpen && strOpen.amount > 0 ? formatGHS(strOpen.amount) : 'No direct amount'}</p>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Filed with</label>
-              <Select value={strTarget} onValueChange={setStrTarget}>
-                <SelectTrigger className="min-h-[44px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Financial Intelligence Centre (FIC)">Financial Intelligence Centre (FIC)</SelectItem>
-                  <SelectItem value="Bank of Ghana">Bank of Ghana</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Grounds for suspicion</label>
-              <Textarea rows={4} placeholder="Describe the activity, pattern, amounts, dates and why it is suspicious..." value={strActivity} onChange={e => setStrActivity(e.target.value)} />
-            </div>
-            <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800 dark:bg-blue-900/20 dark:text-blue-200">
-              Tipping off the customer is a criminal offence. The subject must not be informed of this filing.
-            </p>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" className="min-h-[44px]" onClick={() => setStrOpen(null)}>Cancel</Button>
-            <Button className="min-h-[44px] bg-red-600 hover:bg-red-700 touch-manipulation" onClick={handleFileStr}>
-              <Send className="mr-2 h-4 w-4" /> File STR
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

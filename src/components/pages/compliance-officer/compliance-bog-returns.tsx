@@ -7,9 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { Slider } from '@/components/ui/slider';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 import { EmptyState } from '@/components/shared/mobile-components';
 import { Landmark, CalendarClock, UploadCloud, FileCheck2, AlertTriangle } from 'lucide-react';
@@ -23,25 +21,21 @@ const statusMeta: Record<BOGReturn['status'], string> = {
 };
 
 export function ComplianceBogReturns() {
-  const { bogReturns, updateReturnProgress } = useComplianceStore();
+  const { bogReturns } = useComplianceStore();
   const [detail, setDetail] = useState<BOGReturn | null>(null);
-
-  const syncToPortal = (r: BOGReturn) => {
-    toast.success(`${r.return} — progress saved`, { description: r.completion >= 100 ? 'Submitted to BoG ORBA portal.' : 'Draft synced for MLRO review.' });
-  };
 
   return (
     <div className="space-y-5">
       <div>
         <h2 className="flex items-center gap-2 text-lg font-semibold"><Landmark className="h-5 w-5 text-blue-600 dark:text-blue-400" /> Bank of Ghana — NBFRI Returns</h2>
-        <p className="text-xs text-muted-foreground">Non-Bank Financial Institutions Directive reporting for susu/microfinance licence (BoG licence MF/2024/0187).</p>
+        <p className="text-xs text-muted-foreground">Sample BoG return records only. No licence, filing schedule, submission or acknowledgement is verified.</p>
       </div>
 
       {bogReturns.some(r => r.status === 'late') && (
         <Card className="border-l-4 border-red-500">
           <CardContent className="flex items-start gap-2 p-3.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
-            <p className="text-xs text-red-800 dark:text-red-200">A late return is on record — include the incident explanation in next month&apos;s cover letter to prevent a directive letter.</p>
+            <p className="text-xs text-red-800 dark:text-red-200">A sample record illustrates a late return. Actual regulatory deadlines and requirements must be independently confirmed.</p>
           </CardContent>
         </Card>
       )}
@@ -78,32 +72,7 @@ export function ComplianceBogReturns() {
                 </div>
                 <Progress value={r.completion} className="h-2" />
                 <p className="rounded-lg bg-muted/40 p-2.5 text-xs text-muted-foreground">{r.notes}</p>
-                {r.status !== 'submitted' && (
-                  <div
-                    className="space-y-2.5 rounded-lg border p-3"
-                    onClick={e => e.stopPropagation()}
-                    onKeyDown={e => e.stopPropagation()}
-                  >
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-medium">Update completion</p>
-                      <span className="text-xs font-bold">{r.completion}%</span>
-                    </div>
-                    <Slider
-                      defaultValue={[r.completion]}
-                      max={100}
-                      step={5}
-                      onValueChange={(v) => updateReturnProgress(r.id, v[0])}
-                    />
-                    <Button size="sm" className="w-full min-h-[40px] touch-manipulation" onClick={(e) => { e.stopPropagation(); syncToPortal(r); }}>
-                      <UploadCloud className="mr-1.5 h-3.5 w-3.5" /> Save & Sync to BoG Portal
-                    </Button>
-                  </div>
-                )}
-                {r.status === 'submitted' && (
-                  <p className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400">
-                    <FileCheck2 className="h-4 w-4" /> Filed — acknowledgement on file.
-                  </p>
-                )}
+                <p className="text-xs text-muted-foreground">Example completion and status only; no filing evidence.</p>
               </CardContent>
             </Card>
           </motion.div>
@@ -112,7 +81,7 @@ export function ComplianceBogReturns() {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base font-semibold">Reporting Calendar — Q4 2026</CardTitle>
+          <CardTitle className="text-base font-semibold">Illustrative Reporting Calendar — Q4 2026</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
           {[
@@ -134,7 +103,7 @@ export function ComplianceBogReturns() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>BoG Return Detail</DialogTitle>
-            <DialogDescription>NBFRI directive reporting — licence MF/2024/0187</DialogDescription>
+            <DialogDescription>Illustrative return — not a regulatory submission</DialogDescription>
           </DialogHeader>
           {detail && (
             <div className="space-y-4">
@@ -181,37 +150,14 @@ export function ComplianceBogReturns() {
                 </div>
                 <div className="rounded-lg border p-3">
                   <p className="text-xs text-muted-foreground">Submission</p>
-                  <p className="text-sm font-medium">{detail.status === 'submitted' ? 'Filed — acknowledgement on file' : `${detail.completion}% complete`}</p>
+                  <p className="text-sm font-medium">{detail.status === 'submitted' ? 'Sample submitted status — unverified' : `${detail.completion}% complete`}</p>
                 </div>
               </div>
               <div className="space-y-1.5 rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">Notes</p>
                 <p className="text-sm">{detail.notes}</p>
               </div>
-              {detail.status !== 'submitted' && (
-                <div className="space-y-2.5 rounded-lg border p-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-medium">Update completion</p>
-                    <span className="text-xs font-bold">{detail.completion}%</span>
-                  </div>
-                  <Slider
-                    defaultValue={[detail.completion]}
-                    max={100}
-                    step={5}
-                    onValueChange={(v) => updateReturnProgress(detail.id, v[0])}
-                  />
-                  <Button
-                    size="sm"
-                    className="w-full min-h-[40px] touch-manipulation"
-                    onClick={() => {
-                      syncToPortal(detail);
-                      setDetail(null);
-                    }}
-                  >
-                    <UploadCloud className="mr-1.5 h-3.5 w-3.5" /> Save & Sync to BoG Portal
-                  </Button>
-                </div>
-              )}
+              <p className="text-sm text-muted-foreground">Submission and acknowledgement are disabled pending a verified reporting workflow.</p>
             </div>
           )}
         </DialogContent>

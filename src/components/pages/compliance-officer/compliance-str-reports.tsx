@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { toast } from 'sonner';
 import { motion } from 'framer-motion';
 import { EmptyState } from '@/components/shared/mobile-components';
 import { FileWarning, Send, Download, Eye, CheckCircle2, Clock } from 'lucide-react';
@@ -22,44 +21,17 @@ const statusMeta: Record<STRReport['status'], { badge: string; icon: React.Eleme
 };
 
 export function ComplianceStrReports() {
-  const { strs, updateSTRStatus } = useComplianceStore();
+  const { strs } = useComplianceStore();
   const [filter, setFilter] = useState('all');
   const [detail, setDetail] = useState<STRReport | null>(null);
 
   const filtered = strs.filter(s => filter === 'all' || s.status === filter);
 
-  // Real CSV export (Blob + a.download + revokeObjectURL) — confidential register row
-  const download = (s: STRReport) => {
-    const lines = [
-      'iSusuPro Ghana — Suspicious Transaction Report (CONFIDENTIAL)',
-      `Reference,"${s.reference}"`,
-      `Subject,"${s.subjectName}"`,
-      `Filed with,"${s.filedWith}"`,
-      `Filed date,"${formatDate(s.filedDate)}"`,
-      `Status,"${s.status.replace(/_/g, ' ')}"`,
-      `Amount involved (GHS),"${s.amountInvolved > 0 ? s.amountInvolved.toFixed(2) : 'N/A'}"`,
-      `Linked AML alert,"${s.alertId}"`,
-      '',
-      'Grounds for suspicion',
-      `"${s.suspiciousActivity.replace(/"/g, '""')}"`,
-    ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `str-${s.reference.replace(/[^a-zA-Z0-9]+/g, '-')}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast.success('STR exported', { description: `CSV downloaded for ${s.reference} — handle under AML Act 1044 confidentiality.` });
-  };
-
   return (
     <div className="space-y-5">
       <div>
         <h2 className="flex items-center gap-2 text-lg font-semibold"><FileWarning className="h-5 w-5 text-amber-500" /> STR / SAR Register</h2>
-        <p className="text-xs text-muted-foreground">Confidential register of reports filed with FIC & BoG. Access restricted to Compliance & MLRO (audit.view).</p>
+        <p className="text-xs text-muted-foreground">Sample STR/SAR records only. Submission, acknowledgement and export are disabled until a verified regulatory workflow is available.</p>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -108,21 +80,7 @@ export function ComplianceStrReports() {
                     <p className="font-medium">{s.filedWith}</p>
                     <p className="font-mono text-muted-foreground">{s.reference}</p>
                   </div>
-                  <div className="flex gap-2">
-                    {s.status === 'draft' && (
-                      <Button size="sm" className="min-h-[38px] flex-1 bg-red-600 hover:bg-red-700 touch-manipulation" onClick={(e) => { e.stopPropagation(); updateSTRStatus(s.id, 'filed'); toast.success('STR submitted to FIC portal', { description: 'Acknowledgement expected within 3 working days.' }); }}>
-                        <Send className="mr-1.5 h-3.5 w-3.5" /> Submit
-                      </Button>
-                    )}
-                    {s.status === 'filed' && (
-                      <Button size="sm" variant="outline" className="min-h-[38px] flex-1 touch-manipulation" onClick={(e) => { e.stopPropagation(); updateSTRStatus(s.id, 'acknowledged'); toast.success('Marked as acknowledged by FIC'); }}>
-                        <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Mark Acknowledged
-                      </Button>
-                    )}
-                    <Button size="sm" variant="outline" className="min-h-[38px] flex-1 touch-manipulation" onClick={(e) => { e.stopPropagation(); download(s); }}>
-                      <Download className="mr-1.5 h-3.5 w-3.5" /> Export
-                    </Button>
-                  </div>
+                  <p className="text-xs text-muted-foreground">Illustrative status; no filing or acknowledgement verified.</p>
                 </CardContent>
               </Card>
             </motion.div>
@@ -133,7 +91,7 @@ export function ComplianceStrReports() {
       <Card className="border-l-4 border-blue-500">
         <CardContent className="p-4">
           <p className="text-xs text-blue-800 dark:text-blue-200">
-            <span className="font-semibold">Retention:</span> STR files and supporting evidence must be retained for 5 years (AML Act 1044 s.24). This register auto-locks each record after filing; corrections require a supplementary report.
+            <span className="font-semibold">Retention:</span> The preview is not an authorized filing register. Retention, access control, evidence integrity and regulatory requirements must be confirmed before real data is accepted.
           </p>
         </CardContent>
       </Card>
@@ -143,7 +101,7 @@ export function ComplianceStrReports() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>STR / SAR Detail</DialogTitle>
-            <DialogDescription>Confidential — {detail?.reference}</DialogDescription>
+            <DialogDescription>Synthetic example — {detail?.reference}</DialogDescription>
           </DialogHeader>
           {detail && (
             <div className="space-y-4">
@@ -188,11 +146,7 @@ export function ComplianceStrReports() {
                 <p className="text-xs text-muted-foreground">Linked records</p>
                 <p className="text-sm">Source AML alert: <span className="font-mono text-xs">{detail.alertId}</span></p>
               </div>
-              <DialogFooter>
-                <Button variant="outline" className="min-h-[40px] flex-1 touch-manipulation" onClick={() => download(detail)}>
-                  <Download className="mr-1.5 h-3.5 w-3.5" /> Export CSV
-                </Button>
-              </DialogFooter>
+
             </div>
           )}
         </DialogContent>
