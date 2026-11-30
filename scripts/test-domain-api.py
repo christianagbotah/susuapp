@@ -744,5 +744,14 @@ check('46c STATEMENT-CUSTOMER-DENIED',s==403)
 s,_=call('POST','/reconciliation/compare',kwesi_token,{'book':[{**row,'amountP':1.5}],'statement':[]})
 check('46d STATEMENT-INVALID-PRECISION',s==400)
 
+# Supplied balance roll-forward remains distinct from verified reconciliation.
+balance={'openingP':1000,'closingP':1100}
+s,r=call('POST','/reconciliation/compare',kwesi_token,{**comparison,'bookBalance':balance,'statementBalance':balance})
+check('47 BALANCE-ARITHMETIC-MATCHES-NOT-AUTHORIZED',s==200 and r.get('arithmeticStatus')=='all_supplied_arithmetic_matches' and r.get('authorization')=='not_authorized')
+s,r=call('POST','/reconciliation/compare',kwesi_token,{**comparison,'bookBalance':balance,'statementBalance':{'openingP':1000,'closingP':1101}})
+check('47b CLOSING-BALANCE-DIFFERENCE',s==200 and r.get('arithmeticStatus')=='requires_resolution' and r['statementBalance']['varianceP']==1)
+s,_=call('POST','/reconciliation/compare',kwesi_token,{**comparison,'bookBalance':balance})
+check('47c BOTH-BALANCE-SOURCES-REQUIRED',s==400)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

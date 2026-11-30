@@ -10,3 +10,12 @@ export function matchStatement(book:EvidenceRow[],statement:EvidenceRow[]){
  const net=(rows:EvidenceRow[])=>rows.reduce((n,r)=>n+(r.direction==='in'?r.amountP:-r.amountP),0);
  return {status:'candidate_matches_only',authorization:'not_authorized',bookCount:book.length,statementCount:statement.length,candidates,unresolved,bookNetP:net(book),statementNetP:net(statement),differenceP:net(book)-net(statement),limitations:['Exact reference, date, direction and amount comparison only.','No opening or closing balance verification, settlement confirmation, adjustment or posting.','Duplicate references remain unresolved even if aggregate amounts match.']};
 }
+
+export type BalanceEvidence={openingP:number;closingP:number};
+/** Independently supplied balance evidence, arithmetic only. A valid roll-forward is not authentication. */
+export function compareBalanceEvidence(book:EvidenceRow[],statement:EvidenceRow[],bookBalance:BalanceEvidence,statementBalance:BalanceEvidence){
+ const result=matchStatement(book,statement);
+ const inspect=(e:BalanceEvidence,netP:number)=>{if(!e||![e.openingP,e.closingP].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<=2147483647))throw new RangeError('Unsupported opening or closing balance');const expectedClosingP=e.openingP+netP;if(!Number.isSafeInteger(expectedClosingP))throw new RangeError('Balance arithmetic out of range');return {...e,expectedClosingP,varianceP:e.closingP-expectedClosingP,rollForwardMatches:e.closingP===expectedClosingP};};
+ const b=inspect(bookBalance,result.bookNetP),s=inspect(statementBalance,result.statementNetP);const openingDifferenceP=b.openingP-s.openingP,closingDifferenceP=b.closingP-s.closingP;
+ return {...result,bookBalance:b,statementBalance:s,openingDifferenceP,closingDifferenceP,arithmeticStatus:b.rollForwardMatches&&s.rollForwardMatches&&openingDifferenceP===0&&closingDifferenceP===0&&result.unresolved.length===0?'all_supplied_arithmetic_matches':'requires_resolution',limitations:[...result.limitations,'Opening and closing balances are supplied evidence, not authenticated bank statements. Arithmetic matching is not approval or proof of completeness.']};
+}
