@@ -660,5 +660,13 @@ check('40f MONTH-REVIEW-RESOLVES-SALARY-CHANGE',s==200 and r.get('blockedCount')
 s,r=call('GET','/payroll/runs/'+vol_id+'/payslips/'+employee['id'],kwesi_token)
 check('40g HISTORICAL-VOLUNTARY-PAYROLL-PRESERVED',s==200 and r.get('netP')==414737)
 
+# Read-only chart candidates, not posted balances.
+s,r=call('GET','/accounting/catalog',kwesi_token)
+check('41 ACCOUNT-CATALOG-PROPOSED',s==200 and r.get('authorization')=='not_authorized' and any(a['code']=='2010' and a['type']=='liability' and a['normalSide']=='credit' for a in r.get('accounts',[])))
+s,_=call('GET','/accounting/catalog',ama_token)
+check('41b ACCOUNT-CATALOG-CUSTOMER-DENIED',s==403)
+s,r=call('GET','/payroll/runs/'+vol_id+'/accrual-preview',kwesi_token)
+check('41c VOLUNTARY-CANDIDATE-MAPPING',s==200 and any(l.get('candidateAccount',{}).get('code')=='2080' and l['amountP']==55000 for l in r.get('lines',[])))
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
