@@ -90,3 +90,7 @@ upload/
 /apps/mobile-native/dist-ios/
 /apps/mobile-native/android/
 /apps/mobile-native/ios/
+
+/apps/desktop-native/dist/
+/apps/desktop-native/src-tauri/target/
+/apps/desktop-native/src-tauri/gen/
