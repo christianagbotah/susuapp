@@ -2,6 +2,25 @@
 
 Release policy: no real funds, live credentials or real customer identity data until all production gates pass. Keep public repo free of credentials and operational findings. Coordinate via review branches; never overwrite concurrent agent work.
 
+## Active commercial execution sequence (updated 2026-11-30)
+
+The original checkboxes below are broad requirements, not completed tasks. Use this dependency-ordered register to resume work; mark a commercial requirement complete only with end-to-end evidence. Independent native feature expansion stays deferred by owner instruction.
+
+| Order | Workstream | Verified foundation / remaining acceptance |
+| --- | --- | --- |
+| 1 | QA deployment and recovery | Verified artifact deployment, additive migration and exact SQLite backup evidence; maintain release integrity and monitoring. |
+| 2 | CI security | Compatible framework/API updates committed; remaining high advisories and tracked-history scan require acceptance. New separate commercial-security workflow must pass before commercial release. |
+| 3 | PostgreSQL | Migrations, isolated restore, transfer and privilege drift tests passed; dedicated VPS database/role provisioning requires authorized administrator access. No shared cluster changes. |
+| 4 | Administrator security | Revocable sessions and login throttling foundation; verified non-demo admin, durable account lifecycle, institutional/branch permissions and protected secrets still required. |
+| 5 | Treasury / Hubtel | Correct credential schema and readiness UI deployed. Secure configuration, provider contract integration, independently verified settlement/refunds and merchant permissions remain unresolved; no live operations. |
+| 6 | Accounting | Draft catalog/reviews, manual journal controls, comparison/review evidence; authoritative posting, opening balances, period locks, ledger reports and financial statements remain outstanding. |
+| 7 | Lending | Exact quote and receipt-linked schedule, contractual aging; approved credit policy, affordability, early settlement, write-off and broader acceptance remain outstanding. |
+| 8 | Savings / susu | Membership-linked synthetic contributions, cycle review and payout evidence; onboarding, individual savings, agent/teller custody, actual settlements and reconciliation remain outstanding. |
+| 9 | Payroll | Draft effective-dated staff/tax/pension evidence, run review and proposed accrual; source-linked journal posting, statutory remittance, salary settlement and professional review outstanding. |
+| 10 | KYC and compliance | Sample filing and acknowledgement actions retired; verified provider, consent, protected evidence, AML case management, regulator reporting/acceptance outstanding. |
+| 11 | Commercial UAT | Verified staging credentials/database, recovery drills, security and accountant/compliance sign-off; do not expose real customers before completion. |
+| 12 | Native mobile / desktop | Existing QA build evidence retained; independent full role parity, offline sync, device acceptance and signing explicitly deferred until core web/API financial acceptance. |
+
 ## P0 — financial safety and security
 - [ ] Verify atomic ledger postings, wallet movements, contribution and payout flows, loan repayment, reversal, reconciliation and concurrent retries.
 - [ ] Implement idempotency, membership and institution/branch isolation, maker-checker approval and strict actor permissions.
@@ -341,3 +360,4 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Dependency remediation checkpoint
 - Apply compatible audited framework and API dependency updates, aligning Prisma client/CLI within existing major. Isolated candidate audit: API 8 to 4 reported package advisories; web 112 to 54 advisory entries, critical 5 to 0. Residual high advisories require further remediation and commercial security acceptance. No forced major version upgrade; full CI required before any deployment. Do not publish detailed operational vulnerability findings.
+- Add separate commercial dependency and tracked-history secret acceptance checks. Report counts or generic failure only, no raw findings, no provider credentials. Separate from synthetic QA build so passing QA CI never implies commercial security certification.
