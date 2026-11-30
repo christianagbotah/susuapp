@@ -527,6 +527,7 @@ model Tier3Election {
   staff PayrollStaff @relation(fields:[staffId],references:[id])
   scheme Tier3Scheme? @relation(fields:[schemeId],references:[id])
   review Tier3ElectionReview?
+  periodReviews Tier3PeriodReview[]
   @@unique([staffId,effectiveMonth])
   @@index([schemeId,memberReference])
 }
@@ -553,4 +554,20 @@ model Tier3ElectionReview {
   basicP Int?
   capP Int?
   election Tier3Election @relation(fields:[electionId],references:[id])
+}
+
+// Month-specific reaffirmation of a previously reviewed election. Original evidence retained.
+model Tier3PeriodReview {
+  id String @id @default(cuid())
+  electionId String
+  period String
+  decision String
+  evidenceReference String
+  note String
+  reviewedBy String
+  reviewedAt DateTime @default(now())
+  basicP Int
+  capP Int
+  election Tier3Election @relation(fields:[electionId],references:[id])
+  @@unique([electionId,period])
 }

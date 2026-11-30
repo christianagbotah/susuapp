@@ -641,5 +641,24 @@ check('39 REMITTANCE-DETAIL-RECONCILES',s==200 and r.get('authorization')=='not_
 s,_=call('GET','/payroll/runs/'+vol_id+'/remittance-detail',ama_token)
 check('39b REMITTANCE-CUSTOMER-DENIED',s==403)
 
+# Reaffirmation is month-specific, preserves historical payroll and cannot override a later stop.
+s,registry=call('GET',base,daniel_token)
+sep=next(v for st in registry['staff'] if st['id']==employee['id'] for v in st['salaries'] if v['effectiveMonth']=='2026-09')
+s,_=call('POST',base+'/salary-amendments',daniel_token,{'salaryVersionId':sep['id'],'basicP':460000,'housingP':60000,'transportP':40000,'otherCashP':20000,'reason':'Synthetic salary correction for review'})
+check('40 VOLUNTARY-SALARY-CORRECTED',s==201)
+s,r=call('GET',t3+'/period-readiness?period=2026-11',kwesi_token)
+check('40b STALE-VOLUNTARY-REVIEW',s==200 and r.get('blockedCount')==1 and r.get('candidateCount')==0)
+period_review={**review,'period':'2026-11'}
+s,r=call('POST',t3+'/elections/'+election_id+'/period-review',kwesi_token,period_review)
+check('40c MONTH-REVIEW-RECORDED',s==200 and r.get('basicP')==460000 and r.get('authorization')=='not_authorized')
+s,_=call('POST',t3+'/elections/'+election_id+'/period-review',kwesi_token,period_review)
+check('40d DUPLICATE-MONTH-REVIEW-DENIED',s==409)
+s,_=call('POST',t3+'/elections/'+election_id+'/period-review',kwesi_token,{**period_review,'period':'2026-12'})
+check('40e SUPERSEDED-ELECTION-DENIED',s==409)
+s,r=call('GET',t3+'/period-readiness?period=2026-11',kwesi_token)
+check('40f MONTH-REVIEW-RESOLVES-SALARY-CHANGE',s==200 and r.get('blockedCount')==0 and r.get('candidateCount')==1)
+s,r=call('GET','/payroll/runs/'+vol_id+'/payslips/'+employee['id'],kwesi_token)
+check('40g HISTORICAL-VOLUNTARY-PAYROLL-PRESERVED',s==200 and r.get('netP')==414737)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
