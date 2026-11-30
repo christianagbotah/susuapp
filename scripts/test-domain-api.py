@@ -562,5 +562,11 @@ if os.getenv('ISUSU_CI_POSTGRES_RACES')=='1':
     successors=[v for v in r if v.get('supersedesId')==old_id] if s==200 and isinstance(r,list) else []
     check('31g CONCURRENT-ONE-PERSISTED-SUCCESSOR',len(successors)==1 and successors[0]['id']==new_id and successors[0]['status']=='reviewed')
 
+# Read-only payroll accrual classifications reconcile with the saved payroll.
+s,r=call('GET','/payroll/runs/'+run_id+'/accrual-preview',kwesi_token)
+check('33 PAYROLL-ACCRUAL-PROPOSAL',s==200 and r.get('status')=='proposal_not_posted' and r.get('debitP')==628500 and r.get('creditP')==628500 and len(r.get('lines',[]))==6)
+s,_=call('GET','/payroll/runs/'+run_id+'/accrual-preview',ama_token)
+check('33b ACCRUAL-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

@@ -9,6 +9,7 @@ import {Roles} from '../../common/decorators/roles.decorator';
 import {CurrentUser} from '../../common/decorators/current-user.decorator';
 import {JwtPayload} from '../../data/types';
 import {draftPensionReport} from './tier2-report';
+import {draftAccrual} from './draft-accrual';
 import {statutorySummary} from './statutory-summary';
 import {draftPayslip,PayrollSnapshot} from './draft-payslip';
 import {payrollPolicy} from './payroll-calculation';
@@ -29,6 +30,8 @@ export class PayrollRunController {
  async list(){const [originals,corrections]=await Promise.all([prisma.payrollDraftRun.findMany(),prisma.payrollDraftCorrection.findMany()]);const superseded=new Set(corrections.map(c=>c.supersedesId));return [...originals.map(r=>({...r,revision:1,rootId:r.id,supersedesId:null})),...corrections].sort((a,b)=>b.period.localeCompare(a.period)||b.revision-a.revision).map(({snapshotJson,reviewNote,...r})=>({...r,superseded:superseded.has(r.id)}));}
  @Get(':id') @Roles('admin','accountant')
  async detail(@Param('id') id:string){const r=await findRun(prisma,id);if(!r)throw new NotFoundException('Draft run not found');const {snapshotJson,...meta}=r;return {...meta,snapshot:JSON.parse(snapshotJson)};}
+ @Get(':id/accrual-preview') @Roles('admin','accountant')
+ async accrual(@Param('id') id:string){const run=await findRun(prisma,id);if(!run)throw new NotFoundException('Draft run not found');try{return draftAccrual(JSON.parse(run.snapshotJson) as PayrollSnapshot,run);}catch{throw new BadRequestException('Proposed payroll accrual requires reconciliation');}}
  @Get(':id/statutory-summary') @Roles('admin','accountant')
  async statutory(@Param('id') id:string){const run=await findRun(prisma,id);if(!run)throw new NotFoundException('Draft run not found');try{return statutorySummary(JSON.parse(run.snapshotJson) as PayrollSnapshot,run);}catch{throw new BadRequestException('Statutory calculations require reconciliation');}}
  @Get(':id/payslips/:staffId') @Roles('admin','accountant')
