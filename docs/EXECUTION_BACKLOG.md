@@ -248,3 +248,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 - Add browser fixture coverage for the new accounting catalog, Tier 3 registry and funded payout review dialogs across admin/accountant/treasurer at 360 and 430 px. Explicit fixture responses exercise populated records and verify modal geometry, not real authentication or settlement.
 - Source-linked payroll accrual posting execution was blocked; no source edits applied. Do not represent draft accruals as posted entries. The earlier reviewed chart and synthetic payout work remain separate.
+
+### Reconciliation presentation safeguard
+- Removed sample bank/MoMo reconciliation's local Match & Post action and success claim. Store resolution no-op; sample figures and status clearly labeled; narrow browser test checks absence of posting controls. Actual statement import, proof matching, adjustment authorization and reconciled financial reports remain outstanding.

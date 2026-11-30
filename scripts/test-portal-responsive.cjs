@@ -74,6 +74,7 @@ const roles = [
       if(i>0) await page.getByRole('button',{name:'Open menu'}).click();
       await menu.getByRole('button',{name:labels[i],exact:true}).click(); await menu.waitFor({state:'hidden'});
       await check(labels[i]);await newReviewDialogs();
+      if(role==='accountant'&&/reconciliation/i.test(labels[i])) {await page.getByText('Sample reconciliation records only.',{exact:false}).waitFor();await page.getByRole('button',{name:'View Items',exact:true}).first().click();const modal=page.getByRole('dialog');await modal.waitFor();assert.equal(await modal.getByRole('button',{name:'Match & Post',exact:true}).count(),0,'Sample reconciliation must never post');await modal.getByRole('button',{name:'Close',exact:true}).last().click();await modal.waitFor({state:'hidden'});count++;}
       if(role==='accountant'&&/statement/i.test(labels[i])) {await page.getByText('Sample statement previews only.',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Finalize',exact:true}).count(),0,'Sample statements must not be finalized');}
       if(role==='admin'&&labels[i]==='Agents') {await page.getByRole('button',{name:'View Profile',exact:true}).last().click(); await dialog('Agent Profile');}
     }

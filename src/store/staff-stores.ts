@@ -652,17 +652,8 @@ export const useAccountantStore = create<AccountantState>()(
       },
       // Sample statements cannot be finalized without authoritative server approval.
       finalizeStatement: () => undefined,
-      resolveUnmatched: (recId, description) => set((s) => ({
-        reconciliations: s.reconciliations.map((r) =>
-          r.id === recId
-            ? {
-                ...r,
-                unmatchedItems: r.unmatchedItems.filter((i) => i.description !== description),
-                status: r.unmatchedItems.length <= 1 ? 'reconciled' : r.status,
-              }
-            : r
-        ),
-      })),
+      // Sample statement items cannot be resolved or posted locally.
+      resolveUnmatched: () => undefined,
     }),
     { name: 'isusupro-acc' }
   )

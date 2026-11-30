@@ -7,9 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { toast } from 'sonner';
 import { motion } from 'framer-motion';
-import { Scale, CheckCircle2, AlertTriangle, ArrowRightLeft, Landmark, Smartphone } from 'lucide-react';
+import { Scale, CheckCircle2, AlertTriangle, Landmark, Smartphone } from 'lucide-react';
 import type { BankReconciliation } from '@/lib/types';
 
 const sourceIcon = (source: string) =>
@@ -24,7 +23,7 @@ const statusBadge = (s: BankReconciliation['status']) => ({
 }[s]);
 
 export function AccountantReconciliation() {
-  const { reconciliations, resolveUnmatched } = useAccountantStore();
+  const { reconciliations } = useAccountantStore();
   const [detail, setDetail] = useState<BankReconciliation | null>(null);
 
   const withVariance = reconciliations.filter(r => r.status === 'variance');
@@ -32,8 +31,8 @@ export function AccountantReconciliation() {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><Scale className="h-5 w-5 text-slate-600 dark:text-slate-300" /> Bank & MoMo Reconciliation — October 2026</h2>
-        <p className="text-xs text-muted-foreground">Match book balances to bank/telecel statements. All Ghana float accounts reconciled daily.</p>
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><Scale className="h-5 w-5 text-slate-600 dark:text-slate-300" /> Bank & MoMo Reconciliation — sample</h2>
+        <p className="text-xs text-muted-foreground">Sample reconciliation records only. No bank or mobile money statement has been verified and no accounting entries are posted from this screen.</p>
       </div>
 
       {withVariance.length > 0 && (
@@ -41,7 +40,7 @@ export function AccountantReconciliation() {
           <CardContent className="flex items-start gap-2 p-3.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
             <p className="text-xs text-amber-800 dark:text-amber-200">
-              {withVariance.length} account(s) with unresolved variance — {withVariance.map(r => r.source).join(', ')}. Resolve before the mid-month close.
+              {withVariance.length} account(s) with unresolved variance — {withVariance.map(r => r.source).join(', ')}. Illustrative differences only; not actual account balances.
             </p>
           </CardContent>
         </Card>
@@ -56,7 +55,7 @@ export function AccountantReconciliation() {
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center justify-between gap-2 text-sm font-semibold">
                     <span className="flex min-w-0 items-center gap-2">{sourceIcon(r.source)} <span className="truncate">{r.source}</span></span>
-                    <Badge className={`shrink-0 text-[10px] ${statusBadge(r.status)}`}>{r.status.replace('_', ' ')}</Badge>
+                    <Badge className={`shrink-0 text-[10px] ${statusBadge(r.status)}`}>Sample {r.status.replace('_', ' ')}</Badge>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -81,7 +80,7 @@ export function AccountantReconciliation() {
                     </Button>
                     {r.unmatchedItems.length === 0 && (
                       <Button size="sm" variant="ghost" className="min-h-[40px] flex-1 text-emerald-600 touch-manipulation" disabled>
-                        <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Clean
+                        <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Sample match
                       </Button>
                     )}
                   </div>
@@ -97,12 +96,12 @@ export function AccountantReconciliation() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{detail?.source}</DialogTitle>
-            <DialogDescription>{detail?.period} — unmatched items</DialogDescription>
+            <DialogDescription>{detail?.period} — sample unmatched items</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             {detail?.unmatchedItems.length === 0 && (
               <p className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
-                <CheckCircle2 className="h-5 w-5 text-emerald-500" /> Fully reconciled.
+                <CheckCircle2 className="h-5 w-5 text-emerald-500" /> Sample contains no unmatched items.
               </p>
             )}
             {detail?.unmatchedItems.map(item => (
@@ -116,18 +115,7 @@ export function AccountantReconciliation() {
                     {item.type === 'debit' ? '−' : '+'}{formatGHS(item.amount)}
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full min-h-[38px] touch-manipulation"
-                  onClick={() => {
-                    resolveUnmatched(detail.id, item.description);
-                    toast.success('Item matched & posted', { description: `${item.description} reconciled against book balance.` });
-                    setDetail(null);
-                  }}
-                >
-                  <ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" /> Match & Post
-                </Button>
+                <p className="text-xs text-muted-foreground">Illustrative item — matching and posting require verified statement evidence.</p>
               </div>
             ))}
           </div>
