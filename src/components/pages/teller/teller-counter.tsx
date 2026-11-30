@@ -1,5 +1,7 @@
 'use client';
 
+import { DocumentActions } from '@/components/shared/document-actions';
+
 import { useState } from 'react';
 import { useTellerStore } from '@/store/staff-stores';
 import { formatGHS, generateReference, getInitials } from '@/lib/formatters';
@@ -284,7 +286,7 @@ export function TellerCounter() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Customer Receipt</DialogTitle>
-            <DialogDescription>Official counter receipt — duplicate copy for branch records.</DialogDescription>
+            <DialogDescription>Sample counter receipt — not proof of a transaction.</DialogDescription>
           </DialogHeader>
           {receiptTx && (() => {
             const meta = typeMeta[receiptTx.type];
@@ -317,7 +319,10 @@ export function TellerCounter() {
                     <div className="flex justify-between border-t pt-1.5 font-semibold"><span>Total</span><span className="text-emerald-600 dark:text-emerald-400">{formatGHS(receiptTx.amount)}</span></div>
                   </div>
                 </div>
-                <p className="text-xs text-muted-foreground">Issued by {user.name} · Makola Branch — receipt sent to customer by SMS.</p>
+                <p className="text-xs text-muted-foreground">Sample issuer: {user.name} · Makola Branch. SMS delivery is not verified.</p>
+                <DocumentActions title="Counter Receipt" rows={[
+                  ['Reference', receiptTx.reference], ['Customer', receiptTx.customerName], ['Service type', meta.label], ['Channel', channelLabel[receiptTx.channel]], ['Queue', `#${receiptTx.queueNo}`], ['Sample timestamp', `${receiptTx.time} · 25 Oct 2026`], ['Amount', formatGHS(receiptTx.amount)], ['Fee', formatGHS(0)], ['Total', formatGHS(receiptTx.amount)], ['Sample issuer', user.name]
+                ]} />
               </div>
             );
           })()}

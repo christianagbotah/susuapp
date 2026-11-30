@@ -74,6 +74,16 @@ const roles = [
       }
     };
     await check('dashboard');await newReviewDialogs();
+    if(role==='admin'){
+      await page.getByRole('button',{name:'Notifications',exact:true}).click();
+      const drawer=page.getByRole('dialog',{name:'Notifications',exact:true});await drawer.waitFor();
+      const scroll=drawer.getByTestId('notification-scroll');await scroll.waitFor();
+      const geometry=await scroll.evaluate(el=>({scroll:el.scrollWidth,client:el.clientWidth,right:el.getBoundingClientRect().right,viewport:window.innerWidth}));
+      assert.ok(geometry.scroll<=geometry.client+1,'Notification content must not horizontally overflow');
+      assert.ok(geometry.viewport-geometry.right>=6,'Notification drawer must leave right margin');
+      await drawer.getByRole('button',{name:'Close notifications'}).click();await drawer.waitFor({state:'hidden'});
+    }
+
     if(['admin','accountant','compliance_officer'].includes(role)){await page.getByRole('button',{name:'Load portfolio monitoring',exact:true}).click();await page.getByText('Partial coverage — 1 excluded',{exact:true}).waitFor();await page.getByText('missing contract evidence: 1',{exact:true}).waitFor();await page.getByText('91+ days',{exact:true}).waitFor();await check('populated contractual loan aging');}
 
     if(role==='admin') {await page.getByRole('button',{name:'View Tema Community branch details'}).click(); await dialog('Branch Details');}
@@ -85,6 +95,19 @@ const roles = [
       if(i>0) await page.getByRole('button',{name:'Open menu'}).click();
       await menu.getByRole('button',{name:labels[i],exact:true}).click(); await menu.waitFor({state:'hidden'});
       await check(labels[i]);await newReviewDialogs();
+      if(role==='admin'&&/^payroll$/i.test(labels[i])){
+        await page.getByRole('tab',{name:'Payslips',exact:true}).click();
+        await page.getByRole('button',{name:'View Details',exact:true}).first().click();
+        const modal=page.getByRole('dialog',{name:'Payslip Details'});await modal.waitFor();
+        await page.evaluate(()=>{window.print=()=>{const doc=document.querySelector('.isusu-print-document');window.__printEvidence={text:doc?.textContent,active:document.body.classList.contains('isusu-print-active')};window.dispatchEvent(new Event('afterprint'));};});
+        await modal.getByRole('button',{name:'Print',exact:true}).click();
+        const printed=await page.evaluate(()=>window.__printEvidence);assert.ok(printed.active);assert.match(printed.text,/SAMPLE \/ QA COPY/);assert.match(printed.text,/Gross pay/);assert.match(printed.text,/Net pay/);
+        assert.equal(await page.locator('.isusu-print-document').count(),0);
+        const [download]=await Promise.all([page.waitForEvent('download'),modal.getByRole('button',{name:'Download PDF',exact:true}).click()]);
+        assert.match(download.suggestedFilename(),/payslip-sample\.pdf$/);const file=await download.path();assert.ok(file);assert.equal(require('node:fs').readFileSync(file).subarray(0,5).toString(),'%PDF-');
+        await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});
+      }
+
       if(role==='accountant'&&/reconciliation/i.test(labels[i])) {await page.getByText('Sample reconciliation records only.',{exact:false}).waitFor();await page.getByRole('button',{name:'View Items',exact:true}).first().click();const modal=page.getByRole('dialog');await modal.waitFor();assert.equal(await modal.getByRole('button',{name:'Match & Post',exact:true}).count(),0,'Sample reconciliation must never post');await modal.getByRole('button',{name:'Close',exact:true}).last().click();await modal.waitFor({state:'hidden'});count++;await page.getByRole('button',{name:'Open statement comparison',exact:true}).click();const compare=page.getByRole('dialog');await compare.getByRole('button',{name:'Load synthetic example'}).click();await compare.getByRole('button',{name:'Compare evidence',exact:true}).click();await compare.getByText('1 candidate matches · 1 unresolved references',{exact:true}).waitFor();assert.equal(await compare.getByText('QA-002 · amount mismatch',{exact:false}).count(),1);await compare.getByText('Supplied arithmetic requires resolution',{exact:true}).waitFor();await dialog('Compare statement rows','Synthetic comparison only; no settlement or posting.');count++;}
       if(role==='accountant'&&/statement/i.test(labels[i])) {await page.getByText('Sample statement previews only.',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Finalize',exact:true}).count(),0,'Sample statements must not be finalized');}
       if(role==='compliance_officer'&&/AML|STR|BoG/i.test(labels[i])){

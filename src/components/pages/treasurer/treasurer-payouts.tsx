@@ -1,4 +1,6 @@
 'use client';
+
+import { DocumentActions } from '@/components/shared/document-actions';
 import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
 
 import { useState } from 'react';
@@ -460,6 +462,16 @@ export function TreasurerPayouts() {
               <DialogFooter>
                 <Button variant="outline" className="min-h-[44px] touch-manipulation" onClick={() => setReceiptDialogId(null)}>Close</Button>
               </DialogFooter>
+              <DocumentActions title="Payout Receipt" rows={[
+                  ['Receipt reference', receiptPayout.id.toUpperCase()],
+                  ['Member', receiptPayout.memberName],
+                  ['Group', receiptPayout.groupName],
+                  ['Amount', formatGHS(receiptPayout.amount)],
+                  ['Method', receiptPayout.disbursementMethod === 'momo' ? 'Mobile Money' : 'Bank Transfer'],
+                  ['Destination', receiptPayout.momoNumber],
+                  ['Date', formatDate(receiptPayout.payoutDate)],
+                  ['Round', receiptPayout.round]
+                ]} />
             </div>
           )}
         </DialogContent>

@@ -476,3 +476,18 @@ input, textarea, select {
   }
   .isusu-page-content :where([data-slot="card-title"], [data-slot="card-description"]) { overflow-wrap: anywhere; }
 }
+
+/* Selected-document printing: never print the dashboard, overlay or other records. */
+.isusu-print-document { display: none; }
+@media print {
+  body.isusu-print-active { overflow: visible !important; height: auto !important; color: #17251e !important; background: white !important; }
+  body.isusu-print-active > :not(.isusu-print-document) { display: none !important; }
+  body.isusu-print-active > .isusu-print-document { display: block !important; position: static !important; margin: 0; padding: 12mm; font: 11pt system-ui, sans-serif; color: #17251e; background: white; }
+  .isusu-print-document h1 { font-size: 22pt; font-weight: 700; color: #08784d; }
+  .isusu-print-document h2 { font-size: 16pt; font-weight: 700; }
+  .isusu-print-document p { color: #9a3412; margin: 4mm 0; }
+  .isusu-print-document table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .isusu-print-document tr { break-inside: avoid; }
+  .isusu-print-document th, .isusu-print-document td { border-bottom: 1px solid #d9e0dc; text-align: left; vertical-align: top; padding: 2mm; overflow-wrap: anywhere; }
+  .isusu-print-document th { width: 42%; font-weight: 600; }
+}

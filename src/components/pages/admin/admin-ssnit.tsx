@@ -1,4 +1,6 @@
 'use client';
+
+import { DocumentActions } from '@/components/shared/document-actions';
 import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState, useMemo } from 'react';
@@ -875,6 +877,18 @@ export function AdminSSNIT() {
                   Keep this receipt for your records. Contact SSNIT if there are discrepancies.
                 </p>
               </div>
+              <DocumentActions title="SSNIT Sample Record" rows={[
+                  ['Period', receiptFiling.period],
+                  ['Sample receipt number', receiptFiling.ssnitReceiptNumber],
+                  ['Reference', receiptFiling.reference],
+                  ['Employees', receiptFiling.totalEmployees],
+                  ['Filing date', formatDate(receiptFiling.filingDate)],
+                  ['Payment date', receiptFiling.paymentDate ? formatDate(receiptFiling.paymentDate) : 'N/A'],
+                  ['Employee contributions', formatGHS(receiptFiling.totalEmployeeContributions)],
+                  ['Employer contributions', formatGHS(receiptFiling.totalEmployerContributions)],
+                  ['Tier 2', formatGHS(receiptFiling.totalTier2)],
+                  ['Sample total', formatGHS(receiptFiling.grandTotal)]
+                ]} />
             </div>
           )}
         </DialogContent>

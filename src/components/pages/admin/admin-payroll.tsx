@@ -1,4 +1,6 @@
 'use client';
+
+import { DocumentActions } from '@/components/shared/document-actions';
 import {Tier3Registry} from '@/components/pages/shared/tier3-registry';
 import {Tier3Estimate} from '@/components/pages/shared/tier3-estimate';
 import {StatementComparison} from '@/components/pages/shared/statement-comparison';
@@ -880,6 +882,34 @@ export function AdminPayroll() {
           </DialogHeader>
           {selectedPayslip && (
             <div className="space-y-5">
+              <DocumentActions title="Payslip" rows={[
+                  ['Employee', selectedPayslip.employeeName],
+                  ['Position', selectedPayslip.position],
+                  ['Department', selectedPayslip.department],
+                  ['Period', selectedPayslip.period],
+                  ['Pay date', formatDate(selectedPayslip.payDate)],
+                  ['Sample status', selectedPayslip.status],
+                  ['Basic salary', formatGHS(selectedPayslip.basicSalary)],
+                  ['Housing allowance', formatGHS(selectedPayslip.housingAllowance)],
+                  ['Transport allowance', formatGHS(selectedPayslip.transportAllowance)],
+                  ['Other allowances', formatGHS(selectedPayslip.otherAllowances)],
+                  ['Overtime', formatGHS(selectedPayslip.overtimePay)],
+                  ['Bonus', formatGHS(selectedPayslip.bonus)],
+                  ['Gross pay', formatGHS(selectedPayslip.grossPay)],
+                  ['SSNIT employee (sample)', formatGHS(selectedPayslip.ssnitEmployee)],
+                  ['Tier 2 employee (sample)', formatGHS(selectedPayslip.tier2Employee)],
+                  ['PAYE', formatGHS(selectedPayslip.payeTax)],
+                  ['NHF deduction (sample)', formatGHS(selectedPayslip.nhfDeduction)],
+                  ['Other deductions', formatGHS(selectedPayslip.otherDeductions)],
+                  ['Loan deduction', formatGHS(selectedPayslip.loanDeduction)],
+                  ['Total deductions', formatGHS(selectedPayslip.totalDeductions)],
+                  ['Net pay', formatGHS(selectedPayslip.netPay)],
+                  ['SSNIT employer (sample)', formatGHS(selectedPayslip.ssnitEmployer)],
+                  ['Tier 2 employer (sample)', formatGHS(selectedPayslip.tier2Employer)],
+                  ['Employer contributions', formatGHS(selectedPayslip.ssnitEmployer + selectedPayslip.tier2Employer)],
+                  ['Total cost to company', formatGHS(selectedPayslip.grossPay + selectedPayslip.ssnitEmployer + selectedPayslip.tier2Employer)]
+                ]} />
+
               {/* Employee Info Header */}
               <div className="flex items-center gap-3">
                 <Avatar className="h-12 w-12">

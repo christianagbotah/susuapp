@@ -9,7 +9,6 @@ import { MobileDrawer } from '@/components/shared/mobile-components';
 import { formatTimeAgo } from '@/lib/formatters';
 import { staffNotifications } from '@/lib/staff-data';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import {
   Bell,
@@ -397,11 +396,11 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
   }, [portal]);
 
   return (
-    <MobileDrawer open={open} onClose={onClose} side="right" title="Notifications" className="max-w-[480px]">
-      <div className="flex h-full flex-col overflow-hidden">
+    <MobileDrawer open={open} onClose={onClose} side="right" title="Notifications" className="right-2 sm:right-3 top-2 bottom-2 w-[calc(100%_-_1rem)] sm:w-[calc(100%_-_1.5rem)] max-w-[480px] rounded-xl overflow-hidden">
+      <div className="flex h-full w-full min-w-0 flex-col overflow-hidden">
         {/* ---- Header ---- */}
-        <div className="flex items-center justify-between border-b px-4 py-3 shrink-0">
-          <div className="flex items-center gap-2.5">
+        <div className="flex items-center justify-between gap-2 border-b px-4 py-3 shrink-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <Bell className="h-5 w-5 text-primary" />
             <h2 className="text-lg font-semibold">Notifications</h2>
             {unreadCount > 0 && (
@@ -412,7 +411,7 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
           </div>
           <button
             onClick={onClose}
-            className="touch-target flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-muted"
+            className="touch-target flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-muted"
             aria-label="Close notifications"
           >
             <X className="h-5 w-5" />
@@ -435,7 +434,7 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
         )}
 
         {/* ---- Notification list ---- */}
-        <ScrollArea className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain" data-testid="notification-scroll">
           {displayNotifications.length === 0 ? (
             /* Empty state */
             <div className="flex flex-col items-center justify-center px-4 py-20 text-center">
@@ -453,7 +452,7 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
             </div>
           ) : (
             /* Notification items */
-            <div className="py-1">
+            <div className="w-full min-w-0 py-1">
               {displayNotifications.map((notification) => {
                 const { icon: Icon, color, bg, label } = getNotificationTypeConfig(notification.type);
                 return (
@@ -461,7 +460,7 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
                     key={notification.id}
                     type="button"
                     onClick={() => handleNotificationClick(notification)}
-                    className={`w-full flex items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/50 cursor-pointer touch-manipulation ${
+                    className={`w-full min-w-0 flex items-start gap-2.5 pl-4 pr-5 py-3.5 text-left transition-colors hover:bg-muted/50 cursor-pointer touch-manipulation ${
                       !notification.read ? 'bg-muted/50 dark:bg-muted/30' : ''
                     }`}
                   >
@@ -475,9 +474,9 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
                     {/* Content */}
                     <div className="min-w-0 flex-1">
                       {/* Title row with badge and unread dot */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <p
-                          className={`text-sm truncate ${
+                          className={`min-w-0 max-w-full break-words [overflow-wrap:anywhere] text-sm ${
                             notification.read
                               ? 'font-medium text-muted-foreground'
                               : 'font-semibold text-foreground'
@@ -497,7 +496,7 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
                       </div>
 
                       {/* Message */}
-                      <p className="mt-0.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                      <p className="mt-0.5 break-words [overflow-wrap:anywhere] text-xs leading-relaxed text-muted-foreground">
                         {notification.message}
                       </p>
 
@@ -511,7 +510,7 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
               })}
             </div>
           )}
-        </ScrollArea>
+        </div>
       </div>
 
       {/* ---- Notification Detail Modal (portaled to <body> so it always layers above the drawer) ---- */}
@@ -550,7 +549,7 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
                       <Icon className={`h-5 w-5 ${color}`} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-base font-semibold leading-snug text-foreground">
+                      <h3 className="text-base font-semibold leading-snug break-words [overflow-wrap:anywhere] text-foreground">
                         {selectedNotification.title}
                       </h3>
                       <div className="mt-1 flex items-center gap-2">
@@ -580,7 +579,7 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
                     <div className="rounded-lg bg-muted/50 p-4">
                       <div className="flex items-start gap-2.5">
                         <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                        <p className="text-sm leading-relaxed text-foreground whitespace-pre-wrap">
+                        <p className="min-w-0 break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-foreground whitespace-pre-wrap">
                           {selectedNotification.message}
                         </p>
                       </div>

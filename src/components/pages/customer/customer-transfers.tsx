@@ -1,5 +1,7 @@
 'use client';
 
+import { DocumentActions } from '@/components/shared/document-actions';
+
 import { useState, useMemo } from 'react';
 import { useCustomerStore } from '@/store/app-store';
 import { formatGHS, formatDate, formatDateTime, formatPhoneGH, getStatusColor, getInitials } from '@/lib/formatters';
@@ -1116,6 +1118,17 @@ export function CustomerTransfers() {
                   <p className="font-mono text-xs">{detailTransfer.id}</p>
                 </div>
               </div>
+              <DocumentActions title="Transfer Receipt" rows={[
+                  ['Recipient', detailTransfer.recipientName],
+                  ['Recipient phone', formatPhoneGH(detailTransfer.recipientPhone)],
+                  ['Amount sent', formatGHS(detailTransfer.amount)],
+                  ['Date', formatDateTime(detailTransfer.date)],
+                  ['Status', getStatusText(detailTransfer.status)],
+                  ['Sender', detailTransfer.senderName],
+                  ['Reference', detailTransfer.reference],
+                  ['Note', detailTransfer.note],
+                  ['Transfer ID', detailTransfer.id]
+                ]} />
             </div>
           )}
         </DialogContent>
