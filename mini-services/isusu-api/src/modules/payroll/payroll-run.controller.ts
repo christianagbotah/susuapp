@@ -9,6 +9,7 @@ import {Roles} from '../../common/decorators/roles.decorator';
 import {CurrentUser} from '../../common/decorators/current-user.decorator';
 import {JwtPayload} from '../../data/types';
 import {draftPensionReport} from './tier2-report';
+import {verifyRunSnapshot} from './verify-run-snapshot';
 import {draftRemittance} from './draft-remittance';
 import {draftAccrual} from './draft-accrual';
 import {statutorySummary} from './statutory-summary';
@@ -78,11 +79,11 @@ export class PayrollRunController {
    const run=prior&&correction?await tx.payrollDraftCorrection.create({data:{...data,rootId:prior.rootId,supersedesId:prior.id,revision:prior.revision+1,correctionReason:correction.reason}}):await tx.payrollDraftRun.create({data});
    await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:prior?'payroll.run.correct':'payroll.run.prepare',entityType:'payroll_run',entityId:run.id,detail:JSON.stringify({supersedesId:prior?.id??null,authorization:'no financial posting'})}});
    return {id:run.id,period:run.period,status:run.status,revision:prior?prior.revision+1:1};
-  });}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new ConflictException('A draft already exists for this month');throw e;}
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('Payroll records changed or a draft already exists; reload before retrying');throw e;}
  }
  @Post(':id/review') @HttpCode(200) @Roles('accountant')
  async review(@Param('id') id:string,@CurrentUser() user:JwtPayload,@Body() dto:ReviewRunDto){
   const note=dto.note.trim();if(note.length<5)throw new BadRequestException('Enter a review note');
-  return prisma.$transaction(async tx=>{const r=await findRun(tx,id);if(!r)throw new NotFoundException('Draft run not found');if(r.preparedBy===user.sub)throw new ForbiddenException('Independent reviewer required');if(r.status!=='draft')throw new ConflictException('Run already reviewed');const data={status:dto.decision,reviewedBy:user.sub,reviewedAt:new Date(),reviewNote:note};const changed=r.kind==='original'?await tx.payrollDraftRun.updateMany({where:{id,status:'draft'},data}):await tx.payrollDraftCorrection.updateMany({where:{id,status:'draft'},data});if(changed.count!==1)throw new ConflictException('Run changed during review');await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'payroll.run.review',entityType:'payroll_run',entityId:id,detail:JSON.stringify({decision:dto.decision})}});return {id,status:dto.decision,authorization:'not_authorized_to_post_or_pay'};});
+  return prisma.$transaction(async tx=>{const r=await findRun(tx,id);if(!r)throw new NotFoundException('Draft run not found');if(r.preparedBy===user.sub)throw new ForbiddenException('Independent reviewer required');if(r.status!=='draft')throw new ConflictException('Run already reviewed');if(dto.decision==='reviewed'){try{verifyRunSnapshot(JSON.parse(r.snapshotJson),r);}catch{throw new BadRequestException('Saved payroll snapshot does not reconcile; reject and correct the draft');}}const data={status:dto.decision,reviewedBy:user.sub,reviewedAt:new Date(),reviewNote:note};const changed=r.kind==='original'?await tx.payrollDraftRun.updateMany({where:{id,status:'draft'},data}):await tx.payrollDraftCorrection.updateMany({where:{id,status:'draft'},data});if(changed.count!==1)throw new ConflictException('Run changed during review');await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'payroll.run.review',entityType:'payroll_run',entityId:id,detail:JSON.stringify({decision:dto.decision})}});return {id,status:dto.decision,authorization:'not_authorized_to_post_or_pay'};});
  }
 }
