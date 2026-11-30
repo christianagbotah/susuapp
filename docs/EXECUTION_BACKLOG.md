@@ -405,3 +405,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Pinned embedded harness successfully verified migrations 001–007. Extend harness to run the actual JavaScript provisioning orchestration and private report query over the embedded SQL state, including persisted stage claims and replay. No live provisioning or activation.
 
 - Implement a private, read-only HTML workspace administration report directly from the validated query adapter, with result-set counts, package/hosting/subscription and provisioning state, no scripts, forms, external calls or activation. Unit tests and embedded SQL integration assertions added. This is not an authenticated live back-office web service.
+
+- Add restricted read-only private report connection and DBA grant preflight: fixed local database/role, protected password-file slot, bounded parameterized inventory, read-only transaction, no arbitrary SQL, private HTML output, no public endpoint. Two mock connector tests. Actual role creation, grants and connection remain unverified because dedicated PostgreSQL administration is outstanding.
