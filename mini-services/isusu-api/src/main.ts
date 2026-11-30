@@ -3,10 +3,19 @@ import { NestFactory } from '@nestjs/core';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import {deploymentBoundary,verifyPostgresBoundary,RoleProof} from './config/institution-boundary';
+import {prisma} from './data/persistence';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap() {
+  const boundary=deploymentBoundary(process.env);
+  if(boundary.kind==='postgres_preview'){
+    try{
+      const proof=await prisma.$queryRaw<RoleProof[]>`SELECT current_database()::text AS database, current_user::text AS role, rolsuper AS superuser, rolcreaterole AS "createRole", rolcreatedb AS "createDb", rolreplication AS replication, rolbypassrls AS "bypassRls", EXISTS(SELECT 1 FROM pg_database d WHERE left(d.datname,9)='isusupro_' AND d.datname<>current_database() AND has_database_privilege(current_user,d.datname,'CONNECT')) AS "otherInstanceConnect" FROM pg_roles WHERE rolname=current_user`;
+      verifyPostgresBoundary(boundary,proof);
+    }catch{throw new Error('Institution database boundary not verified');}
+  }
   const app = await NestFactory.create(AppModule, { cors: process.env.NODE_ENV !== 'production' });
 
   app.setGlobalPrefix('api/v1');
