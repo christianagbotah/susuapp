@@ -331,3 +331,7 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Expose contractual monitoring in admin, accountant and compliance dashboards with explicit partial-coverage warning and separate aging balances. No personal identifiers, synthetic regulatory filing claims or unverified KYC percentage. Backend unit tests 2/2 passed, combined CI pending.
 
 - Loan portfolio release 2cea9f6 passed CI 46354630202. Add receipt chronology checks (no pre-disbursement, future or invalid timestamps) to prevent arithmetically matching but inconsistent receipts from entering aggregate monitoring. Extend mobile browser fixtures to verify populated partial-coverage report at both widths for all three oversight roles. No changes to repayment posting or actual customer records.
+
+### Recovery evidence and active execution sequence
+- CI 46357162078 completed successfully for 2ae551b, including all three oversight portal populated portfolio fixtures.
+- Add read-only SQLite recovery evidence: compare exact typed original field values and duplicate multiplicity across independent backup or additive-migration copies, verify integrity and FK checks, and verify schema equality for exact restore. No row values or hashes printed; five synthetic tests include equal-count mutation rejection. CI rehearses recovery of the post-regression synthetic DB. Full CI pending.

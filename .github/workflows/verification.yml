@@ -41,6 +41,16 @@ jobs:
           done
           curl -fsS http://localhost:4000/api/v1/health
           python3 ../../scripts/test-domain-api.py
+      - name: Verify exact SQLite backup and recovery evidence
+        run: |
+          python3 ../../scripts/test-sqlite-recovery-evidence.py
+          python3 - <<'PYSQL'
+          import sqlite3,os
+          source=sqlite3.connect('file:/tmp/isusu-ci.db?mode=ro',uri=True)
+          with sqlite3.connect(os.path.join(os.environ['RUNNER_TEMP'],'isusu-ci-recovered.db')) as backup:
+              source.backup(backup)
+          PYSQL
+          python3 ../../scripts/sqlite-recovery-evidence.py /tmp/isusu-ci.db "$RUNNER_TEMP/isusu-ci-recovered.db"
       - name: Package verified API runtime
         run: |
           npm prune --omit=dev
