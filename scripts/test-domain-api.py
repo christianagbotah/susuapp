@@ -782,5 +782,11 @@ check('48j STATEMENT-CUSTOMER-DENIED',s==403)
 s,r=call('GET','/health',None)
 check('49 DATABASE-READINESS-NO-BUSINESS-DATA',s==200 and r.get('database')=='reachable' and 'stats' not in r and r.get('status')=='ok')
 
+# Provider credential inventory reports slot presence only, never credentials or live authority.
+s,r=call('GET','/integrations/hubtel/readiness',daniel_token)
+check('50 HUBTEL-ADMIN-READINESS-LOCKED',s==200 and r.get('authorization')=='not_authorized' and r.get('credentialEntry')=='locked' and all(r[k]['activation']=='disabled' and r[k]['verification']=='not_verified' and len(r[k]['fields'])==3 for k in ('collection','disbursement','sms')))
+s,_=call('GET','/integrations/hubtel/readiness',ama_token)
+check('50b HUBTEL-CUSTOMER-READINESS-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

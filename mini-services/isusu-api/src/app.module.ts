@@ -12,6 +12,7 @@ import { SusuModule } from './modules/susu/susu.module';
 import { LoansModule } from './modules/loans/loans.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { JournalModule } from './modules/journal/journal.module';
+import {HubtelReadinessController} from './modules/integrations/hubtel-readiness.controller';
 import {StatementMatchController} from './modules/reconciliation/statement-match.controller';
 import {Tier3Controller} from './modules/payroll/tier3.controller';
 import { Tier2Controller } from './modules/payroll/tier2.controller';
@@ -34,6 +35,6 @@ import { AuditModule } from './modules/audit/audit.module';
   JournalModule,
   AuditModule,
   ],
-  controllers: [HealthController,PayrollController,Tier2Controller,Tier3Controller,PayrollRunController,StatementMatchController],
+  controllers: [HealthController,PayrollController,Tier2Controller,Tier3Controller,PayrollRunController,StatementMatchController,HubtelReadinessController],
 })
 export class AppModule {}
