@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {ApiFailure,loadAccount,loadSchedule,signIn,signOut,type Account,type Schedule,type Session} from '../../mobile-native/src/api';
+import {ApiFailure,loadAccount,loadSchedule,signIn,signOut,type Account,type Schedule,type Session} from './generated/api';
 import {desktopFetch} from './transport';
 import './style.css';
 const money=(n:number)=>'₵'+n.toLocaleString('en-GH',{minimumFractionDigits:2,maximumFractionDigits:2});

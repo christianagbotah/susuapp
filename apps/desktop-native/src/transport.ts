@@ -1,5 +1,5 @@
 import {invoke} from '@tauri-apps/api/core';
-import {origin} from '../../mobile-native/src/api';
+import {origin} from './generated/api';
 /** The Rust command independently restricts all routes, methods and origin. */
 export const desktopFetch:typeof fetch=async(input,init)=>{
  if(typeof input!=='string'||!input.startsWith(origin+'/api/nest/'))throw new Error('Unsupported request');

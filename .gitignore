@@ -94,3 +94,4 @@ upload/
 /apps/desktop-native/dist/
 /apps/desktop-native/src-tauri/target/
 /apps/desktop-native/src-tauri/gen/
+/apps/desktop-native/src/generated/
