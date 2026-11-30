@@ -22,5 +22,5 @@ export function planTenant(input:{slug:string;planId:string;branches:number;host
  if(input.hosting!=='managed'&&input.hosting!=='client')throw new Error('Unknown hosting option');
  if(input.hosting==='client'&&!plan.features.includes('client_hosting'))throw new Error('Client hosting requires the proposed Enterprise package');
  const code=slug.replaceAll('-','_');
- return {status:'proposal_only' as const,catalogVersion,planId:plan.id,branches:input.branches,hosting:input.hosting,instanceCode:code,hostname:input.hosting==='managed'?`${slug}.isusupro.lightworldtech.com`:null,database:`isusupro_${code}`,runtimeRole:`isusupro_${code}_app`,migrationRole:`isusupro_${code}_migration`,features:[...plan.features],availability:'not_checked' as const,subscription:'not_created' as const,activation:'disabled' as const};
+ return {status:'proposal_only' as const,catalogVersion,planId:plan.id,branches:input.branches,hosting:input.hosting,instanceCode:code,hostname:input.hosting==='managed'?`${slug}-isusu.lightworldtech.com`:null,database:`isusupro_${code}`,runtimeRole:`isusupro_${code}_app`,migrationRole:`isusupro_${code}_migration`,features:[...plan.features],availability:'not_checked' as const,subscription:'not_created' as const,activation:'disabled' as const};
 }
