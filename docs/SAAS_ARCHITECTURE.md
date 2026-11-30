@@ -52,3 +52,6 @@ Add a canonical CNAME-only creation component with a mandatory injected durable 
 
 ### Interactive administrator setup
 From a private SSH terminal, run `bash /root/isusu-review/susuapp/control-plane/src/install-cloudflare-credentials.sh`. It prompts separately for the token and Zone ID with input hidden, validates their format, creates only missing mode-0600 slots in the existing root-owned directory, leaves existing valid slots unchanged, and runs the read-only zone verifier. If SSH disconnects, reconnect and rerun. Never run this interactive installer through logged automation or send credentials in chat.
+
+### Managed deployment manifest
+The registry-derived manifest fixes dedicated paths, database, runtime and migration role, loopback web/API endpoints and immutable release SHA. The provisional allocation range is 20000–29999; a persistent global reservation and host-level port availability check are required before deployment. Exact host resolution has no unknown-host/demo fallback. The manifest remains synthetic-only; it does not allocate ports, create DNS, run a server, or verify release signature.
