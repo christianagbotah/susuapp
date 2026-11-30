@@ -78,9 +78,16 @@ const roles = [
       await page.getByRole('button',{name:'Notifications',exact:true}).click();
       const drawer=page.getByRole('dialog',{name:'Notifications',exact:true});await drawer.waitFor();
       const scroll=drawer.getByTestId('notification-scroll');await scroll.waitFor();
-      const geometry=await scroll.evaluate(el=>({scroll:el.scrollWidth,client:el.clientWidth,right:el.getBoundingClientRect().right,viewport:window.innerWidth}));
+      // Wait for the actual slide-in transition to finish before checking viewport margins.
+      await drawer.evaluate(el => new Promise((resolve,reject)=>{
+        const deadline=performance.now()+3000;
+        const check=()=>{const transform=getComputedStyle(el).transform;const x=transform==='none'?0:new DOMMatrixReadOnly(transform).m41;
+          if(Math.abs(x)<0.1)resolve();else if(performance.now()>deadline)reject(new Error('Notification drawer animation did not settle'));else requestAnimationFrame(check);};requestAnimationFrame(check);
+      }));
+      const geometry=await scroll.evaluate(el=>({scroll:el.scrollWidth,client:el.clientWidth,right:el.getBoundingClientRect().right,left:el.getBoundingClientRect().left,viewport:document.documentElement.clientWidth}));
       assert.ok(geometry.scroll<=geometry.client+1,'Notification content must not horizontally overflow');
-      assert.ok(geometry.viewport-geometry.right>=6,'Notification drawer must leave right margin');
+      assert.ok(geometry.viewport-geometry.right>=6,`Notification drawer must leave right margin: ${JSON.stringify(geometry)}`);
+      assert.ok(geometry.left>=6,`Notification drawer must leave left margin: ${JSON.stringify(geometry)}`);
       await drawer.getByRole('button',{name:'Close notifications'}).click();await drawer.waitFor({state:'hidden'});
     }
 

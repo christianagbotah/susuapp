@@ -395,7 +395,7 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
     return labels[portal] ?? portal;
   }, [portal]);
 
-  return (
+  return mounted ? createPortal(
     <MobileDrawer open={open} onClose={onClose} side="right" title="Notifications" className="right-2 sm:right-3 top-2 bottom-2 w-[calc(100%_-_1rem)] sm:w-[calc(100%_-_1.5rem)] max-w-[480px] rounded-xl overflow-hidden">
       <div className="flex h-full w-full min-w-0 flex-col overflow-hidden">
         {/* ---- Header ---- */}
@@ -611,6 +611,6 @@ export function NotificationPanel({ open, onClose, portal }: NotificationPanelPr
         </AnimatePresence>,
         document.body
       )}
-    </MobileDrawer>
-  );
+    </MobileDrawer>, document.body
+  ) : null;
 }
