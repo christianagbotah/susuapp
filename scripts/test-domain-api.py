@@ -568,5 +568,14 @@ check('33 PAYROLL-ACCRUAL-PROPOSAL',s==200 and r.get('status')=='proposal_not_po
 s,_=call('GET','/payroll/runs/'+run_id+'/accrual-preview',ama_token)
 check('33b ACCRUAL-CUSTOMER-DENIED',s==403)
 
+# Illustrative Tier 3 calculation never changes saved payroll.
+tier3_path='/payroll/tier3-estimate?period=2026-11&basicP=450000&cashAllowancesP=120000&employeeTier3P=45000'
+s,r=call('GET',tier3_path,kwesi_token)
+check('34 TIER3-EMPLOYEE-SCENARIO',s==200 and r.get('status')=='scenario_not_approved' and r.get('capP')==74250 and r.get('taxSavingP')==11250 and r.get('netP')==414737)
+s,_=call('GET',tier3_path.replace('employeeTier3P=45000','employeeTier3P=74251'),kwesi_token)
+check('34b TIER3-EXCESS-REVIEW-REQUIRED',s==400)
+s,_=call('GET',tier3_path,ama_token)
+check('34c TIER3-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
