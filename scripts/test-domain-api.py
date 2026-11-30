@@ -577,5 +577,26 @@ check('34b TIER3-EXCESS-REVIEW-REQUIRED',s==400)
 s,_=call('GET',tier3_path,ama_token)
 check('34c TIER3-CUSTOMER-DENIED',s==403)
 
+# Voluntary election registry is administrative evidence only.
+t3='/payroll/tier3'
+s,r=call('POST',t3+'/schemes',daniel_token,{'trusteeName':'Synthetic Trustee','schemeName':'Synthetic Provident Fund','schemeReference':'QA-PF-001'})
+check('35 TIER3-SCHEME-RECORDED',s==201)
+scheme_id=r['id']
+election={'staffId':employee['id'],'schemeId':scheme_id,'memberReference':'QA-VOL-001','effectiveMonth':'2026-11','employeeP':45000,'employerP':10000,'reason':'Synthetic employee election'}
+s,_=call('POST',t3+'/elections',kwesi_token,election)
+check('35b TIER3-ACCOUNTANT-WRITE-DENIED',s==403)
+s,r=call('POST',t3+'/elections',daniel_token,election)
+check('35c TIER3-ELECTION-RECORDED',s==201 and r.get('authorization')=='not_authorized')
+s,_=call('POST',t3+'/elections',daniel_token,election)
+check('35d DUPLICATE-ELECTION-DENIED',s==400)
+s,r=call('POST',t3+'/elections',daniel_token,{'staffId':employee['id'],'effectiveMonth':'2026-12','employeeP':0,'employerP':0,'reason':'Synthetic election ended'})
+check('35e TIER3-ZERO-STOP-RECORDED',s==201 and r.get('schemeId') is None)
+s,r=call('GET',t3,kwesi_token)
+check('35f TIER3-HISTORY-PRESERVED',s==200 and r.get('status')=='recorded_unverified' and len(next(st for st in r['staff'] if st['id']==employee['id'])['tier3Elections'])==2)
+s,_=call('GET',t3,ama_token)
+check('35g TIER3-REGISTRY-CUSTOMER-DENIED',s==403)
+s,r=call('GET','/payroll/runs/'+run_id+'/accrual-preview',kwesi_token)
+check('35h SAVED-PAYROLL-UNCHANGED',s==200 and r.get('creditP')==628500)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

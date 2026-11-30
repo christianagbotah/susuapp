@@ -350,6 +350,7 @@ model PayrollStaff {
   salaries PayrollSalaryVersion[]
   eligibility PayrollEligibilityVersion[]
   statutoryIdentities PayrollStatutoryIdentityVersion[]
+  tier3Elections Tier3Election[]
 }
 
 model Tier2Provider {
@@ -497,4 +498,32 @@ model SusuCycleAuthorization {
   authorizedAt DateTime @default(now())
   group SusuGroup @relation(fields:[groupId],references:[id])
   draft SusuCycleDraft @relation(fields:[draftId],references:[id])
+}
+
+// Recorded voluntary scheme details, not proof of licensing or tax eligibility.
+model Tier3Scheme {
+  id String @id @default(cuid())
+  trusteeName String
+  schemeName String
+  schemeReference String @unique
+  createdAt DateTime @default(now())
+  elections Tier3Election[]
+}
+
+// Effective-dated employee election proposal. No automatic payroll deduction.
+model Tier3Election {
+  id String @id @default(cuid())
+  staffId String
+  schemeId String?
+  memberReference String?
+  effectiveMonth String
+  employeeP Int
+  employerP Int
+  reason String
+  recordedBy String
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  scheme Tier3Scheme? @relation(fields:[schemeId],references:[id])
+  @@unique([staffId,effectiveMonth])
+  @@index([schemeId,memberReference])
 }
