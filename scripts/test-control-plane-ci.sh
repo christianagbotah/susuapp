@@ -56,3 +56,43 @@ wait "$second" || second_status=$?
 [[ $(psql_control -At -c "SELECT count(*) FROM workspace_request WHERE slug='race-slug'") == 1 ]]
 [[ $(psql_control -At -c "SELECT count(*) FROM subscription_proposal s JOIN workspace_request w ON w.id=s.workspace_request_id WHERE w.slug='race-slug'") == 1 ]]
 echo 'Concurrent exact replay and duplicate hostname race verified'
+# Rehearse provisioning from the durable synthetic request using the disposable cluster.
+# No actual subscription activation, live DNS or VPS changes.
+instance=$(psql_control -At -c "SELECT instance_code FROM workspace_request WHERE slug='race-replay'")
+[[ $instance == race_replay ]]
+database="isusupro_$instance"; runtime="${database}_app"; migration="${database}_migration"
+[[ $(psql_control -At -c "SELECT database_name FROM workspace_request WHERE slug='race-replay'") == "$database" ]]
+psql_control <<SQL
+REVOKE CONNECT ON DATABASE isusu_ci_control_plane FROM PUBLIC;
+CREATE ROLE $runtime LOGIN PASSWORD 'ci-workspace-runtime-fixture' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE $migration LOGIN PASSWORD 'ci-workspace-migration-fixture' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE DATABASE $database OWNER $migration;
+REVOKE CONNECT ON DATABASE $database FROM PUBLIC;
+GRANT CONNECT ON DATABASE $database TO $runtime;
+SQL
+DATABASE_URL="postgresql://$migration:ci-workspace-migration-fixture@127.0.0.1:5432/$database?schema=public" npx prisma migrate deploy --schema prisma/postgresql/schema.postgresql.ci.prisma
+# Apply data privileges without making the runtime role a database or table owner.
+docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U isusu_ci -d "$database" <<SQL
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO $runtime;
+GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO $runtime;
+REVOKE ALL ON TABLE public._prisma_migrations FROM $runtime;
+SQL
+runtime_query(){ docker exec -e PGPASSWORD=ci-workspace-runtime-fixture "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -q -At -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$runtime" -d "$1" -c "$2"; }
+[[ $(runtime_query "$database" 'SELECT count(*) FROM public."User"') == 0 ]]
+if runtime_query isusu_ci_control_plane 'SELECT 1' >/dev/null 2>&1; then echo 'Workspace runtime unexpectedly accessed control plane'; exit 1; fi
+if runtime_query isusupro_qa_one 'SELECT 1' >/dev/null 2>&1; then echo 'Workspace runtime unexpectedly accessed another institution'; exit 1; fi
+if runtime_query "$database" 'SELECT count(*) FROM public._prisma_migrations' >/dev/null 2>&1; then echo 'Workspace runtime unexpectedly accessed migration metadata'; exit 1; fi
+if runtime_query "$database" 'CREATE TABLE public.unexpected (id integer)' >/dev/null 2>&1; then echo 'Workspace runtime unexpectedly has DDL privileges'; exit 1; fi
+log=$(mktemp "$RUNNER_TEMP/isusu-workspace.XXXXXX")
+NODE_ENV=production ISUSU_DEPLOYMENT_CLASS=synthetic_preview ISUSU_INSTANCE_CODE="$instance" API_BIND_HOST=127.0.0.1 PORT=4401 DATABASE_URL="postgresql://$runtime:ci-workspace-runtime-fixture@127.0.0.1:5432/$database?schema=public" node dist/main.js > "$log" 2>&1 & pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+for i in $(seq 1 25); do
+  if curl -fsS http://127.0.0.1:4401/api/v1/health >/dev/null 2>&1; then break; fi
+  kill -0 "$pid" 2>/dev/null || { echo 'Requested workspace failed isolated startup'; exit 1; }
+  sleep 1
+done
+curl -fsS http://127.0.0.1:4401/api/v1/health >/dev/null
+[[ $(psql_control -At -c "SELECT status FROM workspace_request WHERE slug='race-replay'") == requested ]]
+[[ $(psql_control -At -c "SELECT s.status FROM subscription_proposal s JOIN workspace_request w ON w.id=s.workspace_request_id WHERE w.slug='race-replay'") == pending_approval ]]
+echo 'Request-derived workspace rehearsal: separate migration and runtime identities, empty migrated schema, healthy isolated API, denied cross-access, no activation'
