@@ -1,6 +1,6 @@
-import {BadRequestException,Body,ConflictException,Controller,Get,Post,UseGuards} from '@nestjs/common';
+import {BadRequestException,Body,ConflictException,Controller,ForbiddenException,Get,HttpCode,NotFoundException,Param,Post,UseGuards} from '@nestjs/common';
 import {ApiBearerAuth,ApiTags} from '@nestjs/swagger';
-import {IsInt,IsOptional,IsString,Matches,Max,MaxLength,Min,MinLength} from 'class-validator';
+import {IsIn,IsInt,IsOptional,IsString,Matches,Max,MaxLength,Min,MinLength} from 'class-validator';
 import {Prisma} from '@prisma/client';
 import {prisma} from '../../data/persistence';
 import {JwtAuthGuard} from '../../common/guards/jwt-auth.guard';
@@ -22,17 +22,23 @@ class ElectionDto {
  @IsInt() @Min(0) @Max(2147483647) employerP:number;
  @IsString() @MinLength(5) @MaxLength(500) reason:string;
 }
+class ReviewDto {
+ @IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';
+ @IsString() @MinLength(5) @MaxLength(150) evidenceReference:string;
+ @IsString() @MinLength(5) @MaxLength(500) note:string;
+}
+function reviewFields(dto:ReviewDto,user:JwtPayload){const evidenceReference=dto.evidenceReference.trim(),note=dto.note.trim();if(evidenceReference.length<5||note.length<5)throw new BadRequestException('Evidence reference and review note required');return {decision:dto.decision,evidenceReference,note,reviewedBy:user.sub};}
 function conflict(e:unknown):never{if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('Registry changed; refresh before retrying');throw e;}
 async function audit(tx:Prisma.TransactionClient,user:JwtPayload,action:string,id:string){await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action,entityType:'tier3_registry',entityId:id,detail:'Recorded proposal; no verified tax eligibility or payment authority; personal references excluded'}});}
 @ApiTags('Voluntary pension registry') @ApiBearerAuth() @UseGuards(JwtAuthGuard,RolesGuard)
 @Controller('payroll/tier3')
 export class Tier3Controller {
  @Get() @Roles('admin','accountant')
- async list(){const [schemes,staff]=await Promise.all([prisma.tier3Scheme.findMany({orderBy:{schemeName:'asc'},take:501}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},take:501,select:{id:true,staffCode:true,name:true,tier3Elections:{orderBy:{effectiveMonth:'desc'},include:{scheme:true}}}})]);if(schemes.length>500||staff.length>500)throw new BadRequestException('Registry exceeds supported size');return {schemes,staff,status:'recorded_unverified',authorization:'not_authorized'};}
+ async list(){const [schemes,staff]=await Promise.all([prisma.tier3Scheme.findMany({orderBy:{schemeName:'asc'},take:501,include:{review:true}}),prisma.payrollStaff.findMany({orderBy:{staffCode:'asc'},take:501,select:{id:true,staffCode:true,name:true,tier3Elections:{orderBy:{effectiveMonth:'desc'},include:{scheme:true,review:true}}}})]);if(schemes.length>500||staff.length>500)throw new BadRequestException('Registry exceeds supported size');return {schemes,staff,status:'recorded_unverified',authorization:'not_authorized'};}
  @Post('schemes') @Roles('admin')
  async scheme(@CurrentUser() user:JwtPayload,@Body() dto:SchemeDto){
   const trusteeName=dto.trusteeName.trim(),schemeName=dto.schemeName.trim();if(trusteeName.length<2||schemeName.length<2)throw new BadRequestException('Valid scheme and trustee names required');
-  try{return await prisma.$transaction(async tx=>{const row=await tx.tier3Scheme.create({data:{trusteeName,schemeName,schemeReference:dto.schemeReference.trim().toUpperCase()}});await audit(tx,user,'payroll.tier3.scheme.record',row.id);return row;});}catch(e){conflict(e);}
+  try{return await prisma.$transaction(async tx=>{const row=await tx.tier3Scheme.create({data:{trusteeName,schemeName,schemeReference:dto.schemeReference.trim().toUpperCase(),recordedBy:user.sub}});await audit(tx,user,'payroll.tier3.scheme.record',row.id);return row;});}catch(e){conflict(e);}
  }
  @Post('elections') @Roles('admin')
  async election(@CurrentUser() user:JwtPayload,@Body() dto:ElectionDto){
@@ -45,4 +51,15 @@ export class Tier3Controller {
    const row=await tx.tier3Election.create({data:{staffId:staff.id,schemeId:enabled?dto.schemeId:null,memberReference:enabled?memberReference:null,effectiveMonth:dto.effectiveMonth,employeeP:dto.employeeP,employerP:dto.employerP,reason,recordedBy:user.sub}});await audit(tx,user,'payroll.tier3.election.record',row.id);return {...row,authorization:'not_authorized'};
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){conflict(e);}
  }
+ @Post('schemes/:id/review') @HttpCode(200) @Roles('accountant')
+ async reviewScheme(@CurrentUser() user:JwtPayload,@Param('id') id:string,@Body() dto:ReviewDto){
+  const data=reviewFields(dto,user);
+  try{return await prisma.$transaction(async tx=>{const scheme=await tx.tier3Scheme.findUnique({where:{id},include:{review:true}});if(!scheme)throw new NotFoundException('Scheme not found');if(!scheme.recordedBy||scheme.recordedBy===user.sub)throw new ForbiddenException('Independent review requires a known distinct recorder');if(scheme.review)throw new ConflictException('Scheme already reviewed');const r=await tx.tier3SchemeReview.create({data:{schemeId:id,...data}});await audit(tx,user,'payroll.tier3.scheme.review',r.id);return {id:r.id,decision:r.decision,authorization:'not_authorized'};},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){conflict(e);}
+ }
+ @Post('elections/:id/review') @HttpCode(200) @Roles('accountant')
+ async reviewElection(@CurrentUser() user:JwtPayload,@Param('id') id:string,@Body() dto:ReviewDto){
+  const data=reviewFields(dto,user);
+  try{return await prisma.$transaction(async tx=>{const e=await tx.tier3Election.findUnique({where:{id},include:{review:true,scheme:{include:{review:true}}}});if(!e)throw new NotFoundException('Election not found');if(e.recordedBy===user.sub)throw new ForbiddenException('Independent reviewer required');if(e.review)throw new ConflictException('Election already reviewed');let basicP:number|null=null,capP:number|null=null;if(dto.decision==='reviewed'&&(e.employeeP>0||e.employerP>0)){if(e.scheme?.review?.decision!=='reviewed'||!e.memberReference)throw new BadRequestException('Scheme review and member evidence required');const salary=await tx.payrollSalaryVersion.findFirst({where:{staffId:e.staffId,effectiveMonth:{lte:e.effectiveMonth}},orderBy:{effectiveMonth:'desc'},include:{amendments:{orderBy:{revision:'desc'},take:1}}});if(!salary)throw new BadRequestException('Applicable salary required');basicP=(salary.amendments[0]??salary).basicP;capP=Number(BigInt(basicP)*1650n/10000n);if(e.employeeP+e.employerP>capP)throw new BadRequestException('Combined contribution exceeds restricted tax-relief ceiling');}const r=await tx.tier3ElectionReview.create({data:{electionId:id,...data,basicP,capP}});await audit(tx,user,'payroll.tier3.election.review',r.id);return {id:r.id,decision:r.decision,basicP,capP,authorization:'not_authorized'};},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){conflict(e);}
+ }
+
 }

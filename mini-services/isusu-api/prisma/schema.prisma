@@ -508,6 +508,8 @@ model Tier3Scheme {
   schemeReference String @unique
   createdAt DateTime @default(now())
   elections Tier3Election[]
+  recordedBy String?
+  review Tier3SchemeReview?
 }
 
 // Effective-dated employee election proposal. No automatic payroll deduction.
@@ -524,6 +526,31 @@ model Tier3Election {
   createdAt DateTime @default(now())
   staff PayrollStaff @relation(fields:[staffId],references:[id])
   scheme Tier3Scheme? @relation(fields:[schemeId],references:[id])
+  review Tier3ElectionReview?
   @@unique([staffId,effectiveMonth])
   @@index([schemeId,memberReference])
+}
+
+// Independent manual review; neither record constitutes external confirmation.
+model Tier3SchemeReview {
+  id String @id @default(cuid())
+  schemeId String @unique
+  decision String
+  evidenceReference String
+  note String
+  reviewedBy String
+  reviewedAt DateTime @default(now())
+  scheme Tier3Scheme @relation(fields:[schemeId],references:[id])
+}
+model Tier3ElectionReview {
+  id String @id @default(cuid())
+  electionId String @unique
+  decision String
+  evidenceReference String
+  note String
+  reviewedBy String
+  reviewedAt DateTime @default(now())
+  basicP Int?
+  capP Int?
+  election Tier3Election @relation(fields:[electionId],references:[id])
 }
