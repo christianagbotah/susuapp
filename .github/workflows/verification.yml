@@ -223,3 +223,23 @@ jobs:
             ${{ runner.temp }}/isusu-web-runtime.tar.gz
             ${{ runner.temp }}/isusu-web-SHA256SUMS
           if-no-files-found: error
+
+  commercial-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun test apps/commercial-web/render.test.ts src/lib/saas/catalog.test.ts
+      - name: Build independent commercial preview artifact
+        run: |
+          bun apps/commercial-web/build.ts "$RUNNER_TEMP/isusu-commercial-web"
+          tar -C "$RUNNER_TEMP/isusu-commercial-web" -czf "$RUNNER_TEMP/isusu-commercial-web.tar.gz" .
+          (cd "$RUNNER_TEMP" && sha256sum isusu-commercial-web.tar.gz > isusu-commercial-web-SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isusu-commercial-web
+          path: |
+            ${{ runner.temp }}/isusu-commercial-web.tar.gz
+            ${{ runner.temp }}/isusu-commercial-web-SHA256SUMS
+          if-no-files-found: error
