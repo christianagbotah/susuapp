@@ -196,7 +196,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bunx prisma generate
-      - run: bun test src/lib/saas/catalog.test.ts src/lib/saas/lifecycle.test.ts src/lib/identity-verification-boundary.test.ts
+      - run: bun test src/lib/saas/catalog.test.ts src/lib/saas/lifecycle.test.ts src/lib/identity-verification-boundary.test.ts src/lib/journal-report-export.test.ts
       - run: node --test control-plane/src/dns-policy.test.mjs control-plane/src/cloudflare-reader.test.mjs control-plane/src/cloudflare-ipv4.test.mjs control-plane/src/workspace-manifest.test.mjs control-plane/src/nginx-workspace.test.mjs control-plane/src/device-entitlement.test.mjs control-plane/src/provisioning-rehearsal.test.mjs control-plane/src/workspace-overview.test.mjs control-plane/src/operator-report.test.mjs control-plane/src/report-db.test.mjs control-plane/src/corporate-status.test.mjs control-plane/src/corporate-snapshot.test.mjs
       - run: bunx tsc --noEmit
       - run: bun run build

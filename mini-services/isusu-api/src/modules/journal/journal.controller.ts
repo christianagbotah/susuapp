@@ -7,7 +7,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JournalService } from '../../data/journal.service';
 import { prisma } from '../../data/persistence';
 import { Prisma } from '@prisma/client';
-import { MAX_REPORT_ENTRIES, reportPeriod, journalTrialBalance } from './trial-balance';
+import { reportPeriod, scanJournalTrialBalance } from './trial-balance';
 import { PostJournalDto } from './dto/journal.dto';
 
 interface JwtActor {
@@ -39,8 +39,13 @@ export class JournalController {
   async trialBalance(@Query('from') from:string,@Query('to') to:string) {
     let period:ReturnType<typeof reportPeriod>;
     try { period=reportPeriod(from,to); } catch { throw new BadRequestException('Choose a valid date range (maximum 367 days)'); }
-    const entries=await prisma.journalEntry.findMany({where:{date:{lt:period.end}},orderBy:[{date:'asc'},{id:'asc'}],take:MAX_REPORT_ENTRIES+1,select:{id:true,date:true,lines:{take:101,select:{account:true,debitP:true,creditP:true}}}});
-    try { return journalTrialBalance(entries,period.start,period.end); } catch { throw new BadRequestException('Complete journal evidence could not be verified for this report'); }
+    try {
+      return await prisma.$transaction(async tx=>{
+        const where={date:{lt:period.end}};
+        const count=await tx.journalEntry.count({where});
+        return scanJournalTrialBalance(count,(after,take)=>tx.journalEntry.findMany({where,orderBy:{id:'asc'},...(after?{cursor:{id:after},skip:1}:{}),take,select:{id:true,date:true,lines:{take:101,select:{account:true,debitP:true,creditP:true}}}}),period.start,period.end);
+      },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:6000});
+    } catch { throw new BadRequestException('Complete journal evidence could not be verified for this report'); }
   }
 
   @Post()
