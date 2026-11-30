@@ -395,3 +395,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Add Ed25519 signed QA device entitlement verification protocol, binding workspace/device/user/package/exact managed origin and bounded 24-hour validity. Tests reject tampering, cross-tenant/device/user, untrusted origin, expired and commercial authority claims. Test-only signing keys; no production license issuance, activation, native integration or offline sync.
 
 - Migration 005 persists immutable 14-feature package matrix (6/8/11/12/14 per proposed tier), exposes a subscription-linked proposed entitlement view and explicitly denies activation. Added disposable PostgreSQL matrix/restriction/immutability tests; full CI not accessible and no runtime authorization claimed.
+
+- Migration 006 and parameterized rehearsal store implement durable one-shot claims and immutable terminal evidence for six ordered synthetic provisioning stages. Local tests exercise successful replay, uncertain DNS, failed evidence persistence, and parameterized store shape. PostgreSQL-specific tests added but not run here; commercial worker and approvals remain outstanding.

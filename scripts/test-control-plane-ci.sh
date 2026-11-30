@@ -138,3 +138,16 @@ BEGIN DELETE FROM package_feature_revision WHERE plan_id='free' AND feature='aud
 END $$;
 SQL
 echo 'Immutable proposed feature matrix and non-activating workspace entitlement view verified'
+
+psql_control < "$root/control-plane/migrations/006_provisioning_rehearsal.sql"
+psql_control <<'SQL'
+DO $$ DECLARE a uuid:='00000000-0000-4000-8000-000000000030'; t uuid:='00000000-0000-4000-8000-000000000040'; n uuid:='00000000-0000-4000-8000-000000000041'; h text:=repeat('a',64); BEGIN
+IF claim_workspace_rehearsal_step(n,a,2)<>'dependency_unverified' THEN RAISE EXCEPTION 'Stage skipped'; END IF;
+IF claim_workspace_rehearsal_step(t,a,1)<>'claimed' OR claim_workspace_rehearsal_step(n,a,1)<>'attempt_unresolved' THEN RAISE EXCEPTION 'Claim/replay incorrect'; END IF;
+IF finish_workspace_rehearsal_step(t,'verified_fixture',h)<>'verified_fixture' OR claim_workspace_rehearsal_step(n,a,1)<>'verified_fixture' THEN RAISE EXCEPTION 'Verified replay incorrect'; END IF;
+IF claim_workspace_rehearsal_step(n,a,2)<>'claimed' OR finish_workspace_rehearsal_step(n,'review_required',h)<>'review_required' THEN RAISE EXCEPTION 'Review recording failed'; END IF;
+IF claim_workspace_rehearsal_step('00000000-0000-4000-8000-000000000042',a,3)<>'dependency_unverified' THEN RAISE EXCEPTION 'Review bypassed'; END IF;
+BEGIN PERFORM finish_workspace_rehearsal_step(n,'verified_fixture',h); RAISE EXCEPTION 'Rehearsal evidence overwritten'; EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+SQL
+echo 'Durable ordered rehearsal claim and terminal evidence checks verified'
