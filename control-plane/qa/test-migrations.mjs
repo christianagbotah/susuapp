@@ -1,9 +1,25 @@
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import assert from 'node:assert/strict';
+import {runProvisioningRehearsal,rehearsalStore} from '../src/provisioning-rehearsal.mjs';
+import {readWorkspaceOverview} from '../src/workspace-overview.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));const db=new PGlite();
 const shell=readFileSync(root+'/scripts/test-control-plane-ci.sh','utf8');
 const blocks=[...shell.matchAll(/^psql_control <<'SQL'\n([\s\S]*?)^SQL$/gm)].map(m=>m[1]);
 const migrations=readdirSync(root+'/control-plane/migrations').filter(s=>s.endsWith('.sql')).sort();
 if(blocks.length!==migrations.length)throw Error('Mismatch between migration and assertion blocks');
-try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('Apply',file);await db.exec(readFileSync(root+'/control-plane/migrations/'+file,'utf8'));await db.exec(blocks[i]);console.log('PASS',file);if(i===1)await db.exec("SELECT record_workspace_proposal('00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000011','race-replay','starter',3,'managed')");}console.log('All embedded PostgreSQL migration assertions passed; real cluster concurrency and privilege tests not included.');}finally{await db.close();}
+try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('Apply',file);await db.exec(readFileSync(root+'/control-plane/migrations/'+file,'utf8'));await db.exec(blocks[i]);console.log('PASS',file);if(i===1)await db.exec("SELECT record_workspace_proposal('00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000011','race-replay','starter',3,'managed')");}console.log('All embedded PostgreSQL migration assertions passed; real cluster concurrency and privilege tests not included.');
+ const query=(sql,args)=>db.query(sql,args);
+ const allocationId='00000000-0000-4000-8000-000000000031';
+ const stages=['release','database','services','routing','dns','https'];
+ const calls=[];
+ const fixtures=Object.fromEntries(stages.map(stage=>[stage,async input=>{calls.push(stage);return {...input,purpose:'synthetic_rehearsal',verified:true};}]));
+ const store=rehearsalStore(query);
+ const first=await runProvisioningRehearsal({allocationId,store,fixtures});
+ assert.equal(first.state,'rehearsal_complete');assert.deepEqual(first.completed,stages);assert.equal(first.activation,'disabled');
+ const replay=await runProvisioningRehearsal({allocationId,store,fixtures});assert.equal(replay.state,'rehearsal_complete');assert.deepEqual(calls,stages);
+ const report=await readWorkspaceOverview(query);const completed=report.rows.find(r=>r.slug==='race-replay');const review=report.rows.find(r=>r.slug==='sample-three');
+ assert.equal(completed.rehearsal,'rehearsal_complete');assert.equal(completed.verifiedStages,6);assert.equal(completed.activation,'disabled');assert.equal(review.rehearsal,'review_required');assert.equal(review.verifiedStages,1);
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_rehearsal_attempt WHERE allocation_id=$1::uuid',[allocationId])).rows[0].n,6);
+ console.log('PASS SQL-backed orchestrator, replay without duplicate stages and private overview integration');}finally{await db.close();}

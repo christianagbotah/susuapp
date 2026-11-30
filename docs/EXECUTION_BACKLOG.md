@@ -401,3 +401,5 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Embedded PostgreSQL (PGlite 0.6.1) retry with 256 MB Node heap succeeded: migrations 001–006 and all corresponding SQL assertion blocks passed. Add pinned isolated QA harness, separate from deployed dependencies. Actual multi-session concurrency/role tests remain unverified for latest SHA due to Actions access; no shared VPS database touched. Two-workspace TLS routing rehearsal also passed (9aea20b).
 
 - Migration 007 adds private workspace rehearsal overview, including allocation pending, unresolved attempt, review and completed fixture states, without exposing provider secrets or granting activation. Add bounded parameterized query adapter and two unit tests; no public endpoint or authenticated live back-office service yet.
+
+- Pinned embedded harness successfully verified migrations 001–007. Extend harness to run the actual JavaScript provisioning orchestration and private report query over the embedded SQL state, including persisted stage claims and replay. No live provisioning or activation.
