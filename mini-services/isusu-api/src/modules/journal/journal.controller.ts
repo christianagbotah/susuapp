@@ -8,6 +8,7 @@ import { JournalService } from '../../data/journal.service';
 import { prisma } from '../../data/persistence';
 import { Prisma } from '@prisma/client';
 import { reportPeriod, scanJournalTrialBalance } from './trial-balance';
+import { accountMappingCoverage } from './account-mapping';
 import { PostJournalDto } from './dto/journal.dto';
 
 interface JwtActor {
@@ -43,7 +44,8 @@ export class JournalController {
       return await prisma.$transaction(async tx=>{
         const where={date:{lt:period.end}};
         const count=await tx.journalEntry.count({where});
-        return scanJournalTrialBalance(count,(after,take)=>tx.journalEntry.findMany({where,orderBy:{id:'asc'},...(after?{cursor:{id:after},skip:1}:{}),take,select:{id:true,date:true,lines:{take:101,select:{account:true,debitP:true,creditP:true}}}}),period.start,period.end);
+        const report=await scanJournalTrialBalance(count,(after,take)=>tx.journalEntry.findMany({where,orderBy:{id:'asc'},...(after?{cursor:{id:after},skip:1}:{}),take,select:{id:true,date:true,lines:{take:101,select:{account:true,debitP:true,creditP:true}}}}),period.start,period.end);
+        return {...report,mapping:accountMappingCoverage(report.accounts)};
       },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:6000});
     } catch { throw new BadRequestException('Complete journal evidence could not be verified for this report'); }
   }
