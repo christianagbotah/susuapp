@@ -197,7 +197,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx prisma generate
       - run: bun test src/lib/saas/catalog.test.ts src/lib/saas/lifecycle.test.ts
-      - run: node --test control-plane/src/dns-policy.test.mjs control-plane/src/cloudflare-reader.test.mjs control-plane/src/cloudflare-ipv4.test.mjs control-plane/src/workspace-manifest.test.mjs
+      - run: node --test control-plane/src/dns-policy.test.mjs control-plane/src/cloudflare-reader.test.mjs control-plane/src/cloudflare-ipv4.test.mjs control-plane/src/workspace-manifest.test.mjs control-plane/src/nginx-workspace.test.mjs
       - run: bunx tsc --noEmit
       - run: bun run build
       - name: Browser regression — responsive manual

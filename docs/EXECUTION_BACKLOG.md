@@ -389,3 +389,4 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 - Add managed workspace manifest and exact hostname resolution, per-workspace directories/roles, isolated loopback port plan, product inventory collision checks and synthetic-only deployment class. Three local tests added. GitHub Actions evidence remains unavailable; no production service created.
 - Migration 004 reserves one immutable release and two globally distinct web/API ports per managed DNS intent using a transactional allocation function. Added disposable PostgreSQL rehearsal for replay, cross-service conflict rollback and disabled activation. SQL not applied to VPS; full CI remains unverified.
+- Add exact-host TLS Nginx candidate renderer for isolated synthetic workspace, strips forwarded host trust and preserves read-only QA restrictions. No configuration written to production Nginx. Local syntax rehearsal required before applying.
