@@ -338,3 +338,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 - Deploy 2ae551b with checksum-verified packages, backup and exact typed record preservation across all 37 original tables; public manual 200, API/web active, payments 503 and unauthenticated portfolio report 401.
 - Retire local compliance mutation and fabricated FIC/BoG submission, acknowledgement and escalation controls; sample AML/STR/returns remain illustrative and cannot export as official evidence. Discard old persisted demo case outcomes during store migration, retain only menu selection. Add responsive browser assertions; actual compliance case management, protected evidence and regulator acceptance remain outstanding.
+
+### Dependency remediation checkpoint
+- Apply compatible audited framework and API dependency updates, aligning Prisma client/CLI within existing major. Isolated candidate audit: API 8 to 4 reported package advisories; web 112 to 54 advisory entries, critical 5 to 0. Residual high advisories require further remediation and commercial security acceptance. No forced major version upgrade; full CI required before any deployment. Do not publish detailed operational vulnerability findings.
