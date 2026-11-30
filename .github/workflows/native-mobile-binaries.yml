@@ -28,7 +28,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-37 build-tools;37.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - run: npm ci && npm run typecheck && npm test
       - run: npx expo prebuild --platform android --no-install
@@ -41,8 +41,8 @@ jobs:
         run: |
           mkdir -p artifacts
           cp android/app/build/outputs/apk/release/app-release.apk artifacts/iSusuPro-native-qa.apk
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose artifacts/iSusuPro-native-qa.apk
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging artifacts/iSusuPro-native-qa.apk | grep -F "package: name='com.isusupro.ghana.nativeqa'"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose artifacts/iSusuPro-native-qa.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging artifacts/iSusuPro-native-qa.apk | grep -F "package: name='com.isusupro.ghana.nativeqa'"
           (cd artifacts && sha256sum iSusuPro-native-qa.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
