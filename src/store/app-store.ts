@@ -1361,61 +1361,16 @@ export const useConfigStore = create<ConfigState>((set) => ({
     company: { ...s.company, ...details },
   })),
 
-  updatePaymentGateway: (id, updates) => set((s) => ({
-    paymentGateways: s.paymentGateways.map(gw =>
-      gw.id === id ? { ...gw, ...updates } : gw
-    ),
-  })),
-
-  updatePaymentCredentials: (id, creds) => set((s) => ({
-    paymentGateways: s.paymentGateways.map(gw =>
-      gw.id === id ? { ...gw, credentials: { ...gw.credentials, ...creds } } : gw
-    ),
-  })),
-
-  setActivePaymentGateway: (id) => set((s) => ({
-    activePaymentGateway: id,
-    paymentGateways: s.paymentGateways.map(gw => ({
-      ...gw,
-      status: gw.id === id ? 'active' as PaymentGatewayStatus : 'inactive' as PaymentGatewayStatus,
-    })),
-  })),
-
-  testPaymentGateway: (id) => set((s) => ({
-    paymentGateways: s.paymentGateways.map(gw =>
-      gw.id === id
-        ? { ...gw, lastTested: new Date().toISOString(), testSuccessful: true }
-        : gw
-    ),
-  })),
-
-  updateSMSProvider: (id, updates) => set((s) => ({
-    smsProviders: s.smsProviders.map(p =>
-      p.id === id ? { ...p, ...updates } : p
-    ),
-  })),
-
-  updateSMSCredentials: (id, creds) => set((s) => ({
-    smsProviders: s.smsProviders.map(p =>
-      p.id === id ? { ...p, credentials: { ...p.credentials, ...creds } } : p
-    ),
-  })),
-
-  setActiveSMSProvider: (id) => set((s) => ({
-    activeSMSProvider: id,
-    smsProviders: s.smsProviders.map(p => ({
-      ...p,
-      status: p.id === id ? 'active' as SMSProviderStatus : 'inactive' as SMSProviderStatus,
-    })),
-  })),
-
-  testSMSProvider: (id) => set((s) => ({
-    smsProviders: s.smsProviders.map(p =>
-      p.id === id
-        ? { ...p, lastTested: new Date().toISOString(), testSuccessful: true }
-        : p
-    ),
-  })),
+  // Provider credentials, activation and test outcomes require server authority.
+  // No local mutation can imply a configured or connected provider.
+  updatePaymentGateway: () => undefined,
+  updatePaymentCredentials: () => undefined,
+  setActivePaymentGateway: () => undefined,
+  testPaymentGateway: () => undefined,
+  updateSMSProvider: () => undefined,
+  updateSMSCredentials: () => undefined,
+  setActiveSMSProvider: () => undefined,
+  testSMSProvider: () => undefined,
 }));
 
 // ---- KYC Verification Store ----
