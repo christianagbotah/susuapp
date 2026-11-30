@@ -36,3 +36,23 @@ BEGIN INSERT INTO subscription_proposal(id,workspace_request_id,catalog_version,
 END $$;
 SQL
 echo 'Immutable proposed catalog, atomic request/proposal recording, replay and activation denial verified'
+# Exercise real concurrent clients against the disposable control-plane database.
+# No production subscription, tenant, or database is provisioned.
+request="SELECT record_workspace_proposal('00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000011','race-replay','starter',3,'managed')"
+psql_control -At -c "$request" > "$RUNNER_TEMP/isusu-request-replay-one" & first=$!
+psql_control -At -c "$request" > "$RUNNER_TEMP/isusu-request-replay-two" & second=$!
+wait "$first"; wait "$second"
+cmp "$RUNNER_TEMP/isusu-request-replay-one" "$RUNNER_TEMP/isusu-request-replay-two"
+[[ $(cat "$RUNNER_TEMP/isusu-request-replay-one") == '00000000-0000-4000-8000-000000000011' ]]
+[[ $(psql_control -At -c "SELECT count(*) FROM workspace_request WHERE slug='race-replay'") == 1 ]]
+[[ $(psql_control -At -c "SELECT count(*) FROM subscription_proposal WHERE workspace_request_id='00000000-0000-4000-8000-000000000010'") == 1 ]]
+# Two different request identities competing for the same hostname: exactly one wins.
+psql_control -At -c "SELECT record_workspace_proposal('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000013','race-slug','free',1,'managed')" > "$RUNNER_TEMP/isusu-slug-one" 2>&1 & first=$!
+psql_control -At -c "SELECT record_workspace_proposal('00000000-0000-4000-8000-000000000014','00000000-0000-4000-8000-000000000015','race-slug','free',1,'managed')" > "$RUNNER_TEMP/isusu-slug-two" 2>&1 & second=$!
+first_status=0; second_status=0
+wait "$first" || first_status=$?
+wait "$second" || second_status=$?
+[[ $(( (first_status==0) + (second_status==0) )) == 1 ]]
+[[ $(psql_control -At -c "SELECT count(*) FROM workspace_request WHERE slug='race-slug'") == 1 ]]
+[[ $(psql_control -At -c "SELECT count(*) FROM subscription_proposal s JOIN workspace_request w ON w.id=s.workspace_request_id WHERE w.slug='race-slug'") == 1 ]]
+echo 'Concurrent exact replay and duplicate hostname race verified'
