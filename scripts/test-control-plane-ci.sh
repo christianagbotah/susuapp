@@ -261,3 +261,43 @@ SQL
 echo 'Restricted subscriber access: invitation consumption, scoped quotes, logout and account revocation verified'
 [[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','record_subscriber_account(uuid,uuid,text)','EXECUTE') OR has_function_privilege('$runtime','issue_subscriber_invitation(uuid,text)','EXECUTE') OR has_function_privilege('$runtime','redeem_subscriber_invitation(text,text)','EXECUTE') OR has_function_privilege('$runtime','read_subscriber_portal(text)','EXECUTE') OR has_function_privilege('$runtime','revoke_subscriber_session(text)','EXECUTE') OR has_table_privilege('$runtime','subscriber_account','SELECT') OR has_table_privilege('$runtime','subscriber_session','INSERT')") == f ]]
 echo 'Institution runtime role cannot manage or read subscriber access evidence'
+
+psql_control < "$root/control-plane/migrations/013_subscription_renewal.sql"
+psql_control <<'SQL'
+DO $$ DECLARE p uuid:='00000000-0000-4000-8000-000000000004'; r jsonb; a uuid:='00000000-0000-4000-8000-000000000090'; current_day date:=(clock_timestamp() AT TIME ZONE 'UTC')::date; BEGIN
+-- Test historical clock boundaries only in this disposable database.
+UPDATE subscription_collection_claim SET verified_at=TIMESTAMPTZ '2026-12-01 01:00:00+00' WHERE id='00000000-0000-4000-8000-000000000081';
+r:=subscription_renewal_snapshot(p,DATE '2026-12-18');
+IF r->>'state'<>'active' OR r->>'reminder'<>'before_14' OR r->>'expiresOn'<>'2027-01-01' THEN RAISE EXCEPTION 'Reminder boundary failed'; END IF;
+r:=subscription_renewal_snapshot(p,DATE '2027-01-07');
+IF r->>'state'<>'grace' OR r->>'graceEndsOn'<>'2027-01-08' OR r->>'reminder'<>'grace_6' THEN RAISE EXCEPTION 'Grace boundary failed'; END IF;
+r:=subscription_renewal_snapshot(p,DATE '2027-01-08');
+IF r->>'state'<>'suspended' OR r->>'activation'<>'not_granted' THEN RAISE EXCEPTION 'Suspension policy failed'; END IF;
+IF claim_subscription_renewal_notice(p,DATE '2027-01-02','expired','sms')<>'not_due' THEN RAISE EXCEPTION 'Incorrect expiry claimed'; END IF;
+IF NOT issue_subscriber_invitation(a,repeat('f',64)) OR NOT redeem_subscriber_invitation(repeat('f',64),repeat('9',64)) THEN RAISE EXCEPTION 'Portal access fixture failed'; END IF;
+IF read_subscriber_portal_with_renewal(repeat('9',64))->'renewal' IS DISTINCT FROM subscription_renewal_snapshot(p,current_day) THEN RAISE EXCEPTION 'Session renewal mismatch'; END IF;
+IF read_subscriber_portal_with_renewal(repeat('8',64)) IS NOT NULL THEN RAISE EXCEPTION 'Unauthenticated renewal access'; END IF;
+END $$;
+-- Exercise once-only notice claims on a currently due, disposable subscription.
+DO $$ DECLARE p uuid:='00000000-0000-4000-8000-000000000095'; w uuid:='00000000-0000-4000-8000-000000000094'; q uuid:='00000000-0000-4000-8000-000000000096'; a uuid:='00000000-0000-4000-8000-000000000097'; c uuid:='00000000-0000-4000-8000-000000000098'; subscriber uuid:='00000000-0000-4000-8000-000000000099'; today date:=(clock_timestamp() AT TIME ZONE 'UTC')::date; month_start date; expiry date; stage text; r jsonb; BEGIN
+month_start:=(date_trunc('month',today::timestamp)-interval '1 month')::date;
+IF month_start BETWEEN DATE '2026-11-01' AND DATE '2100-12-01' THEN
+PERFORM record_workspace_proposal(w,p,'renewal-fixture','growth',5,'managed');
+PERFORM record_subscription_month_quote(q,p,month_start);
+PERFORM record_collection_approval(a,q,39900,repeat('c',64),now()+interval '1 hour');
+PERFORM claim_approved_collection(c,a,'ISU-BIL-'||repeat('F',24));
+PERFORM record_collection_payment(c,'ISU-BIL-'||repeat('F',24),'test-renewal-transaction',39900,39900,0,39900,'card');
+PERFORM record_subscriber_account(subscriber,p,repeat('c',64));
+r:=subscription_renewal_snapshot(p,today); expiry:=(r->>'expiresOn')::date;stage:=r->>'reminder';
+IF stage IS NULL OR claim_subscription_renewal_notice(p,expiry,stage,'sms')<>'new_claim' THEN RAISE EXCEPTION 'Due notice claim failed'; END IF;
+IF claim_subscription_renewal_notice(p,expiry,stage,'sms')<>'claimed' THEN RAISE EXCEPTION 'Duplicate SMS claim'; END IF;
+IF finish_subscription_renewal_notice(p,expiry,stage,'sms','provider_accepted')<>'provider_accepted' THEN RAISE EXCEPTION 'Notice resolution failed'; END IF;
+IF claim_subscription_renewal_notice(p,expiry,stage,'sms')<>'provider_accepted' THEN RAISE EXCEPTION 'Notification replay failed'; END IF;
+IF claim_subscription_renewal_notice(p,expiry,stage,'email')<>'new_claim' THEN RAISE EXCEPTION 'Separate email claim failed'; END IF;
+PERFORM revoke_subscriber_account(subscriber);
+IF claim_subscription_renewal_notice(p,expiry,stage,'email')<>'not_due' THEN RAISE EXCEPTION 'Revoked account remains eligible'; END IF;
+END IF;
+END $$;
+SQL
+[[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','claim_subscription_renewal_notice(uuid,date,text,text)','EXECUTE') OR has_function_privilege('$runtime','read_subscriber_portal_with_renewal(text)','EXECUTE') OR has_table_privilege('$runtime','subscription_renewal_notice','SELECT,INSERT')") == f ]]
+echo 'Renewal reminder once-only evidence and revoked recipient denial verified'

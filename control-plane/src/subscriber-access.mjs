@@ -10,7 +10,7 @@ export function subscriberAccess({query,makeToken=randomToken}){
  return {
   async invite(accountId){if(!uuid.test(accountId))throw Error('Invalid account');const invitation=token();if(await one(query,'SELECT issue_subscriber_invitation($1::uuid,$2) AS value',[accountId,digest('invite',invitation)])!==true)throw Error('Invitation unavailable');return {invitation,expiresIn:900};},
   async redeem(invitation){if(typeof invitation!=='string'||!tokenPattern.test(invitation))return null;const session=token();if(await one(query,'SELECT redeem_subscriber_invitation($1,$2) AS value',[digest('invite',invitation),digest('session',session)])!==true)return null;return {session,expiresIn:28800};},
-  async read(session){if(typeof session!=='string'||!tokenPattern.test(session))return null;return one(query,'SELECT read_subscriber_portal($1) AS value',[digest('session',session)]);},
+  async read(session){if(typeof session!=='string'||!tokenPattern.test(session))return null;return one(query,'SELECT read_subscriber_portal_with_renewal($1) AS value',[digest('session',session)]);},
   async logout(session){if(typeof session!=='string'||!tokenPattern.test(session))return false;return one(query,'SELECT revoke_subscriber_session($1) AS value',[digest('session',session)]);}
  };
 }

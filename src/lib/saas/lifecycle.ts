@@ -17,3 +17,11 @@ export function workspaceEligibility(s:Acceptance){
 export function offlinePolicy(operation:string){
  return operation==='capture_pending_receipt'?{mode:'pending_server_validation' as const,settled:false}:{mode:'online_required' as const,settled:false};
 }
+
+/** Future server-side operational policy; billing alone never grants workspace access. */
+export function workspaceOperationalAccess(s:Acceptance, renewal:'pending'|'free_plan'|'active'|'grace'|'suspended'){
+ const base=workspaceEligibility({...s,subscription:'active'});
+ const consistent=(renewal==='active'&&s.subscription==='active')||(renewal==='free_plan'&&s.planId==='free'&&s.subscription==='active')||(renewal==='grace'&&s.subscription==='past_due')||(renewal==='suspended'&&(s.subscription==='past_due'||s.subscription==='suspended'));
+ const access=!base.eligible||!consistent?'not_authorized':renewal==='suspended'?'read_only_and_renewal':'normal';
+ return {access,features:access==='normal'?base.features:[] as Feature[],reasons:[...base.reasons,...(!consistent?['SUBSCRIPTION_STATE_MISMATCH']:[])],authority:'policy_evaluation_only' as const};
+}
