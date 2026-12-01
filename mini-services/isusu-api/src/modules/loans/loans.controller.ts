@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -71,6 +71,9 @@ export class LoansController {
   disburse(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: DisburseLoanDto) {
     return this.loans.disburse(id, user as never, dto);
   }
+
+  @Get(':id/repayments/:requestId') @Header('Cache-Control','no-store') @Roles('customer')
+  repaymentReceipt(@CurrentUser() user:{sub:string;role:string},@Param('id') id:string,@Param('requestId',new ParseUUIDPipe({version:'4'})) requestId:string){return this.loans.repaymentReceipt(id,requestId,user as never);}
 
   @Post(':id/repay-wallet')
   @HttpCode(HttpStatus.OK)

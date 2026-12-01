@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { apiFetch } from '@/lib/api-client';
+import {pendingRepayments,prepareRepayment,repaymentAmount,confirmedReceipt,clearConfirmedRepayment,type PendingRepayment,type RepaymentReceipt} from '@/lib/repayment-recovery';
 import { useCustomerStore } from '@/store/app-store';
 import { formatGHS, formatDate, getStatusColor, formatDuration, calculateLoanPayment } from '@/lib/formatters';
 import { loanProducts } from '@/lib/mock-data';
@@ -269,6 +270,11 @@ export function CustomerLoans() {
   const [repaying, setRepaying] = useState(false);
   const repayLock = useRef(false);
   const [momoOpen, setMomoOpen] = useState(false);
+  const [pending,setPending]=useState<PendingRepayment[]>([]);
+  const [recoveryError,setRecoveryError]=useState(false);
+  function scanPending(){try{setPending(myLoans.filter(l=>l.applicantId===user.id).flatMap(l=>pendingRepayments(localStorage,l.id)));setRecoveryError(false);}catch{setPending([]);setRecoveryError(true);}}
+  useEffect(()=>{scanPending();const refresh=()=>scanPending();window.addEventListener('storage',refresh);return()=>window.removeEventListener('storage',refresh);},[myLoans,user.id]);
+
 
   // ---- Calculator memo ----
   const calculatorResult = useMemo(() => {
@@ -357,27 +363,32 @@ export function CustomerLoans() {
     toast.warning(`External payment ${intent.reference} requires server reconciliation; loan balance not changed.`);
   }
 
-  async function repayFromWallet(loanId: string, amount: number) {
-    if (repayLock.current) return;
-    repayLock.current = true;
-    setRepaying(true);
-    try {
-      const key = `isusu-repayment:${loanId}:${Math.round(amount * 100)}`;
-      let requestId = localStorage.getItem(key);
-      if (!requestId) { requestId = crypto.randomUUID(); localStorage.setItem(key, requestId); }
-      const result = await apiFetch<{receipt:{id:string;loanId:string;amountP:number;principalP:number;interestP:number;createdAt:string};replayed:boolean}>(`/api/v1/loans/${encodeURIComponent(loanId)}/repay-wallet`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount,requestId})});
-      const receipt = result.receipt;
-      if (!receipt || receipt.loanId !== loanId || receipt.amountP !== Math.round(amount * 100)) throw new Error('Receipt not confirmed');
-      useCustomerStore.setState(state=>({loanPayments:[{id:receipt.id,loanId,amount:receipt.amountP/100,principal:receipt.principalP/100,interest:receipt.interestP/100,date:receipt.createdAt,status:'completed',method:'wallet'},...state.loanPayments.filter(p=>p.id!==receipt.id)]}));
-      try {
-        const [loans,wallets] = await Promise.all([apiFetch<import('@/lib/types').Loan[]>('/api/v1/loans'),apiFetch<import('@/lib/types').Wallet[]>('/api/v1/wallets')]);
-        useCustomerStore.setState(state=>({myLoans:loans.map(l=>({...state.myLoans.find(old=>old.id===l.id),...l})),wallets:wallets.map(w=>({...state.wallets.find(old=>old.id===w.id),...w}))}));
-        localStorage.removeItem(key);
-        toast.success('Wallet repayment confirmed.');
-      } catch { toast.warning('Repayment confirmed. Refresh balances before making another payment.'); }
-      setPayDialogLoan(null); setPayAmount('');
-    } catch { toast.error('Repayment not confirmed. Retry the same amount to reconcile the request.'); }
-    finally { repayLock.current=false;setRepaying(false); }
+  async function finishRepayment(p:PendingRepayment,receipt:RepaymentReceipt){
+    if(useCustomerStore.getState().user.id!==user.id||!confirmedReceipt(receipt,p))throw Error('Receipt not confirmed');
+    useCustomerStore.setState(state=>({loanPayments:[{id:receipt.id,loanId:p.loanId,amount:receipt.amountP/100,principal:receipt.principalP/100,interest:receipt.interestP/100,date:receipt.createdAt,status:'completed',method:'wallet'},...state.loanPayments.filter(r=>r.id!==receipt.id)]}));
+    const [loans,wallets]=await Promise.all([apiFetch<import('@/lib/types').Loan[]>('/api/v1/loans'),apiFetch<import('@/lib/types').Wallet[]>('/api/v1/wallets')]);
+    if(useCustomerStore.getState().user.id!==user.id||!Array.isArray(loans)||!loans.some(l=>l.id===p.loanId)||loans.some(l=>l.applicantId!==user.id)||!Array.isArray(wallets)||wallets.some(w=>w.userId!==user.id))throw Error('Balance refresh not confirmed');
+    useCustomerStore.setState(state=>({myLoans:loans.map(l=>({...state.myLoans.find(old=>old.id===l.id),...l})),wallets:wallets.map(w=>({...state.wallets.find(old=>old.id===w.id),...w}))}));
+    clearConfirmedRepayment(localStorage,p,receipt);scanPending();toast.success('Wallet repayment confirmed and balances refreshed.');
+  }
+  async function checkPending(p:PendingRepayment,retry=false){
+    if(repayLock.current)return;repayLock.current=true;setRepaying(true);
+    try{
+      const found=await apiFetch<{status:'confirmed'|'not_found';receipt:RepaymentReceipt|null}>(`/api/v1/loans/${encodeURIComponent(p.loanId)}/repayments/${encodeURIComponent(p.requestId)}`);
+      if(found.status==='confirmed'&&found.receipt){await finishRepayment(p,found.receipt);setPayDialogLoan(null);return;}
+      if(found.status!=='not_found'||found.receipt!==null)throw Error('Unknown receipt status');
+      if(!retry||pendingRepayments(localStorage,p.loanId).length!==1){toast.warning('No committed receipt found yet. This is not proof of cancellation. Retry only the original request.');return;}
+      const result=await apiFetch<{receipt:RepaymentReceipt}>(`/api/v1/loans/${encodeURIComponent(p.loanId)}/repay-wallet`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:p.amountP/100,requestId:p.requestId})});
+      await finishRepayment(p,result.receipt);setPayDialogLoan(null);setPayAmount('');
+    }catch{toast.error('Repayment or balance refresh not confirmed. Original request retained; check its receipt before another payment.');}finally{scanPending();repayLock.current=false;setRepaying(false);}
+  }
+  async function repayFromWallet(loanId:string,amount:number){
+    if(repayLock.current||!myLoans.some(l=>l.id===loanId&&l.applicantId===user.id))return;repayLock.current=true;setRepaying(true);
+    try{
+      const p=prepareRepayment(localStorage,loanId,Math.round(amount*100),()=>crypto.randomUUID());scanPending();
+      const result=await apiFetch<{receipt:RepaymentReceipt}>(`/api/v1/loans/${encodeURIComponent(loanId)}/repay-wallet`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:p.amountP/100,requestId:p.requestId})});
+      await finishRepayment(p,result.receipt);setPayDialogLoan(null);setPayAmount('');
+    }catch{toast.error('Repayment not confirmed or prior request unresolved. Check pending requests before another payment.');}finally{scanPending();repayLock.current=false;setRepaying(false);}
   }
 
 
@@ -1559,6 +1570,8 @@ export function CustomerLoans() {
         </Tabs>
       </motion.div>
 
+      {(pending.length>0||recoveryError)&&<Card className="mt-4"><CardHeader><CardTitle>Pending repayment recovery</CardTitle><CardDescription>Resolve the original request before changing its amount. A missing receipt does not prove cancellation.</CardDescription></CardHeader><CardContent className="space-y-3">{recoveryError&&<p role="alert" className="text-sm text-destructive">Pending storage cannot be verified. Repayments are unavailable until the original request is reconciled.</p>}{pending.map(p=><div key={p.key} className="border rounded p-3 space-y-2 text-sm break-words"><p>Original amount: {formatGHS(p.amountP/100)}</p><p className="text-xs text-muted-foreground">Request: {p.requestId}</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={repaying} onClick={()=>void checkPending(p)}>Check repayment receipt</Button><Button variant="outline" disabled={repaying||pending.filter(x=>x.loanId===p.loanId).length!==1} onClick={()=>{if(window.confirm('Retry only the original repayment request and amount?'))void checkPending(p,true);}}>Retry original repayment</Button></div></div>)}</CardContent></Card>}
+
       {/* ---- Loan Payment Dialog ---- */}
       <Dialog open={!!payDialogLoan && !momoOpen} onOpenChange={(open) => { if (!open) setPayDialogLoan(null); }}>
         {payDialogLoan && (
@@ -1656,7 +1669,8 @@ export function CustomerLoans() {
               </Button>
               <Button
                 onClick={() => {
-                  const amt = parseFloat(payAmount);
+                  const amountP=repaymentAmount(payAmount);
+                  const amt=amountP===null?0:amountP/100;
                   if (!amt || amt <= 0) {
                     toast.error('Please enter a valid amount');
                     return;
@@ -1668,7 +1682,7 @@ export function CustomerLoans() {
                   if (payMethod !== 'wallet') { toast.error('External repayment is not enabled.'); return; }
                   void repayFromWallet(payDialogLoan.id, amt);
                 }}
-                disabled={repaying}
+                disabled={repaying||recoveryError||pending.some(p=>p.loanId===payDialogLoan.id)}
                 className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700 sm:flex-none"
               >
                 <CheckCircle className="mr-1.5 h-4 w-4" />

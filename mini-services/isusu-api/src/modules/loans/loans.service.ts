@@ -216,6 +216,16 @@ export class LoansService {
     });
   }
 
+  async repaymentReceipt(loanId:string,requestId:string,user:JwtPayload){
+    return prisma.$transaction(async tx=>{
+      const loan=await tx.loan.findUnique({where:{id:loanId},select:{applicantId:true}});
+      if(!loan||loan.applicantId!==user.sub||user.role!=='customer')throw new NotFoundException('Loan not found');
+      const receipt=await tx.loanRepayment.findUnique({where:{loanId_requestId:{loanId,requestId}}});
+      // Absence is not proof a previously submitted request cannot still commit.
+      return receipt?{status:'confirmed',receipt}:{status:'not_found',receipt:null};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }
+
   async repayWallet(loanId: string, user: JwtPayload, dto: {amount:number;requestId:string}) {
     const amountP=toP(dto.amount);
     return this.creditTransaction(async tx=>{
