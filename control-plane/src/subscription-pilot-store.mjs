@@ -4,11 +4,12 @@ import {randomUUID} from 'node:crypto';
 import {newPilot} from './subscription-pilot.mjs';
 const root='/var/lib/isusupro-subscription-pilot';
 // Exclusive operating-system lock must be held by the invoking operator wrapper.
-export function protectedPilotStore(directory=root,{uid=process.getuid?.()}={}){
+export function protectedPilotStore(directory=root,{uid=process.getuid?.(),kind='direct',factory=newPilot}={}){
  if(uid!==0||process.getuid?.()!==uid)throw Error('Root-only pilot store required');
  try{mkdirSync(directory,{mode:0o700});}catch(e){if(e.code!=='EEXIST')throw e;}
  const d=lstatSync(directory);if(!d.isDirectory()||d.isSymbolicLink()||d.uid!==uid||(d.mode&0o777)!==0o700)throw Error('Unsafe pilot directory');
- const path=join(directory,'pilot.json');
+ if(!['direct','online'].includes(kind)||typeof factory!=='function')throw Error('Invalid pilot slot');
+ const path=join(directory,kind==='direct'?'pilot.json':'online-pilot.json');
  function load(){
   let fd;
   try{fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);}catch(e){if(e.code==='ENOENT')return null;throw Error('Pilot state cannot be read');}
@@ -16,5 +17,5 @@ export function protectedPilotStore(directory=root,{uid=process.getuid?.()}={}){
  }
  function syncDir(){const fd=openSync(directory,constants.O_RDONLY|constants.O_DIRECTORY);try{fsyncSync(fd);}finally{closeSync(fd);}}
  function write(path,p){const fd=openSync(path,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);try{writeFileSync(fd,JSON.stringify(p)+'\n');fsyncSync(fd);}finally{closeSync(fd);}}
- return {load,prepare(){const p=newPilot();write(path,p);syncDir();return p;},save(p){if(!load())throw Error('Pilot not initialized');const temp=join(directory,'.pilot-'+randomUUID());try{write(temp,p);renameSync(temp,path);syncDir();}finally{try{unlinkSync(temp);}catch(e){if(e.code!=='ENOENT')throw e;}}}};
+ return {load,prepare(){const p=factory();write(path,p);syncDir();return p;},save(p){if(!load())throw Error('Pilot not initialized');const temp=join(directory,'.pilot-'+randomUUID());try{write(temp,p);renameSync(temp,path);syncDir();}finally{try{unlinkSync(temp);}catch(e){if(e.code!=='ENOENT')throw e;}}}};
 }
