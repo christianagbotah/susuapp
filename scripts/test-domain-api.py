@@ -393,11 +393,12 @@ check('18e OVERPAYMENT-ROLLBACK',s==400 and main_balance_for(ama_token)==before-
 # Principal-loss sensitivity uses explicit assumptions only; no journal or loan mutation.
 s,r=call('GET','/loans/portfolio-monitoring',kwesi_token)
 check('65 PORTFOLIO-FINGERPRINT',s==200 and len(r['evidenceFingerprint'])==64 and r['eligibleCount']>0)
+check('65a PORTFOLIO-RECORDED-SOURCES',s==200 and r['evidenceBasis']=='recorded_source_postings_checked' and r['excludedCount']>0 and r['principalP']>=33334)
 terms={'evidenceFingerprint':r['evidenceFingerprint'],'asOf':r['asOf'],'ratesBps':[1000,1000,1000,1000,1000],'rationale':'Synthetic principal loss sensitivity only'}
 s,_=call('POST','/loans/impairment-preview',kwesi_token,{**terms,'evidenceFingerprint':'0'*64})
 check('65b STALE-PORTFOLIO-DENIED',s==409)
 s,r=call('POST','/loans/impairment-preview',kwesi_token,terms)
-check('65c PRINCIPAL-SENSITIVITY-NO-POSTING',s==200 and r['authorization']=='not_authorized' and r['scenarioP']==sum(b['scenarioP'] for b in r['buckets']) and r['scenarioP']<=r['principalP'] and r['excludedCount']>0)
+check('65c PRINCIPAL-SENSITIVITY-NO-POSTING',s==200 and r['authorization']=='not_authorized' and r['evidenceBasis']=='recorded_source_postings_checked' and r['scenarioP']==sum(b['scenarioP'] for b in r['buckets']) and r['scenarioP']<=r['principalP'] and r['excludedCount']>0)
 s,_=call('POST','/loans/impairment-preview',ama_token,terms)
 check('65d SENSITIVITY-CUSTOMER-DENIED',s==403)
 

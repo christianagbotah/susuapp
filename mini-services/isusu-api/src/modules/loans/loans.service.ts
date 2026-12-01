@@ -6,6 +6,8 @@ import { JournalService } from '../../data/journal.service';
 import { AuditService } from '../../data/audit.service';
 import {affordabilityPreview,type AffordabilityInputs} from './affordability';
 import {portfolioMonitor} from './portfolio-monitor';
+import {portfolioPostingProofs,disbursementAuditReference} from './portfolio-posting-evidence';
+import type {Evidence} from '../journal/source-reconciliation';
 import {impairmentScenario} from './impairment-scenario';
 import {reconcileRepaymentEvidence} from './repayment-evidence';
 import {verifyRepaymentPostings} from './repayment-posting-evidence';
@@ -35,7 +37,22 @@ export class LoansService {
   }
 
   async portfolioMonitoring(){
-    return prisma.$transaction(async tx=>{const rows=await tx.loan.findMany({where:{status:{in:['active','defaulted']}},select:{id:true,status:true,quoteJson:true,disbursedAt:true,amountP:true,remainingBalanceP:true,totalPaidP:true,repayments:{take:5001,select:{id:true,reference:true,journalEntryNo:true,amountP:true,principalP:true,interestP:true,remainingP:true,createdAt:true}}},take:501});if(rows.length>500)throw new BadRequestException('Portfolio exceeds supported report size');return portfolioMonitor(rows,new Date());},{isolationLevel:'Serializable'});
+    return prisma.$transaction(async tx=>{
+      const asOf=new Date(),loans=await tx.loan.findMany({where:{status:{in:['active','defaulted']}},select:{id:true,applicantId:true,status:true,quoteJson:true,disbursedAt:true,amountP:true,term:true,termUnit:true,remainingBalanceP:true,totalPaidP:true},take:501});
+      if(loans.length>500)throw new BadRequestException('Portfolio exceeds supported report size');
+      const receipts=await tx.loanRepayment.findMany({where:{loanId:{in:loans.map(l=>l.id)}},take:5001,select:{id:true,loanId:true,requestId:true,reference:true,journalEntryNo:true,amountP:true,principalP:true,interestP:true,remainingP:true,balanceAfterP:true,createdAt:true}});
+      if(receipts.length>5000)throw new BadRequestException('Portfolio receipt evidence exceeds supported size');
+      const grouped=new Map<string,typeof receipts>();for(const r of receipts){const list=grouped.get(r.loanId)??[];list.push(r);grouped.set(r.loanId,list);}const rows=loans.map(l=>({...l,repayments:grouped.get(l.id)??[]}));
+      const audits=await tx.auditLog.findMany({where:{action:'loan.disburse',entityType:'loan',entityId:{in:rows.map(l=>l.id)}},take:1001,select:{id:true,entityId:true,actorId:true,actorRole:true,detail:true,createdAt:true}});
+      if(audits.length>1000)throw new BadRequestException('Portfolio disbursement evidence limit exceeded');
+      const refs=[...new Set([...rows.map(l=>'LOAN-'+l.id),...rows.flatMap(l=>l.repayments.map(r=>r.reference))])];
+      const jrefs=[...new Set([...audits.map(disbursementAuditReference).filter((r):r is string=>!!r),...rows.flatMap(l=>l.repayments.map(r=>r.journalEntryNo))])];
+      const journals:Evidence['journals']=[],transactions:Evidence['transactions']=[],reversed=new Set<string>();
+      for(let i=0;i<refs.length;i+=200)transactions.push(...await tx.txn.findMany({where:{reference:{in:refs.slice(i,i+200)}},select:{reference:true,userId:true,type:true,amountP:true,currency:true,status:true,balanceAfterP:true}}));
+      for(let i=0;i<jrefs.length;i+=200){const chunk=jrefs.slice(i,i+200);journals.push(...await tx.journalEntry.findMany({where:{entryNo:{in:chunk}},select:{entryNo:true,source:true,postedByUserId:true,lines:{take:4,select:{account:true,debitP:true,creditP:true}}}}));const reversals=await tx.journalEntry.groupBy({by:['source'],where:{source:{in:chunk.map(r=>'reversal:'+r)}}});for(const r of reversals)if(r.source)reversed.add(r.source.slice('reversal:'.length));}
+      const proofs=portfolioPostingProofs(rows,audits,journals,transactions,reversed,asOf);
+      return portfolioMonitor(rows,asOf,proofs);
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:15000});
   }
 
   async impairmentPreview(input:{evidenceFingerprint:string;asOf:string;ratesBps:number[];rationale:string}){
