@@ -3,6 +3,7 @@ import {subscriptionHubtel} from './subscription-hubtel.mjs';
 import {subscriptionEmailMime} from './subscription-messaging.mjs';
 export const SUBSCRIPTION_SLOT='/etc/isusupro-control-plane/credentials/subscription-sandbox.json';
 export const LIVE_SUBSCRIPTION_SLOT='/etc/isusupro-control-plane/credentials/subscription-live.json';
+export const HUBTEL_SMS_ENDPOINT='https://sms.hubtel.com/v1/messages/send';
 const keys=['hubtelClientId','hubtelClientSecret','merchantAccountNumber','smsEndpoint','smsClientId','smsClientSecret','smsSenderId','emailFrom','otpKeyHex'];
 export function validateSubscriptionConfig(input,mode='sandbox'){
  if(!['sandbox','live'].includes(mode))throw Error('Invalid subscription mode');
