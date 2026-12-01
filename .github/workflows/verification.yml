@@ -222,6 +222,8 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/manual-browser/node_modules" node scripts/test-portal-responsive.cjs
       - name: Verify native shell build
         run: node scripts/test-native-shell.cjs
+      - name: Verify Capacitor archive dependency compatibility
+        run: node scripts/test-capacitor-template-extraction.cjs
       - name: Package verified web runtime
         run: |
           tar -C .next/standalone -czf "$RUNNER_TEMP/isusu-web-runtime.tar.gz" .
