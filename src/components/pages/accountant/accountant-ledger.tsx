@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import {JournalTrialBalance} from './journal-trial-balance';
+import {SourceReconciliation} from './source-reconciliation';
 import { useAccountantStore } from '@/store/staff-stores';
 import { formatGHS, formatDate } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -90,6 +91,7 @@ export function AccountantLedger() {
   return (
     <div className="space-y-5">
       <JournalTrialBalance />
+      <SourceReconciliation />
       {/* Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">

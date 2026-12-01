@@ -994,5 +994,11 @@ check('55j INTAKE-REVIEW-REPLAY',s==200 and r['replayed'])
 s,_=call('POST',review_path,nana_token,{'decision':'reject','note':'Synthetic invalid change'})
 check('55k INTAKE-FINAL-IMMUTABLE',s==409)
 
+# Source-to-journal integrity: scoped operational receipts, not certified books.
+s,r=call('GET','/journal/source-reconciliation',kwesi_token)
+check('56 SOURCE-RECONCILIATION',s==200 and r['status']=='scoped_source_reconciliation_only' and r['authorization']=='not_authorized' and r['counts']['savings']['matched']>=2 and r['counts']['transfers']['matched']>=1 and r['counts']['cash']['matched']>=1 and r['counts']['repayments']['matched']>=2 and r['unpostedCash']>=1)
+s,_=call('GET','/journal/source-reconciliation',ama_token)
+check('56b SOURCE-RECONCILIATION-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
