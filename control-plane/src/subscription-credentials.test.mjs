@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateSubscriptionConfig,readSubscriptionConfig} from './subscription-credentials.mjs';
+const fixture={hubtelClientId:'fixture-id',hubtelClientSecret:'fixture-secret',merchantAccountNumber:'999999999',smsEndpoint:'https://sms.hubtel.com/fixture',smsClientId:'fixture-id',smsClientSecret:'fixture-secret',smsSenderId:'iSusuPro',emailFrom:'billing@example.invalid',otpKeyHex:'a'.repeat(64)};
+test('sandbox configuration is explicit, separate and validates without network',()=>{const c=validateSubscriptionConfig(fixture);assert.equal(c.payment.mode,'sandbox');assert.equal(c.payment.merchantAccountNumber,'999999999');assert.equal(c.email.sendmailPath,'/usr/sbin/sendmail');assert.equal(c.sms.senderId,'iSusuPro');});
+test('invalid endpoint, origin, merchant, sender and injected modes fail closed',()=>{for(const p of [{smsEndpoint:'https://hubtel.com.evil.example/fixture'},{smsEndpoint:'https://a.hubtel.com/path?secret=1'},{merchantAccountNumber:'abc'},{emailFrom:'x\r\nBcc:evil@example.invalid'},{otpKeyHex:'weak'},{smsSenderId:'a'.repeat(12)},{mode:'live'}])assert.throws(()=>validateSubscriptionConfig({...fixture,...p}));});
+test('missing protected file fails closed without revealing details',()=>{assert.throws(()=>readSubscriptionConfig('/nonexistent-isusu-fixture/subscription.json'),/Dedicated protected subscription sandbox configuration unavailable or invalid/);});

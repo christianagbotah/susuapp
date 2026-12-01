@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {runProvisioningRehearsal,rehearsalStore} from '../src/provisioning-rehearsal.mjs';
 import {operatorReport} from '../src/operator-report.mjs';
 import {readWorkspaceOverview} from '../src/workspace-overview.mjs';
+import {rehearseSubscription} from '../src/subscription-rehearsal.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));const db=new PGlite();
 const shell=readFileSync(root+'/scripts/test-control-plane-ci.sh','utf8');
 const blocks=[...shell.matchAll(/^psql_control <<'SQL'\n([\s\S]*?)^SQL$/gm)].map(m=>m[1]);
@@ -24,4 +25,13 @@ try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('A
  assert.equal(completed.rehearsal,'rehearsal_complete');assert.equal(completed.verifiedStages,6);assert.equal(completed.activation,'disabled');assert.equal(review.rehearsal,'review_required');assert.equal(review.verifiedStages,1);
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_rehearsal_attempt WHERE allocation_id=$1::uuid',[allocationId])).rows[0].n,6);
  const html=await operatorReport(query);assert.match(html,/race-replay-isusu\.lightworldtech\.com/);assert.match(html,/6\/6 fixture stages/);assert.match(html,/Review required/);assert.match(html,/Synthetic rehearsal only/);
- console.log('PASS SQL-backed orchestrator, replay without duplicate stages and private overview integration');}finally{await db.close();}
+ console.log('PASS SQL-backed orchestrator, replay without duplicate stages and private overview integration');
+ const subscription={query,quoteId:'00000000-0000-4000-8000-000000000051',attemptId:'00000000-0000-4000-8000-000000000070',reference:'ISU-SUB-'+'B'.repeat(24)};
+ const receipt=await rehearseSubscription(subscription);
+ assert.deepEqual(receipt,{mode:'synthetic',state:'verified_fixture',amountP:39900,contactChecks:['sms','email'],alerts:{sms:'accepted_fixture',email:'accepted_fixture'},activation:'disabled',replayed:false});
+ assert.deepEqual(await rehearseSubscription(subscription),{mode:'synthetic',state:'verified_fixture',activation:'disabled',replayed:true});
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM subscription_checkout_attempt WHERE quote_id=$1',[subscription.quoteId])).rows[0].n,1);
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM subscription_otp_challenge WHERE quote_id=$1 AND consumed_at IS NOT NULL',[subscription.quoteId])).rows[0].n,2);
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM subscription_alert_claim WHERE attempt_id=$1 AND state=$2',[subscription.attemptId,'accepted_fixture'])).rows[0].n,2);
+ assert.equal((await db.query("SELECT count(*)::integer AS n FROM subscription_proposal WHERE status<>'pending_approval'")).rows[0].n,0);
+ console.log('PASS end-to-end synthetic subscription quote, two OTP channels, hosted checkout, independent verification, two alerts and replay denial');}finally{await db.close();}

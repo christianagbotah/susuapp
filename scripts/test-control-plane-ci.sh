@@ -178,3 +178,35 @@ IF (SELECT status FROM subscription_proposal WHERE id=s)<>'pending_approval' THE
 END $$;
 SQL
 echo 'Versioned monthly subscription quotes: exact price, unique period, replay, renewal proposal and disabled activation verified'
+
+psql_control < "$root/control-plane/migrations/009_subscription_checkout_evidence.sql"
+psql_control <<'SQL'
+DO $$ DECLARE q uuid:='00000000-0000-4000-8000-000000000050'; i uuid:='00000000-0000-4000-8000-000000000060'; r text:='ISU-SUB-'||repeat('A',24); BEGIN
+IF claim_subscription_checkout(i,q,r)<>'new_claim' OR claim_subscription_checkout(i,q,r)<>'claimed' THEN RAISE EXCEPTION 'Claim replay failed'; END IF;
+BEGIN PERFORM claim_subscription_alert(i,'sms'); RAISE EXCEPTION 'Unverified alert accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF mark_subscription_checkout(i,'checkout_ready')<>'checkout_ready' THEN RAISE EXCEPTION 'Checkout state failed'; END IF;
+BEGIN PERFORM verify_subscription_fixture(i,r,'fixture-txn',1,1,NULL,NULL); RAISE EXCEPTION 'Wrong amount accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF verify_subscription_fixture(i,r,'fixture-txn',39900,40000,100,39900)<>'verified_fixture' THEN RAISE EXCEPTION 'Verification failed'; END IF;
+IF verify_subscription_fixture(i,r,'fixture-txn',39900,40000,100,39900)<>'verified_fixture' THEN RAISE EXCEPTION 'Verification replay failed'; END IF;
+BEGIN PERFORM verify_subscription_fixture(i,r,'fixture-other',39900,39900,NULL,NULL); RAISE EXCEPTION 'Conflicting replay accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF claim_subscription_alert(i,'sms')<>'new_claim' OR claim_subscription_alert(i,'sms')<>'claimed' OR finish_subscription_alert(i,'sms','accepted_fixture')<>'accepted_fixture' OR claim_subscription_alert(i,'sms')<>'accepted_fixture' THEN RAISE EXCEPTION 'SMS replay failed'; END IF;
+IF claim_subscription_alert(i,'email')<>'new_claim' OR finish_subscription_alert(i,'email','accepted_fixture')<>'accepted_fixture' THEN RAISE EXCEPTION 'Email evidence failed'; END IF;
+IF EXISTS(SELECT 1 FROM subscription_proposal WHERE status<>'pending_approval') THEN RAISE EXCEPTION 'Fixture activated subscription'; END IF;
+END $$;
+SQL
+echo 'Subscription checkout claims, verified fixture evidence and notification replay protection passed'
+
+psql_control < "$root/control-plane/migrations/010_subscription_otp_evidence.sql"
+psql_control <<'SQL'
+DO $$ DECLARE q uuid:='00000000-0000-4000-8000-000000000050'; o uuid:='00000000-0000-4000-8000-000000000061'; e uuid:='00000000-0000-4000-8000-000000000062'; d text:=repeat('a',64); h text:=repeat('b',64); BEGIN
+IF issue_subscription_otp(o,q,'sms',d,h)<>o THEN RAISE EXCEPTION 'OTP issue failed'; END IF;
+BEGIN PERFORM issue_subscription_otp(e,q,'sms',d,h); RAISE EXCEPTION 'Resend cooldown bypassed'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF consume_subscription_otp(o,q,'email',d,h) THEN RAISE EXCEPTION 'Cross-channel OTP accepted'; END IF;
+IF consume_subscription_otp(o,q,'sms',d,repeat('c',64)) THEN RAISE EXCEPTION 'Wrong OTP accepted'; END IF;
+IF NOT consume_subscription_otp(o,q,'sms',d,h) OR consume_subscription_otp(o,q,'sms',d,h) THEN RAISE EXCEPTION 'OTP single-use failed'; END IF;
+IF issue_subscription_otp(e,q,'email',d,h)<>e THEN RAISE EXCEPTION 'Email issue failed'; END IF;
+FOR n IN 1..5 LOOP IF consume_subscription_otp(e,q,'email',d,repeat('c',64)) THEN RAISE EXCEPTION 'Wrong OTP accepted'; END IF; END LOOP;
+IF consume_subscription_otp(e,q,'email',d,h) THEN RAISE EXCEPTION 'Locked OTP accepted'; END IF;
+END $$;
+SQL
+echo 'Subscription OTP binding, resend cooldown, single use and five-attempt lock passed'
