@@ -6,6 +6,7 @@ import { JournalService } from '../../data/journal.service';
 import { AuditService } from '../../data/audit.service';
 import {affordabilityPreview,type AffordabilityInputs} from './affordability';
 import {portfolioMonitor} from './portfolio-monitor';
+import {impairmentScenario} from './impairment-scenario';
 import {reconcileRepaymentEvidence} from './repayment-evidence';
 import { loanSchedule } from './loan-schedule';
 import { quoteLoan, dueDate, LoanQuote, TermUnit, allocatePayment } from './loan-quote';
@@ -33,7 +34,13 @@ export class LoansService {
   }
 
   async portfolioMonitoring(){
-    return prisma.$transaction(async tx=>{const rows=await tx.loan.findMany({where:{status:{in:['active','defaulted']}},select:{id:true,status:true,quoteJson:true,disbursedAt:true,amountP:true,remainingBalanceP:true,totalPaidP:true,repayments:{select:{amountP:true,principalP:true,interestP:true,createdAt:true}}},take:501});if(rows.length>500)throw new BadRequestException('Portfolio exceeds supported report size');return portfolioMonitor(rows,new Date());},{isolationLevel:'Serializable'});
+    return prisma.$transaction(async tx=>{const rows=await tx.loan.findMany({where:{status:{in:['active','defaulted']}},select:{id:true,status:true,quoteJson:true,disbursedAt:true,amountP:true,remainingBalanceP:true,totalPaidP:true,repayments:{take:5001,select:{id:true,reference:true,journalEntryNo:true,amountP:true,principalP:true,interestP:true,remainingP:true,createdAt:true}}},take:501});if(rows.length>500)throw new BadRequestException('Portfolio exceeds supported report size');return portfolioMonitor(rows,new Date());},{isolationLevel:'Serializable'});
+  }
+
+  async impairmentPreview(input:{evidenceFingerprint:string;asOf:string;ratesBps:number[];rationale:string}){
+    const report=await this.portfolioMonitoring();
+    if(report.evidenceFingerprint!==input.evidenceFingerprint||report.asOf!==input.asOf)throw new ConflictException('Portfolio evidence changed; reload before calculating');
+    try{return impairmentScenario(report,input.ratesBps,input.rationale);}catch{throw new BadRequestException('Complete explicit scenario assumptions and valid portfolio evidence required');}
   }
 
   async scheduleFor(loanId:string,user:Pick<JwtPayload,'sub'|'role'>) {

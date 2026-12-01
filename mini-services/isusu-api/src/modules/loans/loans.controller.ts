@@ -6,7 +6,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LoansService } from './loans.service';
 import {
-  AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
+  ImpairmentPreviewDto, AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
 } from './dto/loan.dto';
 
 @ApiTags('Loans')
@@ -29,6 +29,9 @@ export class LoansController {
 
   @Get('portfolio-monitoring') @Header('Cache-Control','no-store') @Roles('admin','accountant','compliance_officer')
   portfolioMonitoring(){return this.loans.portfolioMonitoring();}
+
+  @Post('impairment-preview') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('admin','accountant')
+  impairmentPreview(@Body() dto:ImpairmentPreviewDto){return this.loans.impairmentPreview(dto);}
 
   @Get('pipeline')
   @Roles('loan_officer', 'branch_manager', 'admin')

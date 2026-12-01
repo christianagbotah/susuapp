@@ -354,6 +354,17 @@ s,_=call('POST',f'/loans/{loan_id}/repay-wallet',kt,{'amount':1,'requestId':str(
 check('18d OTHER-CUSTOMER-BLOCKED',s==404)
 s,_=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,{'amount':355,'requestId':str(uuid4())})
 check('18e OVERPAYMENT-ROLLBACK',s==400 and main_balance_for(ama_token)==before-17001)
+# Principal-loss sensitivity uses explicit assumptions only; no journal or loan mutation.
+s,r=call('GET','/loans/portfolio-monitoring',kwesi_token)
+check('65 PORTFOLIO-FINGERPRINT',s==200 and len(r['evidenceFingerprint'])==64 and r['eligibleCount']>0)
+terms={'evidenceFingerprint':r['evidenceFingerprint'],'asOf':r['asOf'],'ratesBps':[1000,1000,1000,1000,1000],'rationale':'Synthetic principal loss sensitivity only'}
+s,_=call('POST','/loans/impairment-preview',kwesi_token,{**terms,'evidenceFingerprint':'0'*64})
+check('65b STALE-PORTFOLIO-DENIED',s==409)
+s,r=call('POST','/loans/impairment-preview',kwesi_token,terms)
+check('65c PRINCIPAL-SENSITIVITY-NO-POSTING',s==200 and r['authorization']=='not_authorized' and r['scenarioP']==sum(b['scenarioP'] for b in r['buckets']) and r['scenarioP']<=r['principalP'] and r['excludedCount']>0)
+s,_=call('POST','/loans/impairment-preview',ama_token,terms)
+check('65d SENSITIVITY-CUSTOMER-DENIED',s==403)
+
 s,r=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,{'amount':354.99,'requestId':str(uuid4())})
 final_receipt=r.get('receipt',{})
 check('18f FINAL-SETTLEMENT',s==200 and final_receipt.get('remainingP')==0 and final_receipt.get('principalP',0)+receipt.get('principalP',0)==50000 and final_receipt.get('interestP',0)+receipt.get('interestP',0)==2500 and main_balance_for(ama_token)==before-52500)

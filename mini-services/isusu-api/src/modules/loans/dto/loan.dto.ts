@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, MaxLength, IsUUID } from 'class-validator';
+import { ArrayMinSize, ArrayMaxSize, IsArray, Matches, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, MaxLength, IsUUID } from 'class-validator';
 
 export class QuoteLoanDto {
   @IsString() @MinLength(1) @MaxLength(100) productId: string;
@@ -121,4 +121,11 @@ export class AffordabilityDto {
  @IsInt() @Min(0) @Max(2147483647) essentialP:number;
  @IsInt() @Min(0) @Max(2147483647) existingDebtP:number;
  @IsInt() @Min(0) @Max(2147483647) reserveP:number;
+}
+
+export class ImpairmentPreviewDto {
+ @Matches(/^[a-f0-9]{64}$/) evidenceFingerprint:string;
+ @Matches(/^20\d{2}-\d{2}-\d{2}$/) asOf:string;
+ @IsArray() @ArrayMinSize(5) @ArrayMaxSize(5) @IsInt({each:true}) @Min(0,{each:true}) @Max(10000,{each:true}) ratesBps:number[];
+ @IsString() @MinLength(10) @MaxLength(500) rationale:string;
 }

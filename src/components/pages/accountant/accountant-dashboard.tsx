@@ -50,7 +50,7 @@ export function AccountantDashboard() {
 
   return (
     <div className="space-y-6">
-      <LoanPortfolioMonitor/>
+      <LoanPortfolioMonitor allowScenario/>
       <PayrollRunReview role="accountant"/>
       <AccountCatalogReview role="accountant"/>
       <AccountingPeriodClose role="accountant"/>
