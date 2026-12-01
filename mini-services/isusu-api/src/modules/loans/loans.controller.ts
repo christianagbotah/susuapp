@@ -6,7 +6,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LoansService } from './loans.service';
 import {
-  AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
+  AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
 } from './dto/loan.dto';
 
 @ApiTags('Loans')
@@ -84,6 +84,9 @@ export class LoansController {
   advance(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: AdvanceLoanDto) {
     return this.loans.advance(id, user as never, dto.stage);
   }
+
+  @Post(':id/affordability-preview') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('loan_officer','branch_manager')
+  affordability(@CurrentUser() user:{sub:string;role:string},@Param('id') id:string,@Body() dto:AffordabilityDto){return this.loans.affordability(id,user as never,dto);}
 
   @Post(':id/appraise')
   @HttpCode(HttpStatus.OK)

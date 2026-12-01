@@ -114,6 +114,15 @@ for stage in ['documents_pending', 'field_visit', 'appraisal']:
         break
 last_ok = s == 200
 check('4b ADVANCE-X3', last_ok, '-> ' + (adv.get('stage') if isinstance(adv, dict) else str(s)))
+# Read-only affordability uses stored quote, not supplied installments.
+af=f'/loans/{loan_id}/affordability-preview';budget={'incomeP':100000,'essentialP':40000,'existingDebtP':10000,'reserveP':5000}
+s,r=call('POST',af,efua_token,budget)
+check('4b2 AFFORDABILITY-PREVIEW',s==200 and r['loanId']==loan_id and r['principalP']==50000 and r['authorization']=='not_authorized' and r['availableBeforeLoanP']==45000 and r['remainingP']==45000-r['monthlyDebtP'])
+s,_=call('POST',af,ama_token,budget)
+check('4b3 AFFORDABILITY-CUSTOMER-DENIED',s==403)
+s,_=call('POST',af,efua_token,{**budget,'reserveP':-1})
+check('4b4 AFFORDABILITY-INVALID-INPUT-DENIED',s==400)
+
 
 s, body = call('POST', f'/loans/{loan_id}/advance', efua_token, {'stage': 'recommended'})
 check('4c MISSING-APPRAISAL-DENIED', s == 400, str(s))
@@ -450,6 +459,7 @@ check('20w AUTHORIZED-FUTURE-POOL-NOT-PAYABLE',s==200 and r.get('eligible') is F
 # Authoritative contractual schedules and receipt reconciliation.
 s,schedule=call('GET',f'/loans/{loan_id}/schedule',ama_token)
 check('21 SCHEDULE-CLOSED-AND-RECONCILED',s==200 and schedule.get('status')=='available' and schedule.get('remainingP')==0 and schedule.get('arrearsP')==0 and len(schedule.get('receipts',[]))==2 and all(r['status']=='paid' for r in schedule.get('installments',[])))
+check('21a CONTRACTUAL-PAYOFF-EVIDENCE',schedule.get('contractualPayoff',{}).get('amountP')==0 and schedule['contractualPayoff']['rebateP']==0 and schedule['contractualPayoff']['authorization']=='not_authorized')
 s,_=call('GET',f'/loans/{loan_id}/schedule',kt)
 check('21b SCHEDULE-OTHER-CUSTOMER-BLOCKED',s==404)
 s,legacy=call('GET','/loans/ln-001/schedule',ama_token)

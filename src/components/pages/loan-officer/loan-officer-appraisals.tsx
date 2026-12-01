@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import {AffordabilityPreview} from './affordability-preview';
 import { useLoanOfficerStore } from '@/store/staff-stores';
 import { formatGHS, formatDate, getInitials } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -328,6 +329,7 @@ export function LoanOfficerAppraisals() {
             <DialogDescription>Score each criterion 1–5. Ghana susu applicants: weigh susu discipline under Character & Capacity.</DialogDescription>
           </DialogHeader>
           <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
+            {activeApp?.loanId&&<AffordabilityPreview key={activeApp.loanId} loanId={activeApp.loanId}/>}
             {/* AI 5C assist */}
             <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/60 p-3 dark:border-amber-700 dark:bg-amber-900/10">
               <div className="flex items-center justify-between gap-2">

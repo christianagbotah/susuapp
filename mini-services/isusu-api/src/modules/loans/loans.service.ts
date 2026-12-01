@@ -4,7 +4,9 @@ import { prisma, toP, toGhs, type Tx } from '../../data/persistence';
 import { DataStoreService } from '../../data/data-store.service';
 import { JournalService } from '../../data/journal.service';
 import { AuditService } from '../../data/audit.service';
+import {affordabilityPreview,type AffordabilityInputs} from './affordability';
 import {portfolioMonitor} from './portfolio-monitor';
+import {reconcileRepaymentEvidence} from './repayment-evidence';
 import { loanSchedule } from './loan-schedule';
 import { quoteLoan, dueDate, LoanQuote, TermUnit, allocatePayment } from './loan-quote';
 import { PipelineApplication, PipelineAppraisal, JwtPayload, JournalLineDto } from '../../data/types';
@@ -36,14 +38,13 @@ export class LoansService {
 
   async scheduleFor(loanId:string,user:Pick<JwtPayload,'sub'|'role'>) {
     return prisma.$transaction(async tx=>{
-      const loan=await tx.loan.findUnique({where:{id:loanId},include:{repayments:{orderBy:[{createdAt:'asc'},{id:'asc'}]}}});
+      const loan=await tx.loan.findUnique({where:{id:loanId},include:{repayments:{orderBy:[{createdAt:'asc'},{id:'asc'}],take:5001}}});
       if(!loan||(!['admin','accountant','compliance_officer'].includes(user.role)&&loan.applicantId!==user.sub)) throw new NotFoundException('Loan not found');
       if(!loan.quoteJson||!loan.disbursedAt) return {loanId,status:'unavailable',reason:loan.disbursedAt?'LEGACY_QUOTE_NOT_RECONCILED':'NOT_DISBURSED'};
       try {
-        const quote=JSON.parse(loan.quoteJson) as LoanQuote;
-        const schedule=loanSchedule(quote,loan.disbursedAt,loan.totalPaidP,new Date());
+        const quote=this.checkedQuote(loan);
         const receipts=loan.repayments;
-        if(schedule.remainingP!==loan.remainingBalanceP||receipts.reduce((s,r)=>s+r.amountP,0)!==loan.totalPaidP||receipts.some(r=>r.principalP+r.interestP!==r.amountP)||receipts.reduce((s,r)=>s+r.principalP,0)!==quote.principalP-schedule.principalOutstandingP||receipts.reduce((s,r)=>s+r.interestP,0)!==quote.interestP-schedule.interestOutstandingP) throw new Error('Receipt reconciliation required');
+        const schedule=reconcileRepaymentEvidence(quote,loan.disbursedAt,loan.totalPaidP,loan.remainingBalanceP,receipts,new Date());
         return {loanId,status:'available',currency:'GHS',...schedule,receipts:receipts.map(r=>({id:r.id,reference:r.reference,amountP:r.amountP,principalP:r.principalP,interestP:r.interestP,date:r.createdAt,journalEntryNo:r.journalEntryNo}))};
       } catch {return {loanId,status:'unavailable',reason:'RECONCILIATION_REQUIRED'};}
     });
@@ -120,6 +121,8 @@ export class LoansService {
       return mapped;
     });
   }
+
+  async affordability(loanId:string,user:JwtPayload,input:AffordabilityInputs){return this.creditTransaction(async tx=>{const app=await tx.loanApplication.findUnique({where:{loanId}});if(!app||app.branch!==await this.staffBranch(tx,user))throw new NotFoundException('No pipeline application for this loan');const loan=await tx.loan.findUnique({where:{id:loanId}});if(!loan||loan.status!=='pending')throw new BadRequestException('Pending reviewed application required');const q=this.checkedQuote(loan);try{return {...affordabilityPreview(q,input),loanId,principalP:q.principalP};}catch{throw new BadRequestException('Invalid monthly cash-flow estimates');}});}
 
   async approvalQueue(user:JwtPayload){const branch=user.role==='admin'?undefined:await this.staffBranch(prisma,user);const rows=await prisma.loanApprovalRequest.findMany({where:branch===undefined?{}:{application:{branch}},orderBy:[{requestDate:'desc'},{id:'desc'}],take:501});if(rows.length>500)throw new BadRequestException('Approval queue exceeds supported size');return rows.map(r=>({id:r.id,applicationId:r.applicationId,loanId:r.loanId,applicantName:r.applicantName,applicantId:r.applicantId,productName:r.productName,amount:toGhs(r.amountP),tenorMonths:r.tenorMonths,interestRate:r.interestRate,officerRecommendation:r.officerRecommendation,officerName:r.officerName,appraisalScore:r.appraisalScore,creditGrade:r.creditGrade,status:r.status,requestDate:r.requestDate.toISOString(),purpose:r.purpose,monthlyDeduction:toGhs(r.monthlyDeductionP)}));}
 

@@ -115,3 +115,10 @@ export class RepayLoanDto {
   @IsNumber({maxDecimalPlaces:2}) @Min(0.01) @Max(21474836.47) amount: number;
   @IsUUID('4') requestId: string;
 }
+
+export class AffordabilityDto {
+ @IsInt() @Min(1) @Max(2147483647) incomeP:number;
+ @IsInt() @Min(0) @Max(2147483647) essentialP:number;
+ @IsInt() @Min(0) @Max(2147483647) existingDebtP:number;
+ @IsInt() @Min(0) @Max(2147483647) reserveP:number;
+}
