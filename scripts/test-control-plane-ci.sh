@@ -301,3 +301,33 @@ END $$;
 SQL
 [[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','claim_subscription_renewal_notice(uuid,date,text,text)','EXECUTE') OR has_function_privilege('$runtime','read_subscriber_portal_with_renewal(text)','EXECUTE') OR has_table_privilege('$runtime','subscription_renewal_notice','SELECT,INSERT')") == f ]]
 echo 'Renewal reminder once-only evidence and revoked recipient denial verified'
+
+psql_control < "$root/control-plane/migrations/014_subscriber_checkout.sql"
+psql_control <<'SQL'
+DO $$ DECLARE p uuid:='00000000-0000-4000-8000-000000000004'; q uuid:='00000000-0000-4000-8000-000000000100'; a uuid:='00000000-0000-4000-8000-000000000101'; i uuid:='00000000-0000-4000-8000-000000000102'; r text:='ISU-BIL-'||repeat('1',24); s text:=repeat('9',64); result jsonb; m date; BEGIN
+m:=greatest(DATE '2027-02-01',(date_trunc('month',clock_timestamp() AT TIME ZONE 'UTC')+interval '2 months')::date);
+PERFORM record_subscription_month_quote(q,p,m);
+PERFORM record_collection_approval(a,q,39900,repeat('a',64),clock_timestamp()+interval '1 hour');
+IF request_subscriber_checkout(repeat('8',64),q,i,r)<>'unavailable' THEN RAISE EXCEPTION 'Unauthenticated checkout'; END IF;
+IF request_subscriber_checkout(s,q,i,r)<>'queued' OR request_subscriber_checkout(s,q,'00000000-0000-4000-8000-000000000103','ISU-BIL-'||repeat('2',24))<>'queued' THEN RAISE EXCEPTION 'Request replay failed'; END IF;
+IF read_subscriber_receipt(s,q) IS NOT NULL THEN RAISE EXCEPTION 'Unpaid receipt accepted'; END IF;
+result:=take_subscriber_checkout(i);
+IF result->>'claimId'<>i::text OR result->>'approvalId'<>a::text OR result->>'reference'<>r OR take_subscriber_checkout(i) IS NOT NULL THEN RAISE EXCEPTION 'Queue claim failed'; END IF;
+BEGIN PERFORM finish_subscriber_checkout(i,'processed'); RAISE EXCEPTION 'Unverified checkout completion'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF claim_approved_collection(i,a,r)<>'new_claim' OR record_collection_checkout(i,'test-session-014')<>'checkout_ready' OR finish_subscriber_checkout(i,'processed')<>'processed' THEN RAISE EXCEPTION 'Checkout completion failed'; END IF;
+result:=read_subscriber_checkout_portal(s);
+IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(result->'quotes') x WHERE x->>'quoteId'=q::text AND x->>'checkoutId'='test-session-014' AND x->>'paymentState'='checkout_ready') THEN RAISE EXCEPTION 'Portal checkout evidence missing'; END IF;
+IF record_collection_payment(i,r,'test-only-txn-014',39900,40000,100,39900,'card')<>'verified_payment' THEN RAISE EXCEPTION 'Payment proof failed'; END IF;
+result:=read_subscriber_receipt(s,q);
+IF result->>'reference'<>r OR (result->>'grossP')::int<>40000 OR (result->>'netP')::int<>39900 OR result->>'status'<>'verified_payment' THEN RAISE EXCEPTION 'Receipt mismatch'; END IF;
+IF read_subscriber_receipt(repeat('8',64),q) IS NOT NULL OR read_subscriber_checkout_portal(repeat('8',64)) IS NOT NULL THEN RAISE EXCEPTION 'Unauthorized receipt or checkout access'; END IF;
+-- A different valid account must also be denied.
+PERFORM record_workspace_proposal('00000000-0000-4000-8000-000000000104','00000000-0000-4000-8000-000000000105','checkout-isolation','starter',3,'managed');
+PERFORM record_subscriber_account('00000000-0000-4000-8000-000000000106','00000000-0000-4000-8000-000000000105',repeat('2',64));
+PERFORM issue_subscriber_invitation('00000000-0000-4000-8000-000000000106',repeat('3',64));
+IF NOT redeem_subscriber_invitation(repeat('3',64),repeat('4',64)) THEN RAISE EXCEPTION 'Second account login failed'; END IF;
+IF read_subscriber_receipt(repeat('4',64),q) IS NOT NULL OR request_subscriber_checkout(repeat('4',64),q,i,r)<>'unavailable' OR jsonb_array_length(read_subscriber_checkout_portal(repeat('4',64))->'quotes')<>0 THEN RAISE EXCEPTION 'Cross-institution data access'; END IF;
+END $$;
+SQL
+[[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','request_subscriber_checkout(text,uuid,uuid,text)','EXECUTE') OR has_function_privilege('$runtime','take_subscriber_checkout(uuid)','EXECUTE') OR has_function_privilege('$runtime','read_subscriber_receipt(text,uuid)','EXECUTE') OR has_table_privilege('$runtime','subscriber_checkout_request','SELECT,INSERT')") == f ]]
+echo 'Scoped checkout requests, once-only worker claims and verified receipts passed'

@@ -11,7 +11,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); cd "$root"
 [[ $(gh run view "$run" -R "$repo" --json jobs --jq '[.jobs[]|select(.name=="postgres-domain" and .conclusion=="success")]|length') == 1 ]]
 git cat-file -e "$sha^{commit}"
 mapfile -t migrations < <(git ls-tree -r --name-only "$sha" -- control-plane/migrations | grep -E '^control-plane/migrations/[0-9]{3}_[a-z_]+\.sql$')
-[[ ${#migrations[@]} == 13 && ${migrations[8]} == control-plane/migrations/009_subscription_checkout_evidence.sql && ${migrations[12]} == control-plane/migrations/013_subscription_renewal.sql ]]
+[[ ${#migrations[@]} == 14 && ${migrations[8]} == control-plane/migrations/009_subscription_checkout_evidence.sql && ${migrations[13]} == control-plane/migrations/014_subscriber_checkout.sql ]]
 for idx in "${!migrations[@]}"; do printf -v expected '%03d' "$((idx+1))"; [[ ${migrations[idx]} == control-plane/migrations/"$expected"_* ]]; done
 [[ -d /etc/isusupro-control-plane/credentials && ! -L /etc/isusupro-control-plane/credentials && $(stat -c '%u:%a' /etc/isusupro-control-plane/credentials) == 0:700 ]]
 exec 9>/run/lock/isusupro-control-bootstrap.lock; flock -n 9
@@ -34,8 +34,8 @@ backup_dir=/root/isusu-control-plane-upgrade-$sha
 env -i PATH=/usr/bin:/bin PGPASSFILE="$tmp/dba.pgpass" PGCONNECT_TIMEOUT=5 /usr/bin/pg_dump -w -h 127.0.0.1 -p 5432 -U "$dba" -d isusu_control_plane --format=custom --file="$backup_dir/pre-upgrade.dump"
 chmod 600 "$backup_dir/pre-upgrade.dump"; /usr/bin/pg_restore --list "$backup_dir/pre-upgrade.dump" > "$backup_dir/pre-upgrade.inventory"
 (cd "$backup_dir" && sha256sum pre-upgrade.dump > SHA256SUMS && sha256sum -c SHA256SUMS)
-read -r -p 'Type APPLY 009-013 to authorize the dedicated additive migration: ' confirm
-[[ $confirm == 'APPLY 009-013' ]] || { echo 'No database changes made; backup retained.'; exit 1; }
+read -r -p 'Type APPLY 009-014 to authorize the dedicated additive migration: ' confirm
+[[ $confirm == 'APPLY 009-014' ]] || { echo 'No database changes made; backup retained.'; exit 1; }
 {
  printf 'BEGIN;\nSELECT pg_advisory_xact_lock(183741,501);\nSET LOCAL ROLE isusu_control_owner;\nLOCK TABLE public.control_plane_migration_evidence IN EXCLUSIVE MODE;\n'
  printf 'DO $$ BEGIN IF (SELECT count(*) FROM public.control_plane_migration_evidence)<>8 THEN RAISE EXCEPTION '\''Baseline changed'\''; END IF; END $$;\n'
@@ -48,7 +48,7 @@ read -r -p 'Type APPLY 009-013 to authorize the dedicated additive migration: ' 
   hash=$(git show "$sha:$path" | sha256sum | cut -d' ' -f1)
   printf "INSERT INTO public.control_plane_migration_evidence(path,sha256,source_commit) VALUES('%s','%s','%s');\n" "$path" "$hash" "$sha"
  done
- printf "DO \$\$ BEGIN IF (SELECT count(*) FROM public.control_plane_migration_evidence)<>13 OR EXISTS(SELECT 1 FROM public.workspace_rehearsal_overview WHERE activation_allowed) THEN RAISE EXCEPTION 'Unexpected migration or activation state'; END IF; IF has_function_privilege('isusu_control_reporter','public.record_collection_payment(uuid,text,text,integer,integer,integer,integer,text)','EXECUTE') OR has_function_privilege('isusu_control_reporter','public.read_subscriber_portal_with_renewal(text)','EXECUTE') OR has_table_privilege('isusu_control_reporter','public.subscription_renewal_notice','SELECT') THEN RAISE EXCEPTION 'Reporter privilege drift'; END IF; END \$\$;\nCOMMIT;\n"
+ printf "DO \$\$ BEGIN IF (SELECT count(*) FROM public.control_plane_migration_evidence)<>14 OR EXISTS(SELECT 1 FROM public.workspace_rehearsal_overview WHERE activation_allowed) THEN RAISE EXCEPTION 'Unexpected migration or activation state'; END IF; IF has_function_privilege('isusu_control_reporter','public.record_collection_payment(uuid,text,text,integer,integer,integer,integer,text)','EXECUTE') OR has_function_privilege('isusu_control_reporter','public.read_subscriber_portal_with_renewal(text)','EXECUTE') OR has_table_privilege('isusu_control_reporter','public.subscription_renewal_notice','SELECT') OR has_function_privilege('isusu_control_reporter','public.request_subscriber_checkout(text,uuid,uuid,text)','EXECUTE') OR has_function_privilege('isusu_control_reporter','public.read_subscriber_receipt(text,uuid)','EXECUTE') THEN RAISE EXCEPTION 'Reporter privilege drift'; END IF; END \$\$;\nCOMMIT;\n"
 } > "$tmp/migrations.sql"
 admin -f "$tmp/migrations.sql"
 admin -c 'SELECT count(*) AS verified_migrations FROM public.control_plane_migration_evidence'
