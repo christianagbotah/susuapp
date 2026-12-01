@@ -17,6 +17,18 @@ export function renewalPolicy({today,paidPeriods,eligible=false,planId}){
  const stage=stages.filter(([day])=>delta>=day).at(-1);
  return {state,access:!eligible?'not_authorized':state==='suspended'?'read_only_and_renewal':'normal',expiresOn:iso(expiry),graceEndsOn:iso(expiry+GRACE_DAYS*DAY),reminder:stage?stage[1]:null,activation:'not_granted'};
 }
+/** Validate stored billing status before displaying it; never grant workspace access. */
+export function validateRenewalSnapshot(r,planId){
+ if(!r||r.activation!=='not_granted'||!['free','starter','growth','professional','enterprise'].includes(planId)||!['free_plan','pending','active','grace','suspended'].includes(r.state)||(planId==='free')!==(r.state==='free_plan'))throw Error('Invalid renewal evidence');
+ if(r.state==='free_plan'||r.state==='pending'){
+  if(r.expiresOn!==null||r.graceEndsOn!==null||r.reminder!==null)throw Error('Unexpected expiry or reminder');
+ }else{
+  const expiry=date(r.expiresOn),grace=date(r.graceEndsOn);if(new Date(expiry).getUTCDate()!==1||grace!==expiry+GRACE_DAYS*DAY)throw Error('Invalid renewal boundary');
+  const allowed={active:[null,'before_14','before_7','before_3','before_1'],grace:['expired','grace_3','grace_6'],suspended:['suspended']};
+  if(!allowed[r.state].includes(r.reminder))throw Error('Inconsistent renewal stage');
+ }
+ return {state:r.state,expiresOn:r.expiresOn,graceEndsOn:r.graceEndsOn,reminder:r.reminder,activation:'not_granted'};
+}
 export function renewalMessage({state,expiresOn,graceEndsOn,reminder},channel){
  if(!['sms','email'].includes(channel)||!stages.some(([,s])=>s===reminder)||!['active','grace','suspended'].includes(state))throw Error('Invalid reminder');
  date(expiresOn);date(graceEndsOn);
