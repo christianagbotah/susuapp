@@ -1052,5 +1052,16 @@ check('61f TREASURY-INDEPENDENT-REVIEW',s==200 and r['authorization']=='not_auth
 s,_=call('GET','/reconciliation/journal-book?accountCode=1030&period=2000-01',ama_token)
 check('61g TREASURY-CUSTOMER-DENIED',s==403)
 
+# Cash-flow classification is recorded journal arithmetic, never settlement or certification.
+s,r=call('GET','/journal/cash-flow-evidence?period=2000-01',kwesi_token)
+check('62 CASH-FLOW-EMPTY-EVIDENCE',s==200 and r['coverage']=='empty' and r['netChangeP']==0 and r['authorization']=='not_authorized')
+terms={'period':'2000-01','journalHash':r['journalHash'],'catalogReviewId':r['catalogReviewId'],'classifications':[]}
+s,_=call('POST','/journal/cash-flow-evidence/classify',kwesi_token,{**terms,'journalHash':'a'*64})
+check('62b CASH-FLOW-STALE-DENIED',s==409)
+s,r=call('POST','/journal/cash-flow-evidence/classify',kwesi_token,terms)
+check('62c CASH-FLOW-PREVIEW-NO-POSTING',s==200 and r['coverage']=='empty' and r['authorization']=='not_authorized')
+s,_=call('GET','/journal/cash-flow-evidence?period=2000-01',ama_token)
+check('62d CASH-FLOW-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

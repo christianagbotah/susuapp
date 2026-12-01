@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import {AccountCatalogController} from './account-catalog.controller';
 import {PeriodCloseController} from './period-close.controller';
+import {CashFlowEvidenceController} from './cash-flow-evidence.controller';
 import {OpeningBalanceController} from './opening-balance.controller';
 import {StatementEvidenceController} from './statement-evidence.controller';
 import {PortfolioReconciliationController} from './portfolio-reconciliation.controller';
@@ -8,6 +9,6 @@ import {SourceReconciliationController} from './source-reconciliation.controller
 import { JournalController } from './journal.controller';
 
 @Module({
-  controllers: [JournalController,AccountCatalogController,PeriodCloseController,SourceReconciliationController,PortfolioReconciliationController,StatementEvidenceController,OpeningBalanceController],
+  controllers: [JournalController,AccountCatalogController,PeriodCloseController,SourceReconciliationController,PortfolioReconciliationController,StatementEvidenceController,OpeningBalanceController,CashFlowEvidenceController],
 })
 export class JournalModule {}
