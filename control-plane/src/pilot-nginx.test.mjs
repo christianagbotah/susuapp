@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {pilotNginx} from './pilot-nginx.mjs';
+const source='server {\n    server_name isusupro.lightworldtech.com;\n    if ($request_method !~ ^(GET|HEAD)$) { return 405; }\n    location ^~ /api/ { return 503; }\n}';
+test('only exact callback can accept POST, preserves disabled general API and never trusts callback content',()=>{const result=pilotNginx(source);assert.match(result,/default 0;/);assert.equal((result.match(/"POST:\/api\/subscription\/callback" 1;/g)??[]).length,1);assert.match(result,/if \(\$isusupro_pilot_method_allowed = 0\) \{ return 405; \}/);assert.match(result,/location = \/api\/subscription\/callback \{[\s\S]+?return 204;/);assert.match(result,/location \^~ \/api\/ \{ return 503; \}/);assert.match(result,/No subscription or institution workspace has been activated/);assert.doesNotMatch(result,/proxy_pass|fastcgi_pass/);assert.throws(()=>pilotNginx(result));assert.throws(()=>pilotNginx(source.replace('503','200')));});
