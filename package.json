@@ -72,9 +72,6 @@
     "@radix-ui/react-toggle": "^1.1.9",
     "@radix-ui/react-toggle-group": "^1.1.10",
     "@radix-ui/react-tooltip": "^1.2.7",
-    "@reactuses/core": "^6.0.5",
-    "@tanstack/react-query": "^5.82.0",
-    "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -91,7 +88,6 @@
     "react-day-picker": "^9.8.0",
     "react-dom": "^19.0.0",
     "react-hook-form": "^7.60.0",
-    "react-markdown": "^10.1.0",
     "react-resizable-panels": "^3.0.3",
     "recharts": "^2.15.4",
     "sharp": "^0.34.5",
@@ -103,6 +99,9 @@
     "z-ai-web-dev-sdk": "^0.0.17",
     "zod": "^4.6.7",
     "zustand": "^5.0.6"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.3",
