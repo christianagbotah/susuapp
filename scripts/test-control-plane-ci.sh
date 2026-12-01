@@ -239,3 +239,25 @@ wait "$first"; wait "$second"
 [[ $(psql_control -At -c "SELECT count(*) FROM subscription_collection_claim WHERE approval_id='00000000-0000-4000-8000-000000000083'") == 1 ]]
 [[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','claim_approved_collection(uuid,uuid,text)','EXECUTE') OR has_function_privilege('$runtime','record_collection_payment(uuid,text,text,integer,integer,integer,integer,text)','EXECUTE') OR has_table_privilege('$runtime','subscription_collection_approval','SELECT') OR has_table_privilege('$runtime','subscription_collection_claim','INSERT')") == f ]]
 echo 'Concurrent commercial claim and institution-role privilege denial verified'
+
+psql_control < "$root/control-plane/migrations/012_subscriber_access.sql"
+psql_control <<'SQL'
+DO $$ DECLARE a uuid:='00000000-0000-4000-8000-000000000090'; b uuid:='00000000-0000-4000-8000-000000000091'; p uuid:='00000000-0000-4000-8000-000000000004'; q uuid:='00000000-0000-4000-8000-000000000011'; t text:=repeat('a',64); s text:=repeat('b',64); x text:=repeat('c',64); y text:=repeat('d',64); result jsonb; BEGIN
+IF record_subscriber_account(a,p,t)<>a OR record_subscriber_account(a,p,t)<>a THEN RAISE EXCEPTION 'Account replay failed'; END IF;
+IF record_subscriber_account(b,q,t)<>b THEN RAISE EXCEPTION 'Second account failed'; END IF;
+IF NOT issue_subscriber_invitation(a,t) OR NOT redeem_subscriber_invitation(t,s) OR redeem_subscriber_invitation(t,x) THEN RAISE EXCEPTION 'Invitation single-use failed'; END IF;
+IF read_subscriber_portal(t) IS NOT NULL OR read_subscriber_portal(x) IS NOT NULL THEN RAISE EXCEPTION 'Unissued session accepted'; END IF;
+result:=read_subscriber_portal(s);
+IF result->>'institution'<>'sample-three' OR result->>'plan'<>'growth' OR jsonb_array_length(result->'quotes')<>2 OR result->>'activation'<>'disabled' THEN RAISE EXCEPTION 'Subscriber snapshot mismatch'; END IF;
+IF EXISTS(SELECT 1 FROM jsonb_array_elements(result->'quotes') row WHERE (row->>'amountP')::int<>39900) OR result::text LIKE '%transaction_id%' OR result::text LIKE '%contact_review_sha256%' THEN RAISE EXCEPTION 'Unexpected subscriber data'; END IF;
+IF NOT issue_subscriber_invitation(b,x) OR NOT redeem_subscriber_invitation(x,y) THEN RAISE EXCEPTION 'Second login failed'; END IF;
+IF read_subscriber_portal(y)->>'institution'<>'race-replay' OR jsonb_array_length(read_subscriber_portal(y)->'quotes')<>0 THEN RAISE EXCEPTION 'Cross-account access'; END IF;
+IF NOT revoke_subscriber_session(s) THEN RAISE EXCEPTION 'Logout failed'; END IF;
+IF read_subscriber_portal(s) IS NOT NULL THEN RAISE EXCEPTION 'Revoked session accepted'; END IF;
+IF NOT revoke_subscriber_account(b) THEN RAISE EXCEPTION 'Revocation failed'; END IF;
+IF read_subscriber_portal(y) IS NOT NULL OR issue_subscriber_invitation(b,repeat('e',64)) THEN RAISE EXCEPTION 'Revoked account accepted'; END IF;
+END $$;
+SQL
+echo 'Restricted subscriber access: invitation consumption, scoped quotes, logout and account revocation verified'
+[[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','record_subscriber_account(uuid,uuid,text)','EXECUTE') OR has_function_privilege('$runtime','issue_subscriber_invitation(uuid,text)','EXECUTE') OR has_function_privilege('$runtime','redeem_subscriber_invitation(text,text)','EXECUTE') OR has_function_privilege('$runtime','read_subscriber_portal(text)','EXECUTE') OR has_function_privilege('$runtime','revoke_subscriber_session(text)','EXECUTE') OR has_table_privilege('$runtime','subscriber_account','SELECT') OR has_table_privilege('$runtime','subscriber_session','INSERT')") == f ]]
+echo 'Institution runtime role cannot manage or read subscriber access evidence'

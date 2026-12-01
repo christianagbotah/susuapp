@@ -8,6 +8,8 @@ import {readWorkspaceOverview} from '../src/workspace-overview.mjs';
 import {rehearseSubscription} from '../src/subscription-rehearsal.mjs';
 import {billingStore,commercialBilling} from '../src/subscription-billing.mjs';
 import {onlineCheckout} from '../src/subscription-hubtel-online.mjs';
+import {subscriberAccess} from '../src/subscriber-access.mjs';
+import {subscriberPortalResponse} from '../src/subscriber-portal.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));const db=new PGlite();
 const shell=readFileSync(root+'/scripts/test-control-plane-ci.sh','utf8');
 const blocks=[...shell.matchAll(/^psql_control <<'SQL'\n([\s\S]*?)^SQL$/gm)].map(m=>m[1]);
@@ -49,4 +51,9 @@ try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('A
  assert.deepEqual(await billing.reconcile(claimId),{state:'verified_payment',activation:'disabled'});assert.equal((await billing.reconcile(claimId)).replayed,true);assert.equal(lookups,1);
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM subscription_collection_claim WHERE approval_id=$1 AND amount_p=39900 AND gross_p=40000 AND fee_p=100 AND net_p=39900 AND state=$2',[approval,'verified_payment'])).rows[0].n,1);
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_rehearsal_overview WHERE activation_allowed')).rows[0].n,0);
- console.log('PASS approved commercial checkout orchestration with simulated provider, authoritative quote, independent proof and idempotent replay');}finally{await db.close();}
+ console.log('PASS approved commercial checkout orchestration with simulated provider, authoritative quote, independent proof and idempotent replay');
+ const access=subscriberAccess({query});const invited=await access.invite('00000000-0000-4000-8000-000000000090');const origin='https://isusupro.lightworldtech.com';
+ const sign=await subscriberPortalResponse(new Request(origin+'/subscriber/sign-in',{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:'invitation='+invited.invitation}),{access});assert.equal(sign.status,303);const cookie=sign.headers.get('set-cookie').split(';')[0];
+ const page=await subscriberPortalResponse(new Request(origin+'/subscriber/',{headers:{cookie}}),{access});assert.equal(page.status,200);assert.match(await page.text(),/sample-three[\s\S]*₵399\.00[\s\S]*Payment verified/);
+ assert.equal(await access.redeem(invited.invitation),null);const logout=await subscriberPortalResponse(new Request(origin+'/subscriber/sign-out',{method:'POST',headers:{origin,cookie}}),{access});assert.equal(logout.status,303);assert.match(await (await subscriberPortalResponse(new Request(origin+'/subscriber/',{headers:{cookie}}),{access})).text(),/Access your subscription/);
+ console.log('PASS SQL-backed customer portal login, session-scoped subscription snapshot and logout');}finally{await db.close();}
