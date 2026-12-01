@@ -773,3 +773,26 @@ model OpeningBalanceReview {
   createdAt DateTime @default(now())
   @@index([day,status])
 }
+
+// Independent observed cash custody evidence; not a transfer authorization or GL posting.
+model CashCustodyEvidence {
+  id String @id @default(cuid())
+  requestId String
+  tellerId String
+  branch String
+  day String
+  kind String
+  sourceReference String
+  observedP Int
+  note String
+  status String @default("pending")
+  countedP Int?
+  varianceP Int?
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@unique([tellerId,requestId])
+  @@unique([branch,sourceReference])
+  @@index([branch,day,status])
+}

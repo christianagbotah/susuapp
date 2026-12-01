@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useBranchManagerStore } from '@/store/staff-stores';
 import {IntakeReconciliation} from '@/components/pages/shared/intake-reconciliation';
+import {CashCustodyEvidence} from '@/components/pages/shared/cash-custody-evidence';
 import { formatGHS, formatDate, getInitials } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { KpiCard } from '@/components/shared/kpi-card';
@@ -74,6 +75,7 @@ export function BranchManagerDashboard() {
   return (
     <div className="space-y-6">
       <IntakeReconciliation role="branch_manager" owner={user.id}/>
+      <CashCustodyEvidence role="branch_manager"/>
       {/* Welcome banner */}
       <motion.div {...fadeUp}>
         <Card className="overflow-hidden border-0 bg-gradient-to-r from-blue-700 via-indigo-700 to-violet-700 text-white">

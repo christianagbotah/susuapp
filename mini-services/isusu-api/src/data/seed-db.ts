@@ -34,7 +34,7 @@ async function main() {
     const url=new URL(dbUrl);
     if(process.env.CI!=='true'||url.hostname!=='127.0.0.1'||url.port!=='5432'||url.pathname!=='/isusu_ci'||url.username!=='isusu_ci'||url.searchParams.get('schema')!=='public') throw new Error('PostgreSQL demo seed restricted to isolated CI fixture');
   }
-  if(await prisma.openingBalanceReview.count()||await prisma.accountingPeriodClose.count()||await prisma.individualSavingsReceipt.count()||await prisma.internalTransferReceipt.count()||await prisma.cashCollection.count()||await prisma.cashIntakeReconciliation.count())throw new Error('Refusing to reseed a database with accounting cutoff evidence');
+  if(await prisma.cashCustodyEvidence.count()||await prisma.openingBalanceReview.count()||await prisma.accountingPeriodClose.count()||await prisma.individualSavingsReceipt.count()||await prisma.internalTransferReceipt.count()||await prisma.cashCollection.count()||await prisma.cashIntakeReconciliation.count())throw new Error('Refusing to reseed a database with accounting cutoff evidence');
   console.log('Seeding iSusuPro database…');
 
   // Wipe in FK-safe order

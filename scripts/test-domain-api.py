@@ -1069,5 +1069,28 @@ check('63 ANNUAL-EVIDENCE-NOT-CERTIFIED',s==200 and r['authorization']=='not_aut
 s,_=call('GET','/journal/year-end-evidence?year=2000',ama_token)
 check('63b ANNUAL-EVIDENCE-CUSTOMER-DENIED',s==403)
 
+# Physical custody records are independent observations, not money transfers.
+cu='/cash-custody-evidence';before_custody=main_balance_for(ama_token)
+terms={'requestId':str(uuid4()),'day':day,'kind':'drawer_opening_count','sourceReference':'QA-OPENING-COUNT','observedP':1000,'note':'Synthetic physical opening count'}
+s,r=call('POST',cu,teller_session,terms)
+check('64 CUSTODY-PREPARED',s==201 and r['record']['status']=='pending' and r['authorization']=='not_authorized')
+cu_id=r['record']['id'];review={'decision':'compare','countedP':950,'note':'Synthetic independent observed amount'}
+s,r=call('POST',cu,teller_session,terms)
+check('64b CUSTODY-REPLAY',s==201 and r['replayed'] and r['record']['id']==cu_id)
+s,_=call('POST',cu,teller_session,{**terms,'observedP':2000})
+check('64c CUSTODY-CHANGED-TERMS-DENIED',s==409)
+s,_=call('POST',cu+'/'+cu_id+'/review',teller_session,review)
+check('64d CUSTODY-SELF-REVIEW-DENIED',s==403)
+s,r=call('GET',cu+'?day='+day,nana_token)
+check('64e CUSTODY-BRANCH-QUEUE',s==200 and any(x['id']==cu_id for x in r['records']))
+s,r=call('POST',cu+'/'+cu_id+'/review',nana_token,review)
+check('64f CUSTODY-INDEPENDENT-VARIANCE',s==200 and r['record']['status']=='exception' and r['record']['varianceP']==-50 and r['authorization']=='not_authorized' and main_balance_for(ama_token)==before_custody)
+s,r=call('POST',cu+'/'+cu_id+'/review',nana_token,review)
+check('64g CUSTODY-REVIEW-REPLAY',s==200 and r['replayed'])
+s,_=call('POST',cu+'/'+cu_id+'/review',nana_token,{**review,'countedP':1000})
+check('64h CUSTODY-IMMUTABLE',s==409)
+s,_=call('GET',cu+'?day='+day,ama_token)
+check('64i CUSTODY-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

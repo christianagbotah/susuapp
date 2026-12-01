@@ -12,7 +12,7 @@ import { persist } from 'zustand/middleware';
 import {
   mockStaff, mockLoanApprovals, mockBranchTargets,
   mockLoanApplications, mockAppraisals, mockPortfolio,
-  mockTellerDrawer, mockCounterQueue, mockVaultTransfers, mockEODLines,
+  mockTellerDrawer, mockCounterQueue, mockEODLines,
   mockSupervisedAgents, mockRoutes, mockSpotChecks,
   mockLedgerEntries, mockChartOfAccounts, mockStatements, mockReconciliations,
   mockAMLAlerts, mockSTRs, mockBOGReturns,
@@ -164,8 +164,6 @@ interface TellerState {
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
-  requestTransfer: (tx: Omit<VaultTransfer, 'id' | 'status' | 'date' | 'requestedBy'>) => void;
-  markTransferStatus: (id: string, status: VaultTransfer['status']) => void;
   countCash: (notes: { note: number; count: number }[]) => void;
   setEODCounted: (id: string, counted: number) => void;
 }
@@ -177,26 +175,10 @@ export const useTellerStore = create<TellerState>()(
       activePage: 'dashboard',
       drawer: mockTellerDrawer,
       queue: mockCounterQueue,
-      transfers: mockVaultTransfers,
+      transfers: [],
       eodLines: mockEODLines,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      requestTransfer: (tx) => set((s) => ({
-        transfers: [{ ...tx, id: `vtx-${Date.now()}`, status: 'requested', date: '2026-10-25', requestedBy: s.user.name }, ...s.transfers],
-      })),
-      markTransferStatus: (id, status) => set((s) => ({
-        transfers: s.transfers.map((t) =>
-          t.id === id
-            ? {
-                ...t,
-                status,
-                // Dual-control audit trail: record who approved (or advanced)
-                // the movement once it leaves 'requested'.
-                approvedBy: status === 'requested' ? t.approvedBy : (t.approvedBy ?? s.user.name),
-              }
-            : t
-        ),
-      })),
       countCash: (notes) => set((s) => {
         const counted = notes.reduce((sum, n) => sum + n.note * n.count, 0);
         return {

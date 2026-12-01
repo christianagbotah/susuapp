@@ -18,6 +18,7 @@ import {Tier3Controller} from './modules/payroll/tier3.controller';
 import { Tier2Controller } from './modules/payroll/tier2.controller';
 import { PayrollRunController } from './modules/payroll/payroll-run.controller';
 import { PayrollController } from './modules/payroll/payroll.controller';
+import {CustodyEvidenceController} from './modules/cash-collection/custody-evidence.controller';
 import {IntakeReconciliationController} from './modules/cash-collection/intake-reconciliation.controller';
 import {CashCollectionController} from './modules/cash-collection/cash-collection.controller';
 import { AuditModule } from './modules/audit/audit.module';
@@ -37,6 +38,6 @@ import { AuditModule } from './modules/audit/audit.module';
   JournalModule,
   AuditModule,
   ],
-  controllers: [HealthController,PayrollController,Tier2Controller,Tier3Controller,PayrollRunController,StatementMatchController,HubtelReadinessController,CashCollectionController,IntakeReconciliationController],
+  controllers: [HealthController,PayrollController,Tier2Controller,Tier3Controller,PayrollRunController,StatementMatchController,HubtelReadinessController,CashCollectionController,IntakeReconciliationController,CustodyEvidenceController],
 })
 export class AppModule {}
