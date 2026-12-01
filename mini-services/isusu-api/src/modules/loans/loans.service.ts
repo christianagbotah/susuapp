@@ -8,6 +8,7 @@ import {affordabilityPreview,type AffordabilityInputs} from './affordability';
 import {portfolioMonitor} from './portfolio-monitor';
 import {impairmentScenario} from './impairment-scenario';
 import {reconcileRepaymentEvidence} from './repayment-evidence';
+import {verifyRepaymentPostings} from './repayment-posting-evidence';
 import { loanSchedule } from './loan-schedule';
 import { quoteLoan, dueDate, LoanQuote, TermUnit, allocatePayment } from './loan-quote';
 import { PipelineApplication, PipelineAppraisal, JwtPayload, JournalLineDto } from '../../data/types';
@@ -52,6 +53,7 @@ export class LoansService {
         const quote=this.checkedQuote(loan);
         const receipts=loan.repayments;
         const schedule=reconcileRepaymentEvidence(quote,loan.disbursedAt,loan.totalPaidP,loan.remainingBalanceP,receipts,new Date());
+        await this.requireRepaymentPostings(tx,loanId,loan.applicantId,receipts);
         return {loanId,status:'available',currency:'GHS',...schedule,receipts:receipts.map(r=>({id:r.id,reference:r.reference,amountP:r.amountP,principalP:r.principalP,interestP:r.interestP,date:r.createdAt,journalEntryNo:r.journalEntryNo}))};
       } catch {return {loanId,status:'unavailable',reason:'RECONCILIATION_REQUIRED'};}
     });
@@ -216,12 +218,27 @@ export class LoansService {
     });
   }
 
+  private async requireRepaymentPostings(tx:Tx,loanId:string,applicantId:string,receipts:Parameters<typeof verifyRepaymentPostings>[2]){
+    if(receipts.length>5000)throw new BadRequestException('Repayment posting evidence limit exceeded');
+    try{
+      // Bounded queries avoid SQLite parameter limits and detect malformed journal line counts.
+      for(let i=0;i<receipts.length;i+=200){
+        const batch=receipts.slice(i,i+200),refs=batch.map(r=>r.reference),journalRefs=batch.map(r=>r.journalEntryNo).filter((r):r is string=>!!r);
+        const journals=await tx.journalEntry.findMany({where:{entryNo:{in:journalRefs}},select:{entryNo:true,source:true,postedByUserId:true,lines:{take:4,select:{account:true,debitP:true,creditP:true}}}});
+        const transactions=await tx.txn.findMany({where:{reference:{in:refs}},select:{reference:true,userId:true,type:true,amountP:true,currency:true,status:true,balanceAfterP:true}});
+        const reversals=await tx.journalEntry.count({where:{source:{in:journalRefs.map(r=>'reversal:'+r)}}});
+        verifyRepaymentPostings(loanId,applicantId,batch,journals,transactions,reversals);
+      }
+    }catch{throw new BadRequestException('Loan repayment posting evidence requires reconciliation');}
+  }
+
   async repaymentReceipt(loanId:string,requestId:string,user:JwtPayload){
     return prisma.$transaction(async tx=>{
       const loan=await tx.loan.findUnique({where:{id:loanId},select:{applicantId:true}});
       if(!loan||loan.applicantId!==user.sub||user.role!=='customer')throw new NotFoundException('Loan not found');
       const receipt=await tx.loanRepayment.findUnique({where:{loanId_requestId:{loanId,requestId}}});
       // Absence is not proof a previously submitted request cannot still commit.
+      if(receipt)await this.requireRepaymentPostings(tx,loanId,user.sub,[receipt]);
       return receipt?{status:'confirmed',receipt}:{status:'not_found',receipt:null};
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
   }
@@ -234,12 +251,14 @@ export class LoansService {
       const prior=await tx.loanRepayment.findUnique({where:{loanId_requestId:{loanId,requestId:dto.requestId}}});
       if(prior) {
         if(prior.amountP!==amountP) throw new BadRequestException('Request ID already used with different amount');
+        await this.requireRepaymentPostings(tx,loanId,user.sub,[prior]);
         return {receipt:prior,replayed:true};
       }
       if(loan.status!=='active'||!loan.quoteJson||!loan.disbursedAt) throw new BadRequestException('Loan is not eligible for repayment');
       const quote=this.checkedQuote(loan);
       const receipts=await tx.loanRepayment.findMany({where:{loanId},take:5001});
       try{reconcileRepaymentEvidence(quote,loan.disbursedAt,loan.totalPaidP,loan.remainingBalanceP,receipts,new Date());}catch{throw new BadRequestException('Loan repayment evidence requires reconciliation');}
+      await this.requireRepaymentPostings(tx,loanId,user.sub,receipts);
       let allocation: ReturnType<typeof allocatePayment>;
       try { allocation=allocatePayment(quote,loan.totalPaidP,amountP); }
       catch { throw new BadRequestException('Repayment exceeds outstanding balance or is invalid'); }
