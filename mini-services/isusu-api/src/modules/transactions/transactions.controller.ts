@@ -37,6 +37,16 @@ export class TransactionsController {
     return this.store.listTransactions(userId, type, limit ? parseInt(limit, 10) : 50);
   }
 
+  @Get('recorded-history') @Header('Cache-Control','no-store') @UseGuards(RolesGuard) @Roles('customer')
+  async recordedHistory(@CurrentUser('sub') userId:string,@Query('limit') raw?:string){
+    if(raw!==undefined&&(typeof raw!=='string'||!/^([1-9]\d{0,2})$/.test(raw)||Number(raw)>100))throw new BadRequestException('History limit must be an integer from 1 to 100');
+    const limit=raw===undefined?100:Number(raw);
+    return prisma.$transaction(async tx=>{
+      const asOf=new Date(),rows=await tx.txn.findMany({where:{userId,date:{lte:asOf}},orderBy:[{date:'desc'},{id:'desc'}],take:limit+1,select:{id:true,userId:true,type:true,amountP:true,balanceAfterP:true,currency:true,status:true,date:true,description:true,reference:true,category:true}});
+      const visible=rows.slice(0,limit);if(visible.some(r=>r.currency!=='GHS'||!Number.isSafeInteger(r.amountP)||r.amountP<0||!Number.isSafeInteger(r.balanceAfterP)||r.balanceAfterP<0))throw new BadRequestException('Recorded history requires reconciliation');
+      return {scope:'recent_recorded_transactions_only',asOf:asOf.toISOString(),limit,hasMore:rows.length>limit,rows:visible};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }
   @Get('internal-transfers') @Header('Cache-Control','no-store') @UseGuards(RolesGuard) @Roles('customer')
   async history(@CurrentUser('sub') userId:string){
     return prisma.$transaction(async tx=>{const main=await tx.wallet.findMany({where:{userId,type:'main'},take:2});const wallet=main.length===1&&main[0].status==='active'&&main[0].currency==='GHS'&&main[0].balanceP>=0?main[0]:null;const receipts=await tx.internalTransferReceipt.findMany({where:{senderId:userId},orderBy:[{createdAt:'desc'},{id:'desc'}],take:100});return {scope:'internal_registered_wallet_only',mainP:wallet?.balanceP??null,receipts:receipts.map(publicReceipt)};},{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
