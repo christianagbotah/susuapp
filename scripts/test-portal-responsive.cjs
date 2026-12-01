@@ -26,6 +26,7 @@ const roles = [
         const account={code:'2080',name:'Tier 3 pension payable',type:'liability',normalSide:'credit',scope:'Synthetic voluntary pension classification',legacyNames:[]};
         const evidence={groupId:'ui-group',groupName:'Synthetic payout review group',round:1,beneficiaryId:'ui-member',periods:['2026-11-01'],amountP:200,verifiedP:200,missing:0,reasons:[],eligible:true,receipts:[{},{}],authorization:'not_authorized'};
         const data={
+          '/api/nest/transactions/internal-transfers':{scope:'internal_registered_wallet_only',mainP:25000,receipts:[]},
           '/api/nest/wallets/individual-savings':{status:'available',currency:'GHS',mainP:25000,savingsP:12500,receipts:[],scope:'internal_wallet_reclassification_only'},
           '/api/nest/integrations/hubtel/readiness':{provider:'hubtel',authorization:'not_authorized',credentialEntry:'locked',...Object.fromEntries(['collection','disbursement','sms'].map(g=>[g,{fields:[1,2,3].map(n=>({slot:g+'-'+n,provisioned:g==='collection'||n===1})),provisioned:g==='collection',verification:'not_verified',activation:'disabled'}]))},
           '/api/nest/loans/portfolio-monitoring':{status:'contractual_monitoring_only',asOf:'2026-11-30',recordCount:2,eligibleCount:1,excludedCount:1,coverage:'partial',buckets:['Current','1–30 days','31–60 days','61–90 days','91+ days'].map((label,i)=>({label,count:i===1?1:0,principalP:i===1?50000:0,arrearsP:i===1?17500:0})),principalP:50000,interestP:2500,arrearsP:17500,overduePrincipalP:50000,exceptions:{MISSING_CONTRACT_EVIDENCE:1},limitations:['Synthetic monitoring only']},
@@ -110,6 +111,7 @@ const roles = [
         const trigger=page.getByRole('button',{name:'Verification readiness',exact:true}).filter({visible:true}).first();
         if(await trigger.count()){await trigger.click();const modal=page.getByRole('dialog',{name:'Identity verification',exact:true});await modal.waitFor();await modal.getByText('Verification is not enabled in this release.',{exact:true}).waitFor();assert.equal(await modal.locator('input').count(),0);await modal.getByRole('button',{name:'Done',exact:true}).click();await modal.waitFor({state:'hidden'});}
       }
+      if(role==='customer'&&await page.getByRole('button',{name:'Load transfer records',exact:true}).count()){await page.getByRole('button',{name:'Load transfer records',exact:true}).click();await page.getByText('No confirmed internal transfers.',{exact:true}).waitFor();await page.getByText('₵250.00',{exact:true}).waitFor();await check('internal transfer history');}
       if(role==='customer'&&await page.getByRole('tab',{name:'Individual Savings',exact:true}).count()){await page.getByRole('tab',{name:'Individual Savings',exact:true}).click();await page.getByRole('button',{name:'Load savings records',exact:true}).click();await page.getByText('₵250.00',{exact:true}).waitFor();await page.getByText('₵125.00',{exact:true}).waitFor();await page.getByText('No recorded internal savings transfers.',{exact:true}).waitFor();await check('individual savings records');}
       if(role==='customer'&&labels[i]==='Settings'){
         await page.getByRole('tab',{name:'KYC',exact:true}).click();

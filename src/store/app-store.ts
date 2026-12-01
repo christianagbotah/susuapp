@@ -188,17 +188,6 @@ interface CustomerState {
   deposit: (walletId: string, amount: number, provider: string) => void;
   withdraw: (walletId: string, amount: number, provider: string) => void;
   markNotificationRead: (id: string) => void;
-  initiateTransfer: (recipientPhone: string, amount: number, note?: string) => void;
-  recordTransfer: (input: {
-    recipientName: string;
-    recipientPhone: string;
-    amount: number;
-    /** Optional channel fee debited on top of the amount (MoMo 1% / bank 2%). */
-    fee?: number;
-    note?: string;
-    /** Wallet to debit; defaults to the main wallet. */
-    walletId?: string;
-  }) => { ok: boolean; reference?: string; error?: string };
   fileDispute: (transactionId: string, type: string, description: string) => void;
   markDisputeResolved: (disputeId: string, resolution: string) => void;
   completeKYC: (kycLevel: 'basic' | 'full') => void;
@@ -322,92 +311,6 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
   markNotificationRead: (id) => set((s) => ({
     notifications: s.notifications.map(n => n.id === id ? { ...n, read: true } : n),
   })),
-
-  initiateTransfer: (recipientPhone, amount, note) => {
-    const newTransfer: Transfer = {
-      id: `trf-${Date.now()}`,
-      senderId: 'usr-001',
-      senderName: 'Ama Mensah',
-      recipientName: recipientPhone,
-      recipientPhone,
-      amount,
-      status: 'completed',
-      date: new Date().toISOString(),
-      reference: generateReference(),
-      note,
-    };
-    set((s) => {
-      const mainWallet = s.wallets.find(w => w.type === 'main');
-      const newBalance = (mainWallet?.balance || 0) - amount;
-      const newTxn: Transaction = {
-        id: `txn-${Date.now()}`,
-        userId: 'usr-001',
-        type: 'transfer',
-        amount,
-        currency: 'GHS',
-        status: 'completed',
-        date: new Date().toISOString(),
-        description: `Transfer to ${recipientPhone}${note ? ` - ${note}` : ''}`,
-        reference: newTransfer.reference,
-        category: 'Transfer',
-        balanceAfter: newBalance,
-        counterpartName: recipientPhone,
-      };
-      return {
-        recentTransfers: [newTransfer, ...s.recentTransfers],
-        transactions: [newTxn, ...s.transactions],
-        wallets: s.wallets.map(w => w.type === 'main' ? { ...w, balance: newBalance } : w),
-      };
-    });
-  },
-
-  recordTransfer: ({ recipientName, recipientPhone, amount, fee = 0, note, walletId }) => {
-    const s = get();
-    const wallet =
-      (walletId ? s.wallets.find(w => w.id === walletId) : undefined) ||
-      s.wallets.find(w => w.type === 'main');
-    if (!wallet) return { ok: false, error: 'Wallet not found' };
-
-    const totalDebit = amount + fee;
-    if (totalDebit > wallet.balance) {
-      return { ok: false, error: 'Insufficient balance' };
-    }
-
-    const reference = `TRF-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-    const newTransfer: Transfer = {
-      id: `trf-${Date.now()}`,
-      senderId: s.user.id,
-      senderName: s.user.name,
-      recipientName,
-      recipientPhone,
-      amount,
-      status: 'completed',
-      date: new Date().toISOString(),
-      reference,
-      note: note || undefined,
-    };
-    const newBalance = wallet.balance - totalDebit;
-    const newTxn: Transaction = {
-      id: `txn-${Date.now()}`,
-      userId: s.user.id,
-      type: 'transfer',
-      amount,
-      currency: 'GHS',
-      status: 'completed',
-      date: new Date().toISOString(),
-      description: `Transfer to ${recipientName}${note ? ` - ${note}` : ''}`,
-      reference,
-      category: 'Transfer',
-      balanceAfter: newBalance,
-      counterpartName: recipientPhone,
-    };
-    set((st) => ({
-      transfers: [newTransfer, ...st.transfers],
-      transactions: [newTxn, ...st.transactions],
-      wallets: st.wallets.map(w => w.id === wallet.id ? { ...w, balance: newBalance } : w),
-    }));
-    return { ok: true, reference };
-  },
 
   fileDispute: (transactionId, type, description) => {
     set((s) => {

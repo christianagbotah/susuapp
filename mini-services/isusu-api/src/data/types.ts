@@ -29,7 +29,7 @@ export interface Wallet {
 export interface Txn {
   id: string;
   userId: string;
-  type: 'deposit' | 'withdrawal' | 'transfer' | 'susu_contribution' | 'susu_payout' | 'loan_repayment' | 'loan_disbursement' | 'fee' | 'airtime' | 'bill' | 'individual_savings_save' | 'individual_savings_release';
+  type: 'deposit' | 'withdrawal' | 'transfer' | 'susu_contribution' | 'susu_payout' | 'loan_repayment' | 'loan_disbursement' | 'fee' | 'airtime' | 'bill' | 'individual_savings_save' | 'individual_savings_release' | 'internal_transfer_received';
   amount: number;
   currency: 'GHS';
   status: 'completed' | 'pending' | 'failed';

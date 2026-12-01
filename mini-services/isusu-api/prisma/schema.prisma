@@ -690,3 +690,25 @@ model IndividualSavingsReceipt {
   @@unique([userId,requestId])
   @@index([userId,createdAt])
 }
+
+// Registered-member internal transfer; no external payment provider settlement.
+model InternalTransferReceipt {
+  id String @id @default(cuid())
+  senderId String
+  recipientId String
+  recipientName String
+  recipientPhone String
+  requestId String
+  amountP Int
+  note String
+  senderBeforeP Int
+  senderAfterP Int
+  recipientBeforeP Int
+  recipientAfterP Int
+  reference String @unique
+  journalEntryNo String @unique
+  createdAt DateTime @default(now())
+  @@unique([senderId,requestId])
+  @@index([senderId,createdAt])
+  @@index([recipientId,createdAt])
+}
