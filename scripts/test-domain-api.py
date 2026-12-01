@@ -1168,5 +1168,19 @@ check('65b CONTROL-REVIEW-CUSTOMER-DENIED',s==403)
 s,_=call('GET','/audit/control-review-summary')
 check('65c CONTROL-REVIEW-ANONYMOUS-DENIED',s==401)
 
+# Minimal administrator directory; never disclose contacts or credential hashes.
+s,r=call('GET','/users/directory?limit=200',daniel_token)
+check('66 DIRECTORY-MINIMAL-PROJECTION',s==200 and r['scope']=='recorded_account_directory_only' and r['rows'] and all(set(x)=={'id','name','role','branch','memberSince','kycLevel'} for x in r['rows']) and any(x['id']==ama['user']['id'] for x in r['rows']))
+s,r=call('GET','/users?limit=1',daniel_token)
+check('66b LEGACY-DIRECTORY-BOUNDED',s==200 and len(r)==1 and set(r[0])=={'id','name','role','branch','memberSince','kycLevel'})
+s,r=call('GET','/users/directory?limit=1',daniel_token)
+check('66c DIRECTORY-OMITTED-ROWS',s==200 and len(r['rows'])==1 and r['hasMore'] is True)
+for token in [ama_token,kwesi_token,gifty_token]:
+    s,_=call('GET','/users/directory',token);check('66d DIRECTORY-NONADMIN-DENIED',s==403)
+    s,_=call('GET','/users',token);check('66e LEGACY-DIRECTORY-NONADMIN-DENIED',s==403)
+for bad in ['0','-1','201','1.5','1e2']:
+    s,_=call('GET','/users/directory?limit='+bad,daniel_token);check('66f DIRECTORY-LIMIT-'+bad,s==400)
+s,_=call('GET','/users/directory');check('66g DIRECTORY-ANONYMOUS-DENIED',s==401)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
