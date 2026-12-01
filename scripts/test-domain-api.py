@@ -1063,5 +1063,11 @@ check('62c CASH-FLOW-PREVIEW-NO-POSTING',s==200 and r['coverage']=='empty' and r
 s,_=call('GET','/journal/cash-flow-evidence?period=2000-01',ama_token)
 check('62d CASH-FLOW-CUSTOMER-DENIED',s==403)
 
+# Annual cutoff evidence distinguishes missing closures and unverified opening balances.
+s,r=call('GET','/journal/year-end-evidence?year=2000',kwesi_token)
+check('63 ANNUAL-EVIDENCE-NOT-CERTIFIED',s==200 and r['authorization']=='not_authorized' and len(r['months'])==12 and all(m['status']=='missing' for m in r['months']) and not r['gates']['allMonthlyClosuresVerified'] and not r['gates']['openingBalancesCertified'] and r['arithmetic'] is None)
+s,_=call('GET','/journal/year-end-evidence?year=2000',ama_token)
+check('63b ANNUAL-EVIDENCE-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
