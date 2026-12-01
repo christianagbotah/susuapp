@@ -25,11 +25,22 @@ BEGIN INSERT INTO "JournalLine"(id,"entryId",account,"debitP","creditP") VALUES(
 BEGIN INSERT INTO "JournalEntry"(id,"entryNo",date,memo,"postedBy") VALUES('qa-cutoff-backdate','JV-CUTOFF-BACKDATE',closed_before-interval '1 second','Invalid backdate','QA'); RAISE EXCEPTION 'Backdating permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
 BEGIN UPDATE "AccountingPeriodClose" SET status='draft' WHERE status='closed'; RAISE EXCEPTION 'Closed cutoff reopened'; EXCEPTION WHEN check_violation THEN NULL; END;
 BEGIN DELETE FROM "AccountingPeriodClose" WHERE status='closed'; RAISE EXCEPTION 'Closed cutoff deleted'; EXCEPTION WHEN check_violation THEN NULL; END;
+-- All three review families have independently reviewed fixtures from the domain suite.
+IF NOT EXISTS(SELECT 1 FROM "OpeningBalanceReview" WHERE status='reviewed') OR NOT EXISTS(SELECT 1 FROM "AccountCatalogReview" WHERE status='reviewed') OR NOT EXISTS(SELECT 1 FROM "StatementComparisonReview" WHERE status='reviewed') THEN RAISE EXCEPTION 'Expected review evidence absent'; END IF;
+BEGIN UPDATE "OpeningBalanceReview" SET "evidenceJson"='{}' WHERE status='reviewed'; RAISE EXCEPTION 'Opening evidence rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN DELETE FROM "OpeningBalanceReview" WHERE status='reviewed'; RAISE EXCEPTION 'Opening evidence deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN UPDATE "AccountCatalogReview" SET "snapshotJson"='{}' WHERE status='reviewed'; RAISE EXCEPTION 'Chart evidence rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN DELETE FROM "AccountCatalogReview" WHERE status='rejected'; RAISE EXCEPTION 'Chart evidence deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN UPDATE "StatementComparisonReview" SET "evidenceJson"='{}' WHERE status='reviewed'; RAISE EXCEPTION 'Statement evidence rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN DELETE FROM "StatementComparisonReview" WHERE status='reviewed'; RAISE EXCEPTION 'Statement evidence deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF NOT EXISTS(SELECT 1 FROM "CashCustodyEvidence" WHERE status='exception' AND "varianceP"=-50) THEN RAISE EXCEPTION 'Expected independent custody evidence absent'; END IF;
+BEGIN UPDATE "CashCustodyEvidence" SET "observedP"=950 WHERE status='exception'; RAISE EXCEPTION 'Custody evidence rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN DELETE FROM "CashCustodyEvidence" WHERE status='exception'; RAISE EXCEPTION 'Custody evidence deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
 SELECT count(*) INTO n FROM "JournalLine" WHERE "entryId"='qa-cutoff-historical';
 IF n<>2 OR NOT EXISTS(SELECT 1 FROM "JournalLine" WHERE id='qa-cutoff-line-a' AND "debitP"=100) THEN RAISE EXCEPTION 'Historical lines changed'; END IF;
 END $$;
 SQL
- echo 'Historical journal and cutoff mutation denial passed'
+ echo 'Historical journal, cutoff and accounting/custody evidence mutation denial passed'
  ;;
 *) exit 1;;
 esac
