@@ -1140,5 +1140,13 @@ check('64h CUSTODY-IMMUTABLE',s==409)
 s,_=call('GET',cu+'?day='+day,ama_token)
 check('64i CUSTODY-CUSTOMER-DENIED',s==403)
 
+# Operational review totals expose no identity or unsupported regulatory decision.
+s,r=call('GET','/audit/control-review-summary',daniel_token)
+check('65 CONTROL-REVIEW-RECORDED-HISTORY',s==200 and r['scope']=='recorded_operational_review_counts_only' and r['authorization']=='not_authorized' and len(r['families'])==7 and all(set(x)=={'family','total','counts','unknown'} and x['total']==sum(x['counts'].values())+x['unknown'] for x in r['families']) and next(x for x in r['families'] if x['family']=='cashCustody')['counts']['exception']>=1)
+s,_=call('GET','/audit/control-review-summary',ama_token)
+check('65b CONTROL-REVIEW-CUSTOMER-DENIED',s==403)
+s,_=call('GET','/audit/control-review-summary')
+check('65c CONTROL-REVIEW-ANONYMOUS-DENIED',s==401)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

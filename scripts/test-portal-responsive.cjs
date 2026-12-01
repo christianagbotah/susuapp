@@ -26,6 +26,7 @@ const roles = [
         const account={code:'2080',name:'Tier 3 pension payable',type:'liability',normalSide:'credit',scope:'Synthetic voluntary pension classification',legacyNames:[]};
         const evidence={groupId:'ui-group',groupName:'Synthetic payout review group',round:1,beneficiaryId:'ui-member',periods:['2026-11-01'],amountP:200,verifiedP:200,missing:0,reasons:[],eligible:true,receipts:[{},{}],authorization:'not_authorized'};
         const data={
+          '/api/nest/audit/control-review-summary':{scope:'recorded_operational_review_counts_only',authorization:'not_authorized',asOf:'2026-12-01T12:00:00Z',families:['cashCollections','cashIntake','cashCustody','openingBalances','statementComparisons','periodClosures','accountCatalog'].map(family=>({family,total:0,counts:{pending:0},unknown:0})),limitations:['Synthetic evidence only']},
           '/api/nest/auth/sessions':{asOf:'2026-12-01T12:00:00Z',sessions:[{id:'ui-current-session',createdAt:'2026-12-01T11:00:00Z',expiresAt:'2026-12-01T23:00:00Z',current:true},{id:'ui-other-session',createdAt:'2026-12-01T10:00:00Z',expiresAt:'2026-12-01T22:00:00Z',current:false}]},
           '/api/nest/cash-custody-evidence':{scope:'physical_custody_evidence_only',authorization:'not_authorized',branch:'Synthetic branch',records:[]},
           '/api/nest/cash-intake-reconciliation':{scope:'recorded_agent_cash_intake_only',authorization:'not_authorized',records:[],snapshot:role==='teller'?{day:new URL(route.request().url()).searchParams.get('day'),tellerId:'ui-teller',branch:'Synthetic branch',expectedP:250,receiptCount:1,snapshotHash:'a'.repeat(64)}:null},
@@ -110,6 +111,7 @@ const roles = [
 
     if(['admin','accountant','compliance_officer'].includes(role)){await page.getByRole('button',{name:'Load portfolio monitoring',exact:true}).click();await page.getByText('Partial coverage — 1 excluded',{exact:true}).waitFor();await page.getByText('missing contract evidence: 1',{exact:true}).waitFor();await page.getByText('91+ days',{exact:true}).waitFor();await check('populated contractual loan aging');}
 
+    if(role==='compliance_officer'){await page.getByRole('button',{name:'Load control review evidence',exact:true}).click();await page.getByText('Physical cash custody',{exact:true}).waitFor();await page.getByText('Regulatory workflow readiness',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Run triage',exact:true}).count(),0);await check('recorded compliance review counts');}
     if(role==='admin') {await page.getByRole('button',{name:'View Tema Community branch details'}).click(); await dialog('Branch Details');}
     const menu=page.getByRole('navigation',{name:'Mobile portal navigation'});
     await page.getByRole('button',{name:'Open menu'}).click();
