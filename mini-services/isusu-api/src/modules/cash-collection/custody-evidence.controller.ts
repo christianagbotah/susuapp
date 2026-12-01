@@ -8,6 +8,8 @@ import {RolesGuard} from '../../common/guards/roles.guard';
 import {Roles} from '../../common/decorators/roles.decorator';
 import {JwtPayload} from '../../data/types';
 import {intakeDay} from './intake-reconciliation';
+import {snapshot as intakeEvidenceSnapshot} from './intake-reconciliation.controller';
+import {custodyDayComparison} from './custody-day-comparison';
 import {custodyKinds,custodyTerms,custodyDecision,type CustodyKind} from './custody-evidence';
 class PrepareDto {@IsUUID('4') requestId:string;@IsString() @MaxLength(10) day:string;@IsIn([...custodyKinds]) kind:CustodyKind;@IsString() @MaxLength(100) sourceReference:string;@IsInt() @Min(0) @Max(2147483647) observedP:number;@IsString() @MinLength(5) @MaxLength(500) note:string;}
 class ReviewDto {@IsIn(['compare','reject']) decision:'compare'|'reject';@IsOptional() @IsInt() @Min(0) @Max(2147483647) countedP?:number|null;@IsString() @MinLength(5) @MaxLength(500) note:string;}
@@ -18,6 +20,18 @@ function conflict(e:unknown):never{if(e instanceof Prisma.PrismaClientKnownReque
 export class CustodyEvidenceController{
  @Get() @Header('Cache-Control','no-store') @Roles('teller','branch_manager')
  async list(@CurrentUser() u:JwtPayload,@Query('day') day:string){try{intakeDay(day);}catch{throw new BadRequestException('Valid Ghana calendar day required');}return prisma.$transaction(async tx=>{const a=await actor(tx,u,u.role);const records=await tx.cashCustodyEvidence.findMany({where:{branch:a.branch,day,...(a.role==='teller'?{tellerId:a.id}:{})},orderBy:[{createdAt:'desc'},{id:'desc'}],take:501});if(records.length>500)throw new BadRequestException('Evidence limit exceeded');return {scope,authorization:'not_authorized',branch:a.branch,records};},options);}
+ @Get('day-comparison') @Header('Cache-Control','no-store') @Roles('teller','branch_manager')
+ async compareDay(@CurrentUser() u:JwtPayload,@Query('day') day:string,@Query('tellerId') requested?:string){
+  try{intakeDay(day);}catch{throw new BadRequestException('Valid Ghana calendar day required');}
+  return prisma.$transaction(async tx=>{const a=await actor(tx,u,u.role),tellerId=a.role==='teller'?a.id:requested;
+   if(!tellerId||typeof tellerId!=='string'||tellerId.length>120||(a.role==='teller'&&requested!==undefined&&requested!==a.id))throw new ForbiddenException('Own teller or recorded branch teller required');
+   const records=await tx.cashCustodyEvidence.findMany({where:{day,branch:a.branch,tellerId},take:501});
+   if(a.role==='branch_manager'&&!records.length)throw new NotFoundException('No recorded custody evidence for this branch teller');
+   const reviews=await tx.cashIntakeReconciliation.findMany({where:{day,branch:a.branch,tellerId},take:501});
+   let intake:Awaited<ReturnType<typeof intakeEvidenceSnapshot>>|null=null;try{intake=await intakeEvidenceSnapshot(tx,day,tellerId,a.branch);}catch(e){if(!(e instanceof BadRequestException))throw e;}
+   try{return custodyDayComparison(day,a.branch,tellerId,records,intake,reviews);}catch{throw new BadRequestException('Complete drawer comparison evidence unavailable');}
+  },options);
+ }
  @Post() @Roles('teller')
  async prepare(@CurrentUser() u:JwtPayload,@Body() dto:PrepareDto){let terms:ReturnType<typeof custodyTerms>;try{terms=custodyTerms(dto);}catch{throw new BadRequestException('Valid observed count or handoff evidence and source reference required');}try{return await prisma.$transaction(async tx=>{
  const a=await actor(tx,u,'teller'),old=await tx.cashCustodyEvidence.findUnique({where:{tellerId_requestId:{tellerId:a.id,requestId:dto.requestId}}});

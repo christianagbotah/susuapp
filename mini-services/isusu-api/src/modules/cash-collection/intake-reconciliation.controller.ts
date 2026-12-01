@@ -16,7 +16,7 @@ const options={isolationLevel:Prisma.TransactionIsolationLevel.Serializable,time
 async function actor(tx:Tx,u:JwtPayload){const a=await tx.user.findUnique({where:{id:u.sub},select:{id:true,name:true,role:true,branch:true}});if(!a||a.role!==u.role||!a.branch||!['teller','branch_manager'].includes(a.role))throw new ForbiddenException('Assigned branch and matching staff role required');return {...a,branch:a.branch};}
 function note(s:string){const n=s.trim();if(n.length<5)throw new BadRequestException('Substantive note required');return n;}
 function conflict(e:unknown):never{if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2028'].includes(e.code))throw new ConflictException('Intake evidence changed; reload before further action');throw e;}
-async function snapshot(tx:Tx,day:string,tellerId:string,branch:string){
+export async function snapshot(tx:Tx,day:string,tellerId:string,branch:string){
  let range:ReturnType<typeof intakeDay>;try{range=intakeDay(day);}catch{throw new BadRequestException('Select a valid Ghana calendar day');}
  const rows=await tx.cashCollection.findMany({where:{branch,reviewedBy:tellerId,state:'accepted',reviewedAt:{gte:range.start,lt:range.end}},take:2001,select:{id:true,reference:true,amountP:true,countedP:true,journalEntryNo:true,reviewedAt:true,reviewedBy:true,branch:true}});
  try{
