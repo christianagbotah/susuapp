@@ -36,11 +36,17 @@ BEGIN DELETE FROM "StatementComparisonReview" WHERE status='reviewed'; RAISE EXC
 IF NOT EXISTS(SELECT 1 FROM "CashCustodyEvidence" WHERE status='exception' AND "varianceP"=-50) THEN RAISE EXCEPTION 'Expected independent custody evidence absent'; END IF;
 BEGIN UPDATE "CashCustodyEvidence" SET "observedP"=950 WHERE status='exception'; RAISE EXCEPTION 'Custody evidence rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
 BEGIN DELETE FROM "CashCustodyEvidence" WHERE status='exception'; RAISE EXCEPTION 'Custody evidence deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+-- Recorded audit events must remain unchanged even on direct SQL access.
+IF NOT EXISTS(SELECT 1 FROM "AuditLog" WHERE action='loan.disburse') THEN RAISE EXCEPTION 'Expected audit fixture absent'; END IF;
+BEGIN UPDATE "AuditLog" SET detail='Invalid rewrite' WHERE action='loan.disburse'; RAISE EXCEPTION 'Audit rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN DELETE FROM "AuditLog" WHERE action='loan.disburse'; RAISE EXCEPTION 'Audit deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN TRUNCATE "AuditLog"; RAISE EXCEPTION 'Audit truncation permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF NOT EXISTS(SELECT 1 FROM "AuditLog" WHERE action='loan.disburse') THEN RAISE EXCEPTION 'Audit fixture missing after mutation denial'; END IF;
 SELECT count(*) INTO n FROM "JournalLine" WHERE "entryId"='qa-cutoff-historical';
 IF n<>2 OR NOT EXISTS(SELECT 1 FROM "JournalLine" WHERE id='qa-cutoff-line-a' AND "debitP"=100) THEN RAISE EXCEPTION 'Historical lines changed'; END IF;
 END $$;
 SQL
- echo 'Historical journal, cutoff and accounting/custody evidence mutation denial passed'
+ echo 'Historical journal, cutoff, accounting/custody and audit evidence mutation denial passed'
  ;;
 *) exit 1;;
 esac
