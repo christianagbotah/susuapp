@@ -920,7 +920,7 @@ interface AdminState {
   disburseLoan: (loanId: string) => Promise<{reference:string;journalEntryNos:string[]}|null>;
 }
 
-export const useAdminStore = create<AdminState>((set) => ({
+export const useAdminStore = create<AdminState>((set, get) => ({
   user: currentAdmin,
   stats: systemStats,
   allUsers: users,
