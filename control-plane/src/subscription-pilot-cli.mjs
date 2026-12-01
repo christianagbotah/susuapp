@@ -16,7 +16,7 @@ try{
  let record=store.load();
  if(command==='prepare'){if(record)throw Error('An existing pilot must be reconciled, not overwritten');record=store.prepare();console.log('Prepared one ₵1.00 owner test; no provider traffic.');}
  else if(!record)throw Error('Prepare the owner test first');
- else if(command==='status-local'){console.log(JSON.stringify({reference:record.reference,amountP:record.amountP,contacts:Object.fromEntries(Object.entries(record.contacts).map(([k,v])=>[k,v.state])),method:record.method,checkout:record.checkout?.state??'not_started',settlement:record.proof?'verified_payment':'unverified',alerts:record.alerts,activation:'disabled'},null,2));}
+ else if(command==='status-local'){console.log(JSON.stringify({reference:record.reference,amountP:record.amountP,contacts:Object.fromEntries(Object.entries(record.contacts).map(([k,v])=>[k,v.state])),method:record.method,checkout:record.checkout?.state??'not_started',diagnostic:record.checkout?.diagnostic??null,settlement:record.proof?'verified_payment':'unverified',alerts:record.alerts,activation:'disabled'},null,2));}
  else{
   const pilot=createPilot({store,config,provider:subscriptionHubtelDirect(config.payment),sendSms:(d,m)=>sendSubscriptionSms(config.sms,d,m),sendEmail:m=>sendSubscriptionEmail(config.email,m)});
   if(command==='status')console.log(await pilot.status());
