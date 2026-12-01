@@ -7,6 +7,7 @@ import {StatementComparison} from '@/components/pages/shared/statement-compariso
 import {StatementReviewHistory} from '@/components/pages/shared/statement-review-history';
 import {AccountCatalogReview} from '@/components/pages/shared/account-catalog-review';
 import {AccountingPeriodClose} from '@/components/pages/shared/accounting-period-close';
+import {OpeningBalanceReview} from '@/components/pages/shared/opening-balance-review';
 import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState, useMemo } from 'react';
@@ -240,6 +241,7 @@ export function AdminPayroll() {
       <PayrollRunReview role="admin"/>
       <AccountCatalogReview role="admin"/>
       <AccountingPeriodClose role="admin"/>
+      <OpeningBalanceReview role="admin"/>
       <StatementComparison role="admin"/>
       <StatementReviewHistory role="admin"/>
       <Tier3Estimate/>

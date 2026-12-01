@@ -756,3 +756,20 @@ model CashIntakeReconciliation {
   @@unique([tellerId,day,snapshotHash,revision])
   @@index([branch,day,status])
 }
+
+// Supplied opening trial balance evidence, never an opening journal or external certification.
+model OpeningBalanceReview {
+  id String @id @default(cuid())
+  requestId String @unique
+  day String
+  evidenceJson String
+  evidenceHash String
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@index([day,status])
+}

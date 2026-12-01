@@ -1000,5 +1000,39 @@ check('56 SOURCE-RECONCILIATION',s==200 and r['status']=='scoped_source_reconcil
 s,_=call('GET','/journal/source-reconciliation',ama_token)
 check('56b SOURCE-RECONCILIATION-CUSTOMER-DENIED',s==403)
 
+# Opening balances: supplied evidence only; no accounting mutation.
+ob='/accounting/opening-balances';s,c=call('GET','/accounting/catalog',kwesi_token)
+rows=[{'code':a['code'],'debitP':100 if a['code']=='1010' else 0,'creditP':100 if a['code']=='2030' else 0,'reference':'Synthetic source '+a['code']} for a in c['accounts']]
+terms={'day':'2000-01-01','rows':rows};before_open=main_balance_for(ama_token)
+s,r=call('POST',ob+'/compare',daniel_token,terms)
+check('58 OPENING-EVIDENCE-COMPARE',s==200 and r['coverage']=='difference' and r['entryCount']==0 and r['authorization']=='not_authorized' and r['debitP']==r['creditP']==100)
+proposal={**terms,'requestId':str(uuid4()),'snapshotHash':r['evidenceHash'],'note':'Synthetic opening evidence only'}
+s,_=call('POST',ob,daniel_token,{**proposal,'snapshotHash':'a'*64})
+check('58b OPENING-STALE-DENIED',s==409)
+s,r=call('POST',ob,daniel_token,proposal)
+check('58c OPENING-REVIEW-SAVED',s==201 and r['status']=='draft')
+opening_id=r['id'];decision={'decision':'reviewed','note':'Synthetic evidence reviewed; no certification'}
+s,r=call('POST',ob,daniel_token,proposal)
+check('58d OPENING-REQUEST-REPLAY',s==201 and r['replayed'] and r['id']==opening_id)
+s,_=call('POST',ob+'/'+opening_id+'/decision',daniel_token,decision)
+check('58e OPENING-SELF-REVIEW-DENIED',s==403)
+s,r=call('GET',ob+'/'+opening_id,kwesi_token)
+check('58f OPENING-EVIDENCE-DETAIL',s==200 and r['record']['id']==opening_id and r['evidence']['coverage']=='difference')
+s,r=call('POST',ob+'/'+opening_id+'/decision',kwesi_token,decision)
+check('58g OPENING-INDEPENDENT-REVIEW',s==200 and r['status']=='reviewed' and r['authorization']=='not_authorized' and main_balance_for(ama_token)==before_open)
+s,_=call('POST',ob+'/'+opening_id+'/decision',kwesi_token,{'decision':'rejected','note':'Invalid historical change'})
+check('58h OPENING-IMMUTABLE',s==409)
+s,_=call('GET',ob,ama_token)
+check('58i OPENING-CUSTOMER-DENIED',s==403)
+
+s,r=call('GET','/journal/portfolio-reconciliation',kwesi_token)
+check('59 PORTFOLIO-CONTROL-EVIDENCE',s==200 and r['authorization']=='not_authorized' and r['group']['verifiedContributions']>0 and r['loans']['verifiedLoans']>0 and r['loans']['recordCount']>=r['loans']['verifiedLoans'])
+s,_=call('GET','/journal/portfolio-reconciliation',ama_token)
+check('59b PORTFOLIO-CUSTOMER-DENIED',s==403)
+s,r=call('GET','/journal/statement-evidence?period=2000-01',kwesi_token)
+check('60 STATEMENT-EVIDENCE-WITHHELD',s==200 and r['authorization']=='not_authorized' and r['arithmetic'] is None and not r['gates']['openingBalancesCertified'] and not r['gates']['independentStatementApproval'])
+s,_=call('GET','/journal/statement-evidence?period=2000-01',ama_token)
+check('60b STATEMENT-EVIDENCE-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
