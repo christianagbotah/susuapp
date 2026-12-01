@@ -1034,5 +1034,23 @@ check('60 STATEMENT-EVIDENCE-WITHHELD',s==200 and r['authorization']=='not_autho
 s,_=call('GET','/journal/statement-evidence?period=2000-01',ama_token)
 check('60b STATEMENT-EVIDENCE-CUSTOMER-DENIED',s==403)
 
+# Journal-backed treasury comparisons cannot certify missing provider evidence.
+s,r=call('GET','/reconciliation/journal-book?accountCode=1030&period=2000-01',kwesi_token)
+check('61 TREASURY-RECORDED-BOOK',s==200 and r['mode']=='journal_backed_statement_v1' and not r['accountPresent'] and r['bookBalance']=={'openingP':0,'closingP':0} and r['book']==[])
+terms={'accountCode':'1030','period':'2000-01','statement':[],'statementBalance':{'openingP':0,'closingP':0}}
+s,r=call('POST','/reconciliation/journal-compare',daniel_token,terms)
+check('61b EMPTY-BOOK-NOT-CERTIFIED',s==200 and r['report']['arithmeticStatus']=='requires_resolution' and r['authorization']=='not_authorized')
+payload={**terms,'requestId':str(uuid4()),'snapshotHash':r['evidenceHash'],'note':'Synthetic recorded book comparison'}
+s,_=call('POST','/reconciliation/journal-reviews',daniel_token,{**payload,'snapshotHash':'a'*64})
+check('61c TREASURY-STALE-DENIED',s==409)
+s,r=call('POST','/reconciliation/journal-reviews',daniel_token,payload)
+check('61d TREASURY-EVIDENCE-SAVED',s==201 and r['status']=='draft')
+tr_id=r['id'];s,r=call('GET','/reconciliation/reviews/'+tr_id,kwesi_token)
+check('61e TREASURY-SOURCE-SNAPSHOT',s==200 and r['evidence']['mode']=='journal_backed_statement_v1' and r['evidence']['report']['arithmeticStatus']=='requires_resolution')
+s,r=call('POST','/reconciliation/reviews/'+tr_id+'/decision',kwesi_token,{'decision':'reviewed','note':'Synthetic comparison reviewed; no settlement'})
+check('61f TREASURY-INDEPENDENT-REVIEW',s==200 and r['authorization']=='not_authorized')
+s,_=call('GET','/reconciliation/journal-book?accountCode=1030&period=2000-01',ama_token)
+check('61g TREASURY-CUSTOMER-DENIED',s==403)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

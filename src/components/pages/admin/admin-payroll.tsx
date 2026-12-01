@@ -5,6 +5,7 @@ import {Tier3Registry} from '@/components/pages/shared/tier3-registry';
 import {Tier3Estimate} from '@/components/pages/shared/tier3-estimate';
 import {StatementComparison} from '@/components/pages/shared/statement-comparison';
 import {StatementReviewHistory} from '@/components/pages/shared/statement-review-history';
+import {JournalStatementComparison} from '@/components/pages/shared/journal-statement-comparison';
 import {AccountCatalogReview} from '@/components/pages/shared/account-catalog-review';
 import {AccountingPeriodClose} from '@/components/pages/shared/accounting-period-close';
 import {OpeningBalanceReview} from '@/components/pages/shared/opening-balance-review';
@@ -243,6 +244,7 @@ export function AdminPayroll() {
       <AccountingPeriodClose role="admin"/>
       <OpeningBalanceReview role="admin"/>
       <StatementComparison role="admin"/>
+      <JournalStatementComparison role="admin"/>
       <StatementReviewHistory role="admin"/>
       <Tier3Estimate/>
       <Tier3Registry role="admin"/>
