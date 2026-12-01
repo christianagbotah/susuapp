@@ -3,7 +3,8 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {normalizeGhanaPhone,LoginThrottle} from './login-policy';
+import {normalizeGhanaPhone} from './login-policy';
+import {reserveLogin,clearSuccessfulLogin} from './durable-login-throttle';
 import {prisma} from '../../data/persistence';
 import { DataStoreService } from '../../data/data-store.service';
 import { LoginDto } from './dto/login.dto';
@@ -24,17 +25,18 @@ export class AuthService {
     private readonly config: ConfigService,
   ) {}
 
-  private readonly throttle=new LoginThrottle();
   private readonly dummyHash=bcrypt.hashSync(randomBytes(32).toString('hex'),10);
 
   async login(dto: LoginDto): Promise<AuthResult> {
     const phone=normalizeGhanaPhone(dto.phone);
     if(!phone) throw new UnauthorizedException('Invalid phone number or PIN');
-    if(!this.throttle.reserve(phone)) throw new HttpException('Too many login attempts. Try again later.',HttpStatus.TOO_MANY_REQUESTS);
+    let reservation:Awaited<ReturnType<typeof reserveLogin>>;
+    try{reservation=await reserveLogin(phone,this.config.get<string>('jwtSecret')??'');}catch{throw new HttpException('Login temporarily unavailable',HttpStatus.SERVICE_UNAVAILABLE);}
+    if(!reservation)throw new HttpException('Too many login attempts. Try again later.',HttpStatus.TOO_MANY_REQUESTS);
     const user=await this.store.findUserByPhone(phone);
     const valid=await bcrypt.compare(dto.pin,user?.passwordHash||this.dummyHash);
     if(!user||!user.passwordHash||!valid) throw new UnauthorizedException('Invalid phone number or PIN');
-    this.throttle.clear(phone);
+    try{await clearSuccessfulLogin(reservation);}catch{throw new HttpException('Login temporarily unavailable',HttpStatus.SERVICE_UNAVAILABLE);}
 
     const payload: JwtPayload = { sub: user.id, phone: user.phone, role: user.role, name: user.name, jti:randomUUID() };
     const expiresIn = (this.config.get<string>('jwtExpiresIn') || '12h') as DurationString;

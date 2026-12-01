@@ -493,6 +493,13 @@ s,_=login('0241234567',pin='abcdef')
 check('22b NONNUMERIC-PIN-REJECTED',s==400)
 s,profile=call('GET','/auth/me',ama_token)
 check('22c PROFILE-NO-PASSWORD-HASH',s==200 and profile.get('id')==ama['user']['id'] and 'passwordHash' not in profile)
+# Disposable synthetic unknown identity: aliases share the same durable attempt budget.
+for n in range(5):
+    s,_=login('0209999999',pin='999999')
+    check('22d SHARED-LOGIN-ATTEMPT-'+str(n+1),s==401)
+s,_=login('+233 20 999 9999',pin='999999')
+check('22e ALIAS-LOGIN-BUDGET-DENIED',s==429)
+
 
 # Separate synthetic sessions can be revoked independently.
 s,second=login('0241234567')

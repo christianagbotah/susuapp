@@ -796,3 +796,12 @@ model CashCustodyEvidence {
   @@unique([branch,sourceReference])
   @@index([branch,day,status])
 }
+
+// Short-lived keyed login attempt counters, shared across processes; no phone or PIN stored.
+model LoginAttemptBucket {
+  key String @id
+  attempts Int
+  expiresAt DateTime
+  reservation String
+  @@index([expiresAt])
+}
