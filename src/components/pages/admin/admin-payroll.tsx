@@ -6,6 +6,7 @@ import {Tier3Estimate} from '@/components/pages/shared/tier3-estimate';
 import {StatementComparison} from '@/components/pages/shared/statement-comparison';
 import {StatementReviewHistory} from '@/components/pages/shared/statement-review-history';
 import {AccountCatalogReview} from '@/components/pages/shared/account-catalog-review';
+import {AccountingPeriodClose} from '@/components/pages/shared/accounting-period-close';
 import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState, useMemo } from 'react';
@@ -238,6 +239,7 @@ export function AdminPayroll() {
       <Dialog open={draftOpen} onOpenChange={setDraftOpen}><DialogContent className="max-w-xl"><DialogHeader><DialogTitle>Draft Ghana payroll calculation</DialogTitle><DialogDescription>September–December 2026 only. Regular monthly resident employee, cash salary and allowances, basic earnings between ₵587.80 and ₵69,000.00. Excludes special tax treatment and reliefs.</DialogDescription></DialogHeader><div className="space-y-3"><label className="block text-sm">Pay month<Input type="month" min="2026-09" max="2026-12" value={draftPeriod} disabled={draftBusy} onChange={e=>{setDraftPeriod(e.target.value);setDraftResult(null);}}/></label><label className="block text-sm">Basic salary (₵)<Input inputMode="decimal" value={draftBasic} disabled={draftBusy} onChange={e=>{setDraftBasic(e.target.value);setDraftResult(null);}}/></label><label className="block text-sm">Taxable cash allowances (₵)<Input inputMode="decimal" value={draftAllowance} disabled={draftBusy} onChange={e=>{setDraftAllowance(e.target.value);setDraftResult(null);}}/></label>{draftError&&<p role="alert" className="text-sm text-destructive">{draftError}</p>}{draftResult&&<div className="rounded-lg border p-3 space-y-2">{[['Gross pay','grossP'],['Employee pension','employeePensionP'],['Chargeable income','taxableP'],['PAYE','payeP'],['Net pay','netP'],['Employer pension','employerPensionP'],['SSNIT remittance','tier1P'],['Tier 2 remittance','tier2P'],['Total employer cost','employerCostP']].map(([label,key])=><div key={key} className="flex flex-wrap justify-between gap-2 text-sm"><span>{label}</span><span className="font-semibold">{formatGHS(draftResult[key]/100)}</span></div>)}<p className="text-xs text-muted-foreground">Draft only — statutory review and payroll approval still required.</p></div>}</div><DialogFooter><Button variant="outline" onClick={()=>setDraftOpen(false)}>Close</Button><Button disabled={draftBusy} onClick={()=>void calculateDraft()}>{draftBusy?'Calculating…':'Calculate'}</Button></DialogFooter></DialogContent></Dialog>
       <PayrollRunReview role="admin"/>
       <AccountCatalogReview role="admin"/>
+      <AccountingPeriodClose role="admin"/>
       <StatementComparison role="admin"/>
       <StatementReviewHistory role="admin"/>
       <Tier3Estimate/>

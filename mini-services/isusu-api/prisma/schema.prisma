@@ -653,3 +653,22 @@ model StatementComparisonReview {
   createdAt DateTime @default(now())
   @@index([period,createdAt])
 }
+
+// Reviewed cutoff freezes recorded historical journal evidence, not certified statements.
+model AccountingPeriodClose {
+  id String @id @default(cuid())
+  period String
+  revision Int
+  cutoff DateTime
+  snapshotHash String
+  entryCount Int
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@unique([period,revision])
+  @@index([status,cutoff])
+}

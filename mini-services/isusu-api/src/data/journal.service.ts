@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { prisma, toGhs, Tx } from './persistence';
+import {postingPermitted} from '../modules/journal/period-close';
 import { JournalEntryDto, JournalLineDto } from '../data/types';
 
 /**
@@ -15,8 +16,8 @@ export class JournalService {
     memo: string,
     source: string,
     lines: JournalLineDto[],
-    postedByUserId?: string,
-    tx: Tx = prisma,
+    postedByUserId: string | undefined,
+    tx: Tx,
   ): Promise<JournalEntryDto> {
     if (lines.length < 2 || lines.length > 100) throw new BadRequestException('Journal needs 2–100 lines');
     if (!memo.trim() || memo.length > 500) throw new BadRequestException('Invalid journal memo');
@@ -43,9 +44,12 @@ export class JournalService {
     // UUID references avoid count-based collisions across simultaneous posts.
     // Reversals share a deterministic unique entry number; the DB enforces once-only posting.
     const entryNo = source.startsWith('reversal:') ? `JV-R-${source.slice(9)}` : `JV-${randomUUID()}`;
+    const date=new Date();
+    const closure=await tx.accountingPeriodClose.findFirst({where:{status:'closed'},orderBy:{cutoff:'desc'},select:{cutoff:true}});
+    if(!postingPermitted(date,closure?.cutoff??null))throw new BadRequestException('Accounting period is closed');
     const entry = await tx.journalEntry.create({
       data: {
-        entryNo, memo, source, postedBy,
+        entryNo, memo, source, postedBy, date,
         postedByUserId: postedByUserId ?? null,
         lines: {
           create: normalized,

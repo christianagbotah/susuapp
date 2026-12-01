@@ -816,5 +816,29 @@ check('51 PORTFOLIO-MONITORING-EXCLUSIONS',s==200 and r.get('status')=='contract
 s,_=call('GET','/loans/portfolio-monitoring',ama_token)
 check('51b PORTFOLIO-CUSTOMER-DENIED',s==403)
 
+# Completed-month journal cutoff: independent review, no reopening or official certification.
+from datetime import timedelta
+closed_month=(datetime.now(timezone.utc).date().replace(day=1)-timedelta(days=1)).strftime('%Y-%m')
+period_api='/accounting/periods'
+s,_=call('GET',period_api,ama_token)
+check('52 PERIOD-CUSTOMER-DENIED',s==403)
+s,_=call('POST',period_api,daniel_token,{'period':datetime.now(timezone.utc).strftime('%Y-%m'),'note':'Synthetic current month'})
+check('52b INCOMPLETE-MONTH-DENIED',s==400)
+s,r=call('POST',period_api,daniel_token,{'period':closed_month,'note':'Synthetic completed-month cutoff'})
+check('52c CUTOFF-PROPOSED',s==201 and r.get('status')=='draft' and len(r.get('snapshotHash',''))==64 and r.get('authorization')=='not_authorized')
+cutoff_id=r['id']
+s,_=call('POST',period_api,daniel_token,{'period':closed_month,'note':'Synthetic duplicate cutoff'})
+check('52d DUPLICATE-DRAFT-DENIED',s==409)
+s,_=call('POST',period_api+'/'+cutoff_id+'/decision',daniel_token,{'decision':'closed','note':'Synthetic self approval'})
+check('52e MAKER-APPROVAL-DENIED',s==403)
+s,r=call('POST',period_api+'/'+cutoff_id+'/decision',kwesi_token,{'decision':'closed','note':'Synthetic independently reviewed cutoff'})
+check('52f CUTOFF-CLOSED',s==200 and r.get('status')=='closed' and r.get('authorization')=='not_authorized')
+s,_=call('POST',period_api+'/'+cutoff_id+'/decision',kwesi_token,{'decision':'rejected','note':'Synthetic invalid reopening'})
+check('52g CLOSURE-IMMUTABLE',s==409)
+s,r=call('GET',period_api,kwesi_token)
+check('52h CLOSURE-EVIDENCE',s==200 and any(x['id']==cutoff_id and x['status']=='closed' and x['preparedBy']!=x['reviewedBy'] for x in r['records']))
+s,r=call('POST','/journal',kwesi_token,{'memo':'Synthetic open-period correction','lines':[{'account':'1010 Cash on Hand — Teller Chest','debit':1,'credit':0},{'account':'2010 Member Savings Deposits (Susu)','debit':0,'credit':1}]})
+check('52i CURRENT-PERIOD-POSTING-ALLOWED',s==201)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
