@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {savingsMovement,MAX_P} from './individual-savings';
+test('individual savings moves exact pesewas in both directions with no new money',()=>{const a=savingsMovement(1000,500,125,'save');assert.equal(a.mainAfterP,875);assert.equal(a.savingsAfterP,625);const b=savingsMovement(a.mainAfterP,a.savingsAfterP,125,'release');assert.equal(b.mainAfterP,1000);assert.equal(b.savingsAfterP,500);});
+test('invalid, insufficient and overflowing movements fail closed',()=>{for(const [main,savings,amount,direction] of [[0,100,1,'save'],[100,0,1,'release'],[1,MAX_P,1,'save'],[1,0,0,'save'],[1,0,0.5,'save'],[1,-1,1,'save']] as const)assert.throws(()=>savingsMovement(main,savings,amount,direction));});

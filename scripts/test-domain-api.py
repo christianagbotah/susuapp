@@ -853,5 +853,48 @@ check('52h CLOSURE-EVIDENCE',s==200 and any(x['id']==cutoff_id and x['status']==
 s,r=call('POST','/journal',kwesi_token,{'memo':'Synthetic open-period correction','lines':[{'account':'1010 Cash on Hand — Teller Chest','debit':1,'credit':0},{'account':'2010 Member Savings Deposits (Susu)','debit':0,'credit':1}]})
 check('52i CURRENT-PERIOD-POSTING-ALLOWED',s==201)
 
+# Individual savings: own wallet, exact conservation, same-request idempotency and journal proof.
+from uuid import uuid4
+sp='/wallets/individual-savings'
+s, before=call('GET',sp,ama_token)
+check('53 SAVINGS-OWNED-PAIR',s==200 and before['status']=='available' and before['openingBalance']=='not_certified')
+move={'direction':'save','amountP':125,'requestId':str(uuid4())}
+s,r=call('POST',sp,ama_token,move)
+check('53b SAVINGS-ATOMIC-MOVEMENT',s==201 and r['receipt']['mainAfterP']==before['mainP']-125 and r['receipt']['savingsAfterP']==before['savingsP']+125 and r['replayed']==False)
+saved=r['receipt']
+s,r=call('POST',sp,ama_token,move)
+check('53c SAVINGS-IDEMPOTENT',s==201 and r['replayed'] and r['receipt']['id']==saved['id'])
+s,_=call('POST',sp,ama_token,{**move,'amountP':126})
+check('53d SAVINGS-CHANGED-REQUEST-DENIED',s==409)
+s,_=call('POST',sp,ama_token,{'direction':'save','amountP':2147483647,'requestId':str(uuid4())})
+check('53e SAVINGS-INSUFFICIENT-DENIED',s==400)
+s,r=call('GET',sp,ama_token)
+check('53f SAVINGS-NO-DUPLICATE-DEBIT',s==200 and r['mainP']==saved['mainAfterP'] and r['savingsP']==saved['savingsAfterP'] and len([x for x in r['receipts'] if x['id']==saved['id']])==1)
+s,r=call('GET',sp,kt)
+check('53g SAVINGS-OTHER-CUSTOMER-ISOLATED',s==200 and r['status']=='unavailable' and not r['receipts'] and r['mainP'] is None)
+s,_=call('POST',sp,kt,move)
+check('53h SAVINGS-NO-PAIR-DENIED',s==400)
+s,_=call('GET',sp,kwesi_token)
+check('53i SAVINGS-STAFF-DENIED',s==403)
+s,r=call('POST',sp,ama_token,{'direction':'release','amountP':125,'requestId':str(uuid4())})
+check('53j SAVINGS-RETURN-CONSERVES',s==201 and r['receipt']['mainAfterP']==before['mainP'] and r['receipt']['savingsAfterP']==before['savingsP'])
+released=r['receipt']
+s,j=call('GET','/journal?limit=200',kwesi_token)
+for receipt,dr,cr in [(saved,'2030','2010'),(released,'2010','2030')]:
+    lines=[x['lines'] for x in j if x['entryNo']==receipt['journalEntryNo']]
+    check('53k SAVINGS-JOURNAL-'+receipt['direction'],s==200 and len(lines)==1 and sum(x['debit'] for x in lines[0] if x['account'].startswith(dr))==1.25 and sum(x['credit'] for x in lines[0] if x['account'].startswith(cr))==1.25)
+if os.environ.get('ISUSU_CI_POSTGRES_RACES')=='1':
+    race={'direction':'save','amountP':1,'requestId':str(uuid4())}
+    gate=Barrier(2)
+    def savings_race():
+        gate.wait();return call('POST',sp,ama_token,race)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes=[f.result() for f in [pool.submit(savings_race),pool.submit(savings_race)]]
+    s,r=call('POST',sp,ama_token,race)
+    s2,after=call('GET',sp,ama_token)
+    check('53l SAVINGS-RACE-ONCE',s==201 and r['replayed'] and s2==200 and after['mainP']==before['mainP']-1 and after['savingsP']==before['savingsP']+1 and all(status in (201,409) for status,_ in outcomes))
+    s,_=call('POST',sp,ama_token,{'direction':'release','amountP':1,'requestId':str(uuid4())})
+    check('53m SAVINGS-RACE-RELEASE',s==201)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

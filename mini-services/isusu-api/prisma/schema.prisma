@@ -672,3 +672,21 @@ model AccountingPeriodClose {
   @@unique([period,revision])
   @@index([status,cutoff])
 }
+
+// Internal savings reclassification; immutable receipt for each request.
+model IndividualSavingsReceipt {
+  id String @id @default(cuid())
+  userId String
+  requestId String
+  direction String
+  amountP Int
+  mainBeforeP Int
+  savingsBeforeP Int
+  mainAfterP Int
+  savingsAfterP Int
+  reference String @unique
+  journalEntryNo String @unique
+  createdAt DateTime @default(now())
+  @@unique([userId,requestId])
+  @@index([userId,createdAt])
+}

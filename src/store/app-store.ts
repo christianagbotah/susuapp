@@ -188,8 +188,6 @@ interface CustomerState {
   deposit: (walletId: string, amount: number, provider: string) => void;
   withdraw: (walletId: string, amount: number, provider: string) => void;
   markNotificationRead: (id: string) => void;
-  createSavingsGoal: (goal: Omit<SavingsGoal, 'id'>) => void;
-  contributeToGoal: (goalId: string, amount: number) => void;
   initiateTransfer: (recipientPhone: string, amount: number, note?: string) => void;
   recordTransfer: (input: {
     recipientName: string;
@@ -324,18 +322,6 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
   markNotificationRead: (id) => set((s) => ({
     notifications: s.notifications.map(n => n.id === id ? { ...n, read: true } : n),
   })),
-
-  createSavingsGoal: (goal) => {
-    const newGoal: SavingsGoal = { ...goal, id: `sg-${Date.now()}` };
-    set((s) => ({ savingsGoals: [...s.savingsGoals, newGoal] }));
-  },
-
-  contributeToGoal: (goalId, amount) => {
-    set((s) => ({
-      savingsGoals: s.savingsGoals.map(g => g.id === goalId ? { ...g, currentAmount: g.currentAmount + amount } : g),
-      wallets: s.wallets.map(w => w.type === 'savings' ? { ...w, balance: w.balance + amount } : w),
-    }));
-  },
 
   initiateTransfer: (recipientPhone, amount, note) => {
     const newTransfer: Transfer = {
