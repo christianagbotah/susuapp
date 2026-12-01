@@ -129,7 +129,7 @@ export class LoansService {
   /** Serializes stage, appraisal, branch and admin decisions with their audit evidence. */
   private async creditTransaction<T>(action:(tx:Tx)=>Promise<T>):Promise<T>{
     try{return await prisma.$transaction(action,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
-    catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('Credit record changed; reload before retrying');throw e;}
+    catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2028'].includes(e.code))throw new ConflictException('Credit record changed; reload before retrying');throw e;}
   }
   private async creditAudit(tx:Tx,user:JwtPayload,action:string,id:string,detail:unknown,entityType='loan_application'){
     await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action,entityType,entityId:id,detail:JSON.stringify(detail)}});
@@ -185,12 +185,12 @@ export class LoansService {
   async disburse(loanId: string, user: JwtPayload, dto: { method: 'wallet' | 'momo' | 'bank'; number?: string }) {
     // External settlement must come through a verified provider workflow, not an internal credit.
     if (dto.method !== 'wallet') throw new BadRequestException('External payout requires verified settlement; unavailable in this release');
-    return prisma.$transaction(async tx => {
+    return this.creditTransaction(async tx => {
       const loan=await tx.loan.findUnique({where:{id:loanId}});
       if (!loan) throw new NotFoundException('Loan not found');
       if (loan.status!=='approved' || loan.disbursedAt) throw new BadRequestException('Loan is not eligible for disbursement');
       if (!loan.quoteJson) throw new BadRequestException('Legacy loan needs an approved quote');
-      const quote=JSON.parse(loan.quoteJson) as LoanQuote;
+      const quote=this.checkedQuote(loan);
       const app=await tx.loanApplication.findUnique({where:{loanId},include:{approval:true,appraisals:{orderBy:[{createdAt:'desc'},{id:'desc'}],take:1}}});
       if (!app || app.stage!=='approved' || app.approval?.status!=='approved') throw new BadRequestException('Independent branch approval required');
       this.requireApprovalEvidence(app,loan);
@@ -211,7 +211,7 @@ export class LoansService {
 
   async repayWallet(loanId: string, user: JwtPayload, dto: {amount:number;requestId:string}) {
     const amountP=toP(dto.amount);
-    return prisma.$transaction(async tx=>{
+    return this.creditTransaction(async tx=>{
       const loan=await tx.loan.findUnique({where:{id:loanId}});
       if(!loan || loan.applicantId!==user.sub) throw new NotFoundException('Loan not found');
       const prior=await tx.loanRepayment.findUnique({where:{loanId_requestId:{loanId,requestId:dto.requestId}}});
@@ -220,8 +220,9 @@ export class LoansService {
         return {receipt:prior,replayed:true};
       }
       if(loan.status!=='active'||!loan.quoteJson||!loan.disbursedAt) throw new BadRequestException('Loan is not eligible for repayment');
-      const quote=JSON.parse(loan.quoteJson) as LoanQuote;
-      if(quote.totalDueP-loan.totalPaidP!==loan.remainingBalanceP) throw new BadRequestException('Loan requires reconciliation');
+      const quote=this.checkedQuote(loan);
+      const receipts=await tx.loanRepayment.findMany({where:{loanId},take:5001});
+      try{reconcileRepaymentEvidence(quote,loan.disbursedAt,loan.totalPaidP,loan.remainingBalanceP,receipts,new Date());}catch{throw new BadRequestException('Loan repayment evidence requires reconciliation');}
       let allocation: ReturnType<typeof allocatePayment>;
       try { allocation=allocatePayment(quote,loan.totalPaidP,amountP); }
       catch { throw new BadRequestException('Repayment exceeds outstanding balance or is invalid'); }

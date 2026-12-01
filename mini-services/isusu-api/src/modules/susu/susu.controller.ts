@@ -237,7 +237,7 @@ export class SusuController {
   @HttpCode(HttpStatus.CREATED)
   async contribute(@CurrentUser() user:{sub:string;name:string;role:string},@Body() dto:ContributeDto) {
     if(user.role!=='customer') throw new ForbiddenException('Self contribution requires a customer account');
-    return prisma.$transaction(async tx=>{
+    try{return await prisma.$transaction(async tx=>{
       const membership=await tx.susuMembership.findUnique({where:{groupId_userId:{groupId:dto.groupId,userId:user.sub}},include:{group:true}});
       if(!membership||membership.status!=='active') throw new NotFoundException('Active group membership not found');
       const group=membership.group;
@@ -268,6 +268,6 @@ export class SusuController {
       const row=await tx.contribution.create({data:{groupId:group.id,groupName:group.name,memberId:user.sub,memberName:user.name,amountP,date:now,status:'paid',collectedByName:'Self Payment',round:group.currentRound,periodKey,requestId:dto.requestId,transactionRef:reference,journalEntryNo:journal.entryNo}});
       await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action:'susu.contribute',entityType:'susu_group',entityId:group.id,detail:JSON.stringify({receiptId:row.id,amountP,periodKey,round:row.round,reference,journal:journal.entryNo})}});
       return {contribution:row,transaction:txn,replayed:false};
-    });
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2028'].includes(e.code))throw new ConflictException('Contribution changed; reload and retry identical request');throw e;}
   }
 }

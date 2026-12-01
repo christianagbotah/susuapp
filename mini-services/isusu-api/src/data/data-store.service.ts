@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { prisma, toP, toGhs, Tx } from './persistence';
 import { ApiUser, Wallet, Txn, SusuGroup, Contribution, Loan, ApiNotification } from './types';
+import {checkedMainWalletMovement} from './wallet-movement';
 
 type PrismaUser = {
   id: string; name: string; email: string; phone: string; role: string;
@@ -83,50 +84,31 @@ export class DataStoreService {
 
   // ---------- money movement ----------
   private async writeTxn(
-    userId: string, amountGhs: number, balanceAfterP: number,
-    txn: Omit<Txn, 'id' | 'userId' | 'balanceAfter' | 'currency' | 'status' | 'date' | 'amount'>,
-    type: Txn['type'], tx: Tx = prisma,
-  ): Promise<Txn> {
-    const row = await tx.txn.create({
-      data: {
-        userId, type,
-        amountP: toP(amountGhs),
-        currency: 'GHS', status: 'completed', date: new Date(),
-        description: txn.description, reference: txn.reference, category: txn.category,
-        balanceAfterP, counterpartName: txn.counterpartName,
-      },
-    });
-    return {
-      id: row.id, userId, type, amount: toGhs(row.amountP), currency: 'GHS', status: 'completed',
-      date: row.date.toISOString(), description: row.description, reference: row.reference,
-      category: row.category, balanceAfter: toGhs(row.balanceAfterP), counterpartName: row.counterpartName ?? undefined,
-    };
+    userId:string,amountP:number,balanceAfterP:number,
+    txn:Omit<Txn,'id'|'userId'|'balanceAfter'|'currency'|'status'|'date'|'amount'>,
+    type:Txn['type'],tx:Tx,
+  ):Promise<Txn>{
+    const row=await tx.txn.create({data:{userId,type,amountP,currency:'GHS',status:'completed',date:new Date(),description:txn.description,reference:txn.reference,category:txn.category,balanceAfterP,counterpartName:txn.counterpartName}});
+    return {id:row.id,userId,type,amount:toGhs(row.amountP),currency:'GHS',status:'completed',date:row.date.toISOString(),description:row.description,reference:row.reference,category:row.category,balanceAfter:toGhs(row.balanceAfterP),counterpartName:row.counterpartName??undefined};
   }
 
-  async debit(userId: string, amount: number, txn: Omit<Txn, 'id' | 'userId' | 'balanceAfter' | 'currency' | 'status' | 'date' | 'amount'>, tx: Tx = prisma): Promise<Txn> {
-    if (tx === prisma) return prisma.$transaction(inner => this.debit(userId, amount, txn, inner));
-    const wallet = await tx.wallet.findFirst({ where: { userId, type: 'main', status: 'active' } });
-    if (!wallet) throw new NotFoundException('Main wallet not found');
-    const amountP = toP(amount);
-    if (amountP <= 0) throw new BadRequestException('Amount must be positive');
-    const changed = await tx.wallet.updateMany({
-      where: { id: wallet.id, balanceP: { gte: amountP }, status: 'active' },
-      data: { balanceP: { decrement: amountP } },
-    });
-    if (changed.count !== 1) throw new BadRequestException('Insufficient available funds');
-    const updated = await tx.wallet.findUniqueOrThrow({ where: { id: wallet.id } });
-    return this.writeTxn(userId, amount, updated.balanceP, txn, txn.type, tx);
+  // Operational wallet changes must participate in the caller's journal/receipt transaction.
+  // A standalone helper transaction would allow an unlinked balance mutation.
+  private async moveMainWallet(userId:string,amount:number,txn:Omit<Txn,'id'|'userId'|'balanceAfter'|'currency'|'status'|'date'|'amount'>,type:Txn['type'],direction:'debit'|'credit',tx:Tx):Promise<Txn>{
+    if(!tx||tx===prisma)throw new BadRequestException('Operational journal transaction required');
+    const prefixes:Partial<Record<Txn['type'],string>>={loan_repayment:'REPAY-',susu_contribution:'SUSU-',loan_disbursement:'LOAN-',susu_payout:'SUSU-PAYOUT-'};
+    const allowed=direction==='debit'?['loan_repayment','susu_contribution']:['loan_disbursement','susu_payout'];
+    if(!allowed.includes(type)||type!==txn.type||!prefixes[type]||!txn.reference.startsWith(prefixes[type]!))throw new BadRequestException('Source-linked wallet movement required');
+    const wallets=await tx.wallet.findMany({where:{userId,type:'main'},take:2,include:{user:{select:{role:true}}}});
+    let movement:ReturnType<typeof checkedMainWalletMovement>;try{movement=checkedMainWalletMovement(wallets,userId,amount,direction);}catch{throw new BadRequestException('Main wallet, amount or available balance requires reconciliation');}
+    const w=movement.wallet;
+    const changed=await tx.wallet.updateMany({where:{id:w.id,userId,type:'main',status:'active',currency:'GHS',balanceP:w.balanceP},data:{balanceP:movement.balanceAfterP}});
+    if(changed.count!==1)throw new BadRequestException('Wallet changed; reload and reconcile before retrying');
+    return this.writeTxn(userId,movement.amountP,movement.balanceAfterP,txn,type,tx);
   }
 
-  async credit(userId: string, amount: number, txn: Omit<Txn, 'id' | 'userId' | 'balanceAfter' | 'currency' | 'status' | 'date' | 'amount'>, type: Txn['type'] = 'deposit', tx: Tx = prisma): Promise<Txn> {
-    if (tx === prisma) return prisma.$transaction(inner => this.credit(userId, amount, txn, type, inner));
-    const wallet = await tx.wallet.findFirst({ where: { userId, type: 'main', status: 'active' } });
-    if (!wallet) throw new NotFoundException('Main wallet not found');
-    const amountP = toP(amount);
-    if (amountP <= 0) throw new BadRequestException('Amount must be positive');
-    const updated = await tx.wallet.update({ where: { id: wallet.id }, data: { balanceP: { increment: amountP } } });
-    return this.writeTxn(userId, amount, updated.balanceP, txn, type, tx);
-  }
+  async debit(userId:string,amount:number,txn:Omit<Txn,'id'|'userId'|'balanceAfter'|'currency'|'status'|'date'|'amount'>,tx:Tx):Promise<Txn>{return this.moveMainWallet(userId,amount,txn,txn.type,'debit',tx);}
+  async credit(userId:string,amount:number,txn:Omit<Txn,'id'|'userId'|'balanceAfter'|'currency'|'status'|'date'|'amount'>,type:Txn['type'],tx:Tx):Promise<Txn>{return this.moveMainWallet(userId,amount,txn,type,'credit',tx);}
 
   // ---------- transactions ----------
   async listTransactions(userId: string, type?: string, limit?: number): Promise<Txn[]> {
