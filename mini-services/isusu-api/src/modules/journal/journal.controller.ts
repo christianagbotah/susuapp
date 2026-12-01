@@ -10,6 +10,8 @@ import { Prisma } from '@prisma/client';
 import { reportPeriod, scanJournalTrialBalance } from './trial-balance';
 import { accountMappingCoverage } from './account-mapping';
 import { classBreakdown } from './class-breakdown';
+import { accountLedger, type LedgerEvidence } from './account-ledger';
+import { MAX_REPORT_ENTRIES, REPORT_BATCH_SIZE } from './trial-balance';
 import { PostJournalDto } from './dto/journal.dto';
 
 interface JwtActor {
@@ -49,6 +51,27 @@ export class JournalController {
         return {...report,mapping:accountMappingCoverage(report.accounts),classBreakdown:classBreakdown(report.accounts)};
       },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:6000});
     } catch { throw new BadRequestException('Complete journal evidence could not be verified for this report'); }
+  }
+
+  @Get('account-ledger')
+  @Header('Cache-Control','no-store')
+  @Roles('accountant','admin','compliance_officer')
+  async ledger(@Query('account') account:string,@Query('from') from:string,@Query('to') to:string) {
+    try {
+      if(typeof account!=='string'||!account.trim()||account.length>200)throw Error('Invalid account');
+      const period=reportPeriod(from,to);
+      return await prisma.$transaction(async tx=>{
+        const where={date:{lt:period.end},lines:{some:{account}}};
+        const count=await tx.journalEntry.count({where});
+        // Smaller complete-history bound for detail reports; never return partial evidence.
+        if(count>Math.min(5000,MAX_REPORT_ENTRIES))throw Error('Ledger history limit');
+        const entries:LedgerEvidence[]=[];let after:string|undefined;
+        const read=(take:number)=>tx.journalEntry.findMany({where,orderBy:{id:'asc'},...(after?{cursor:{id:after},skip:1}:{}),take,select:{id:true,entryNo:true,date:true,source:true,memo:true,lines:{take:101,select:{account:true,debitP:true,creditP:true}}}});
+        while(entries.length<count){const size=Math.min(REPORT_BATCH_SIZE,count-entries.length);const page=await read(size);if(page.length!==size)throw Error('Incomplete ledger snapshot');entries.push(...page);after=page[page.length-1].id;}
+        if((await read(1)).length)throw Error('Ledger snapshot changed');
+        return accountLedger(account,entries,period.start,period.end);
+      },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:6000});
+    } catch {throw new BadRequestException('Complete account ledger unavailable; select an exact stored label and supported period');}
   }
 
   @Post()

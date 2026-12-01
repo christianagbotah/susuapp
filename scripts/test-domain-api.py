@@ -234,6 +234,16 @@ s,_=call('GET',f'/journal/trial-balance?from={report_day}&to={report_day}',ama_t
 check('12f TRIAL-BALANCE-ROLE',s==403)
 s,_=call('GET','/journal/trial-balance?from=2026-02-30&to=2026-03-01',kwesi_token)
 check('12g TRIAL-BALANCE-DATE',s==400)
+from urllib.parse import urlencode
+ledger_account=next(x for x in tb['accounts'] if x['debitP'] or x['creditP'])
+ledger_path='/journal/account-ledger?'+urlencode({'account':ledger_account['account'],'from':report_day,'to':report_day})
+s,detail=call('GET',ledger_path,kwesi_token)
+check('12j ACCOUNT-LEDGER',s==200 and detail.get('authorization')=='not_authorized' and all(detail.get(k)==ledger_account[k] for k in ['openingP','debitP','creditP','closingP']) and len(detail.get('movements',[]))>0 and detail['movements'][-1]['runningP']==ledger_account['closingP'])
+s,_=call('GET',ledger_path,ama_token)
+check('12k ACCOUNT-LEDGER-ROLE',s==403)
+s,_=call('GET','/journal/account-ledger?account=&from=2026-01-01&to=2026-01-02',kwesi_token)
+check('12l ACCOUNT-LEDGER-INPUT',s==400)
+
 
 # 13 COMPLIANCE READS THE AUDIT TRAIL (but cannot post journals)
 s, gifty = login('0201110006')
