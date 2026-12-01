@@ -164,24 +164,24 @@ export function CustomerSusu() {
           ============================== */}
       <motion.div variants={itemVariants}>
         <Tabs defaultValue="my-susu" className="space-y-6">
-          <TabsList className="h-10 w-full rounded-lg bg-slate-100 p-1 sm:w-auto">
+          <TabsList className="grid h-auto min-w-0 w-full grid-cols-3 rounded-lg bg-slate-100 p-1 sm:inline-flex sm:w-auto">
             <TabsTrigger
               value="my-susu"
-              className="w-full gap-1.5 rounded-md px-2 text-xs sm:w-auto sm:px-3 sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+              className="min-w-0 w-full min-h-10 whitespace-normal text-center gap-1 rounded-md px-1 text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-3 sm:text-sm [&>svg]:shrink-0 data-[state=active]:bg-white data-[state=active]:shadow-sm"
             >
               <PiggyBank className="h-3.5 w-3.5" />
               My Susu
             </TabsTrigger>
             <TabsTrigger
               value="discover"
-              className="w-full gap-1.5 rounded-md px-2 text-xs sm:w-auto sm:px-3 sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+              className="min-w-0 w-full min-h-10 whitespace-normal text-center gap-1 rounded-md px-1 text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-3 sm:text-sm [&>svg]:shrink-0 data-[state=active]:bg-white data-[state=active]:shadow-sm"
             >
               <Sparkles className="h-3.5 w-3.5" />
               Discover Groups
             </TabsTrigger>
             <TabsTrigger
               value="goals"
-              className="w-full gap-1.5 rounded-md px-2 text-xs sm:w-auto sm:px-3 sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+              className="min-w-0 w-full min-h-10 whitespace-normal text-center gap-1 rounded-md px-1 text-xs leading-tight sm:w-auto sm:whitespace-nowrap sm:px-3 sm:text-sm [&>svg]:shrink-0 data-[state=active]:bg-white data-[state=active]:shadow-sm"
             >
               <Target className="h-3.5 w-3.5" />
               Individual Savings
