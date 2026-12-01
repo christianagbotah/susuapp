@@ -210,3 +210,32 @@ IF consume_subscription_otp(e,q,'email',d,h) THEN RAISE EXCEPTION 'Locked OTP ac
 END $$;
 SQL
 echo 'Subscription OTP binding, resend cooldown, single use and five-attempt lock passed'
+
+psql_control < "$root/control-plane/migrations/011_subscription_checkout_authorization.sql"
+psql_control <<'SQL'
+DO $$ DECLARE q uuid:='00000000-0000-4000-8000-000000000050'; a uuid:='00000000-0000-4000-8000-000000000080'; c uuid:='00000000-0000-4000-8000-000000000081'; r text:='ISU-BIL-'||repeat('D',24); h text:=repeat('a',64); BEGIN
+BEGIN PERFORM record_collection_approval(a,q,1,h,now()+interval '1 hour'); RAISE EXCEPTION 'Wrong price approved'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN PERFORM record_collection_approval(a,q,39900,h,now()+interval '25 hours'); RAISE EXCEPTION 'Overlong approval accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF record_collection_approval(a,q,39900,h,now()+interval '1 hour')<>a THEN RAISE EXCEPTION 'Approval failed'; END IF;
+IF claim_approved_collection(c,a,r)<>'new_claim' OR claim_approved_collection(c,a,r)<>'claimed' THEN RAISE EXCEPTION 'Claim replay failed'; END IF;
+BEGIN PERFORM claim_approved_collection('00000000-0000-4000-8000-000000000082',a,r); RAISE EXCEPTION 'Second claim accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF record_collection_checkout(c,'test-session')<>'checkout_ready' THEN RAISE EXCEPTION 'Checkout evidence failed'; END IF;
+BEGIN PERFORM record_collection_payment(c,r,'fixture-fake',39900,39900,0,39900,'card'); RAISE EXCEPTION 'Fixture payment promoted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN PERFORM record_collection_payment(c,r,'test-only-txn',39900,39800,0,39800,'card'); RAISE EXCEPTION 'Wrong amount accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF record_collection_payment(c,r,'test-only-txn',39900,40000,100,39900,'mobilemoney')<>'verified_payment' OR record_collection_payment(c,r,'test-only-txn',39900,40000,100,39900,'mobilemoney')<>'verified_payment' THEN RAISE EXCEPTION 'Payment evidence replay failed'; END IF;
+BEGIN PERFORM record_collection_payment(c,r,'different-test-txn',39900,40000,100,39900,'mobilemoney'); RAISE EXCEPTION 'Conflicting evidence accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN UPDATE subscription_collection_approval SET approved_amount_p=1 WHERE id=a; RAISE EXCEPTION 'Approval changed'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF EXISTS(SELECT 1 FROM subscription_proposal WHERE status<>'pending_approval') OR EXISTS(SELECT 1 FROM workspace_rehearsal_overview WHERE activation_allowed) THEN RAISE EXCEPTION 'Payment activated workspace'; END IF;
+END $$;
+SQL
+echo 'Collection approval, exact quote, once-only checkout, payment evidence and non-activation guards verified'
+# Only on the disposable real PostgreSQL cluster: two competing workers, one provider claim.
+psql_control -At -c "SELECT record_collection_approval('00000000-0000-4000-8000-000000000083','00000000-0000-4000-8000-000000000051',39900,repeat('b',64),now()+interval '1 hour')" >/dev/null
+claim="SELECT claim_approved_collection('00000000-0000-4000-8000-000000000084','00000000-0000-4000-8000-000000000083','ISU-BIL-'||repeat('E',24))"
+psql_control -At -c "$claim" > "$RUNNER_TEMP/isusu-collection-one" & first=$!
+psql_control -At -c "$claim" > "$RUNNER_TEMP/isusu-collection-two" & second=$!
+wait "$first"; wait "$second"
+[[ $(cat "$RUNNER_TEMP/isusu-collection-one" "$RUNNER_TEMP/isusu-collection-two" | sort | tr '\n' ' ') == 'claimed new_claim ' ]]
+[[ $(psql_control -At -c "SELECT count(*) FROM subscription_collection_claim WHERE approval_id='00000000-0000-4000-8000-000000000083'") == 1 ]]
+[[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','claim_approved_collection(uuid,uuid,text)','EXECUTE') OR has_function_privilege('$runtime','record_collection_payment(uuid,text,text,integer,integer,integer,integer,text)','EXECUTE') OR has_table_privilege('$runtime','subscription_collection_approval','SELECT') OR has_table_privilege('$runtime','subscription_collection_claim','INSERT')") == f ]]
+echo 'Concurrent commercial claim and institution-role privilege denial verified'

@@ -6,6 +6,8 @@ import {runProvisioningRehearsal,rehearsalStore} from '../src/provisioning-rehea
 import {operatorReport} from '../src/operator-report.mjs';
 import {readWorkspaceOverview} from '../src/workspace-overview.mjs';
 import {rehearseSubscription} from '../src/subscription-rehearsal.mjs';
+import {billingStore,commercialBilling} from '../src/subscription-billing.mjs';
+import {onlineCheckout} from '../src/subscription-hubtel-online.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));const db=new PGlite();
 const shell=readFileSync(root+'/scripts/test-control-plane-ci.sh','utf8');
 const blocks=[...shell.matchAll(/^psql_control <<'SQL'\n([\s\S]*?)^SQL$/gm)].map(m=>m[1]);
@@ -34,4 +36,17 @@ try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('A
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM subscription_otp_challenge WHERE quote_id=$1 AND consumed_at IS NOT NULL',[subscription.quoteId])).rows[0].n,2);
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM subscription_alert_claim WHERE attempt_id=$1 AND state=$2',[subscription.attemptId,'accepted_fixture'])).rows[0].n,2);
  assert.equal((await db.query("SELECT count(*)::integer AS n FROM subscription_proposal WHERE status<>'pending_approval'")).rows[0].n,0);
- console.log('PASS end-to-end synthetic subscription quote, two OTP channels, hosted checkout, independent verification, two alerts and replay denial');}finally{await db.close();}
+ console.log('PASS end-to-end synthetic subscription quote, two OTP channels, hosted checkout, independent verification, two alerts and replay denial');
+ const approval='00000000-0000-4000-8000-000000000083',claimId='00000000-0000-4000-8000-000000000084',reference='ISU-BIL-'+'E'.repeat(24),checkoutId='fixture-session-e2e';
+ await db.query("SELECT record_collection_approval($1::uuid,$2::uuid,39900,$3,now()+interval '1 hour')",[approval,subscription.quoteId,'b'.repeat(64)]);
+ let sent=0,lookups=0,now=Date.now();
+ const config={mode:'live',clientId:'fixture-id',clientSecret:'fixture-secret',merchantAccountNumber:'11684'};
+ const provider=onlineCheckout(config,async(url,opts)=>{if(opts.method==='POST'){sent++;const b=JSON.parse(opts.body);assert.equal(b.totalAmount,399);assert.equal(b.clientReference,reference);assert.equal(b.callbackUrl,'https://isusupro.lightworldtech.com/api/subscription/billing/callback');return new Response(JSON.stringify({responseCode:'0000',status:'Success',data:{clientReference:reference,checkoutId,checkoutUrl:'https://pay.hubtel.com/'+checkoutId,checkoutDirectUrl:'https://pay.hubtel.com/'+checkoutId+'/direct'}}));}lookups++;assert.equal(new URL(url).searchParams.get('clientReference'),reference);return new Response(JSON.stringify({responseCode:'0000',data:{clientReference:reference,transactionId:'test-only-billing-transaction',status:'Paid',currencyCode:'GHS',amount:400,charges:1,amountAfterCharges:399,paymentMethod:'card'}}));},{purpose:'commercial_subscription'});
+ const billing=commercialBilling({store:billingStore(query),provider,clock:()=>now});
+ const input={claimId,approvalId:approval,reference};
+ assert.equal((await billing.initiate(input)).state,'checkout_ready');assert.equal((await billing.initiate(input)).replayed,true);assert.equal(sent,1);
+ assert.equal((await billing.reconcile(claimId)).state,'awaiting_confirmation');now+=600000;
+ assert.deepEqual(await billing.reconcile(claimId),{state:'verified_payment',activation:'disabled'});assert.equal((await billing.reconcile(claimId)).replayed,true);assert.equal(lookups,1);
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM subscription_collection_claim WHERE approval_id=$1 AND amount_p=39900 AND gross_p=40000 AND fee_p=100 AND net_p=39900 AND state=$2',[approval,'verified_payment'])).rows[0].n,1);
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_rehearsal_overview WHERE activation_allowed')).rows[0].n,0);
+ console.log('PASS approved commercial checkout orchestration with simulated provider, authoritative quote, independent proof and idempotent replay');}finally{await db.close();}
