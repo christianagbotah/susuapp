@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import {PortfolioControl} from './portfolio-control';
 import { useAccountantStore } from '@/store/staff-stores';
 import { formatGHS } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -75,6 +76,7 @@ export function AccountantStatements() {
   return (
     <div className="space-y-5">
       <div role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Sample statement previews only. Opening balances, account classifications, ledger reconciliation, period closure and independent sign-off must be verified before official reporting. Finalization and regulatory submission are unavailable.</div>
+      <PortfolioControl/>
       {/* Statement cards */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {statements.map((st, i) => (
