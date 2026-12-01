@@ -60,5 +60,5 @@ export interface ManualGroup {
   pages: ManualDoc[];
 }
 
-export const MANUAL_VERSION = '1.0';
-export const MANUAL_UPDATED = 'November 2026';
+export const MANUAL_VERSION = '1.1';
+export const MANUAL_UPDATED = 'December 2026';

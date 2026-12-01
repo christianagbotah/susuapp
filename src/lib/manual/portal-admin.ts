@@ -25,22 +25,14 @@ export const adminGroup: ManualGroup = {
       ],
     },
     {
-      id: 'users',
-      title: 'Users',
-      summary: 'The user register: roles, KYC levels, status and role editing.',
-      screenshot: '/manual/admin-users.jpg',
-      overview: [
-        'Every account on the platform is registered here — customers, agents, treasurers and admins — with role, branch, location, KYC level (none/basic/full) and status (Active, Suspended).',
-        'The KYC Status Distribution shows how complete your identity coverage is. Search by name, email or phone; open any user for their full profile; edit their role when their job changes.',
-      ],
+      id: 'users', title: 'Users',
+      summary: 'Minimal administrator-only recorded account directory.',
+      overview: ['Load account directory to retrieve up to 200 recent accounts in this workspace. Filters apply only to the loaded snapshot. Contact details and credentials are excluded.', 'Recorded roles, branch and KYC labels are account metadata, not proof of active eligibility or identity certification.'],
       actions: [
-        { label: 'Edit User Role', description: 'Changes a user\'s role (Customer, Agent, Treasurer, Admin) — this controls which portal they see at sign-in. Confirm before saving; the change applies on their next login.', variant: 'primary' },
-        { label: 'Search by name, email, or phone', description: 'Instantly filters the register — find any account in seconds.', variant: 'outline' },
-        { label: 'User Profile', description: 'Full details: joined date, branch, KYC level and status, plus their recent activity.', variant: 'ghost' },
+        {label: 'Load account directory', description: 'Loads a fresh authenticated directory snapshot; identifies whether older accounts are omitted.', variant: 'outline'},
+        {label: 'View account record', description: 'Opens the recorded account ID, role, branch, member-since date and unverified KYC label.', variant: 'ghost'},
       ],
-      tips: [
-        'A suspended user keeps their data but cannot sign in — use it for investigations instead of deletion.',
-      ],
+      tips: ['Account suspension, activation, role changes and KYC certification require separate authorized workflows and are not available here.'],
     },
     {
       id: 'loans',
@@ -194,12 +186,14 @@ export const adminGroup: ManualGroup = {
         'The Payments tab lists the required Hubtel fields separately for collections and disbursements: API ID, API Key and the applicable merchant account number.',
         'The SMS & OTP tab lists the separate approved Sender ID, SMS Client ID and SMS Client Secret. Neither the payment nor SMS credentials should be entered in the public synthetic preview.',
         'Server provisioning status reports whether protected credential slots exist. This does not establish provider connectivity, permission, payment settlement or message delivery. All integrations remain disabled.',
-        'Company and security settings include sample controls that still require commercial acceptance. The preview is not a production administration environment.',
+        'Company settings remain preview-only. The Security tab loads genuine active sessions; PIN changes, MFA, biometrics and admin API credential management are unavailable. The preview is not a production administration environment.',
       ],
       actions: [
         { label: 'Refresh provisioning status', description: 'Retrieves the count of protected slots from the server without displaying their values or contacting Hubtel.', variant: 'outline' },
         { label: 'Payments', description: 'View collection and disbursement requirements. Credential submission and activation are locked.', variant: 'default' },
         { label: 'SMS & OTP', description: 'View the three separate SMS configuration fields. Actual messages and OTP delivery are disabled.', variant: 'default' },
+        {label:'Load active sessions',description:'Review recorded sessions for the signed-in administrator.',variant:'outline'},
+        {label:'Revoke session',description:'Revoke another session and confirm the result against the server.',variant:'outline'},
       ],
       tips: [
         'Never place API keys, secrets or live customer details in the synthetic preview, chat or public source code.',
