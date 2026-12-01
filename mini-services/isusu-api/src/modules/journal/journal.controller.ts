@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Header, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -13,6 +13,7 @@ import { classBreakdown } from './class-breakdown';
 import { accountLedger, type LedgerEvidence } from './account-ledger';
 import { MAX_REPORT_ENTRIES, REPORT_BATCH_SIZE } from './trial-balance';
 import { PostJournalDto } from './dto/journal.dto';
+import {syntheticDirectJournalAllowed} from './manual-posting-policy';
 
 interface JwtActor {
   sub: string;
@@ -78,9 +79,10 @@ export class JournalController {
   @HttpCode(HttpStatus.CREATED)
   @Roles('accountant', 'admin')
   @ApiOperation({
-    summary: 'Post a manual journal entry (accountant/admin) — balance is enforced server-side and the post is audit-recorded',
+    summary: 'Legacy direct manual journal regression (disposable CI only)',
   })
   async post(@CurrentUser() user: JwtActor, @Body() dto: PostJournalDto) {
+    if(!syntheticDirectJournalAllowed(process.env))throw new ForbiddenException('Direct manual journals and reversals are restricted to disposable regression fixtures; independently authorized source-linked corrections are required');
     if (dto.source && dto.source.trim() !== 'manual') throw new BadRequestException('Manual journal source must be manual');
     return prisma.$transaction(async tx => {
       const entry = await this.journal.post(user.name, dto.memo.trim(), 'manual', dto.lines, user.sub, tx);
@@ -93,9 +95,10 @@ export class JournalController {
   @HttpCode(HttpStatus.CREATED)
   @Roles('accountant', 'admin')
   @ApiOperation({
-    summary: 'Reverse a journal entry (accountant/admin) — posts the mirrored entry; the books stay append-only',
+    summary: 'Legacy manual reversal regression (disposable CI only)',
   })
   async reverse(@CurrentUser() user: JwtActor, @Param('entryNo') entryNo: string) {
+    if(!syntheticDirectJournalAllowed(process.env))throw new ForbiddenException('Direct manual journals and reversals are restricted to disposable regression fixtures; independently authorized source-linked corrections are required');
     try {
       return await prisma.$transaction(async tx => {
         const original = await this.journal.findByEntryNo(entryNo, tx);

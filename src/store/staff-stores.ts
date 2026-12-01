@@ -14,7 +14,7 @@ import {
   mockLoanApplications, mockAppraisals, mockPortfolio,
   mockTellerDrawer, mockCounterQueue, mockEODLines,
   mockSupervisedAgents, mockRoutes, mockSpotChecks,
-  mockLedgerEntries, mockChartOfAccounts, mockStatements, mockReconciliations,
+  mockChartOfAccounts, mockStatements, mockReconciliations,
   mockAMLAlerts, mockSTRs, mockBOGReturns,
 } from '@/lib/staff-data';
 import type {
@@ -349,7 +349,7 @@ export const useAccountantStore = create<AccountantState>()(
     (set, get) => ({
       user: staffUser('accountant', 'Esi Nyarko', 'esi.nyarko@isusupro.com', '026 501 7743', 'Head Office, Accra'),
       activePage: 'dashboard',
-      ledger: mockLedgerEntries,
+      ledger: [],
       coa: mockChartOfAccounts,
       statements: mockStatements,
       reconciliations: mockReconciliations,
@@ -374,20 +374,9 @@ export const useAccountantStore = create<AccountantState>()(
           return false; // no stale or synthetic records substituted
         }
       },
-      // Financial actions never manufacture local successes or mutate sample charts.
-      postEntry: async (input) => {
-        try {
-          const entry=await apiFetch<ServerJournalEntry>('/api/v1/journal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({memo:input.narration.trim()||'Manual journal entry',lines:[{account:`${input.debitAccountCode} ${input.debitAccountName}`.trim(),debit:input.amount,credit:0},{account:`${input.creditAccountCode} ${input.creditAccountName}`.trim(),debit:0,credit:input.amount}]})});
-          await get().hydrateFromServer();
-          return {ok:true,mode:'server',reference:entry.entryNo};
-        } catch(err){return {ok:false,mode:'server',error:(err as Error).message||'Journal submission could not be verified'};}
-      },
-      reverseEntry: async (id) => {
-        const target=get().ledger.find(l=>l.id===id);
-        if(!get().serverSynced||!target?.id.startsWith('srv-')||target.status!=='posted')return {ok:false,mode:'server',error:'Select a recorded server journal'};
-        try {const rev=await apiFetch<ServerJournalEntry>(`/api/v1/journal/${encodeURIComponent(target.reference)}/reverse`,{method:'POST'});await get().hydrateFromServer();return {ok:true,mode:'server',reference:rev.entryNo};}
-        catch(err){return {ok:false,mode:'server',error:(err as Error).message||'Reversal could not be verified'};}
-      },
+      // Never allow client-originated direct manual journals or reversals.
+      postEntry: async () => ({ok:false,mode:'server',error:'Independent source-linked journal approval required'}),
+      reverseEntry: async () => ({ok:false,mode:'server',error:'Independent source-linked reversal approval required'}),
       // Sample statements cannot be finalized without authoritative server approval.
       finalizeStatement: () => undefined,
       // Sample statement items cannot be resolved or posted locally.

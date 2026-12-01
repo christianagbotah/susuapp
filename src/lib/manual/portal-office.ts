@@ -26,14 +26,14 @@ export const accountantGroup: ManualGroup = {
     {
       id: 'ledger',
       title: 'Ledger',
-      summary: 'The double-entry journal: post, review and reverse entries with JV references.',
+      summary: 'The recorded double-entry journal and source reconciliation evidence.',
       screenshot: '/manual/accountant-ledger.jpg',
       overview: [
-        'Every money event in iSusuPro lands here as a double-entry journal item — debit account, credit account, amount, narration, reference and status. System-generated entries are marked Auto (JV-…); manual entries start as Draft.',
-        'Post Journal Entry records a manual double entry; the system refuses an unbalanced entry (debits must equal credits). Posted entries are append-only — corrections are made by a reversal entry, never by editing history, so the audit trail stays intact.',
+        'Every money event in iSusuPro lands here as a double-entry journal item — debit account, credit account, amount, narration, reference and status. Recorded entries retain their source and JV references.',
+        'Direct manual posting and reversals are unavailable pending independently authorized source-linked corrections. Posted entries remain append-only.',
       ],
       actions: [
-        { label: 'Post Journal Entry', description: 'Records a manual double entry: debit account (Dr), credit account (Cr), amount and narration. An entry that does not balance is rejected outright.', variant: 'primary' },
+        { label: 'Load journal trial balance', description: 'Checks complete recorded journal arithmetic; balanced totals do not certify underlying source evidence.', variant: 'primary' },
         { label: 'Journal Entry Detail', description: 'Opens one JV with its Dr/Cr lines, narration, reference, posting status and who posted it.', variant: 'ghost' },
         { label: 'Reversed', description: 'Marks entries cancelled by a later reversal entry (append-only) — the original stays visible so the history is honest.', variant: 'outline' },
       ],

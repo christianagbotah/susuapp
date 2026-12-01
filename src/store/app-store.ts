@@ -351,7 +351,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
     // server is authoritative — it validates against the product catalog,
     // generates the ids, opens the officer pipeline entry, and for instant
     // products moves the money atomically (wallet + journal + audit).
-    // Any failure (offline, demo-only loan) falls through to the local path.
+    // An unconfirmed application fails closed; no local financial mutation.
     let serverLoan: Loan | null = null;
     let serverApplication: LoanApplication | null = null;
     const apiPayload = {
@@ -391,7 +391,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
         serverApplication = res.application as unknown as LoanApplication;
       }
     } catch (err) {
-      // Surface why the production path fell back — silent fallbacks hide
+      // Surface why the application was not confirmed — silent fallbacks hide
       // server-side regressions (a 400 here means the API rejected us).
       console.warn('[applyForLoan] API application not confirmed');
     }
@@ -403,131 +403,8 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
       if (serverApplication) useLoanOfficerStore.getState().receiveApplication(serverApplication);
       return true;
     }
-    if (process.env.NODE_ENV === 'production') return false;
-
-    const product = loanProducts.find(p => p.id === application.productId);
-    const numAmount = application.amount || 0;
-    const processingFee = product?.processingFeePercent ? Math.round(numAmount * product.processingFeePercent / 100 * 100) / 100 : 0;
-    const totalInterest = product?.interestType === 'flat' ? Math.round(numAmount * (product.interestRate / 100) * 100) / 100 : 0;
-    const totalRepayment = numAmount + totalInterest;
-    const term = application.term || 7;
-    const now = new Date().toISOString();
-    const start = new Date();
-    const end = new Date(start);
-    if (application.termUnit === 'days') end.setDate(end.getDate() + term);
-    else if (application.termUnit === 'weeks') end.setDate(end.getDate() + term * 7);
-    else end.setMonth(end.getMonth() + term);
-    // Collision-proof id: a rapid double-submit lands two calls in the same
-    // millisecond, which used to produce identical `ln-<ts>` keys (React
-    // duplicate-key error) — the random suffix makes that impossible.
-    const loanId = `ln-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-    const newLoan: Loan = {
-      id: loanId,
-      applicantId: 'usr-001',
-      applicantName: get().user?.name || 'Ama Mensah',
-      applicantPhone: get().user?.phone?.replace(/\s/g, '') || '0241234567',
-      type: product?.type || application.type || 'personal',
-      productId: application.productId,
-      amount: numAmount,
-      interestRate: product?.interestRate || application.interestRate || 5,
-      term,
-      termUnit: application.termUnit || 'days',
-      status: product?.autoApprove ? 'approved' : 'pending',
-      monthlyPayment: Math.round(totalRepayment / term * 100) / 100,
-      remainingBalance: numAmount,
-      totalPaid: 0,
-      nextPaymentDate: '',
-      startDate: '',
-      endDate: end.toISOString().split('T')[0],
-      disbursementMethod: (application.disbursementMethod as 'momo' | 'bank') || 'momo',
-      disbursementNumber: application.disbursementNumber,
-      purpose: application.purpose || '',
-      creditScore: 78,
-      branch: 'Accra Central',
-      applicationDate: now,
-      approvedDate: product?.autoApprove ? now : undefined,
-      autoApproved: product?.autoApprove || false,
-      processingFee,
-      totalInterest,
-      repaymentFrequency: product?.repaymentFrequency || 'daily',
-      interestType: product?.interestType || 'flat',
-    };
-
-    if (product?.autoApprove) {
-      // Auto-disburse: add disbursement date and schedule
-      newLoan.status = 'active';
-      newLoan.disbursementDate = now;
-      newLoan.startDate = now;
-    }
-
-    set((s) => ({
-      myLoans: [newLoan, ...s.myLoans],
-      // Money only moves when the loan is disbursed: instant (auto-approve)
-      // products pay out immediately, reviewed applications wait for the
-      // admin's disbursement — crediting the wallet at application time
-      // let customers spend money that hadn't been disbursed.
-      // When the server path succeeded the REAL wallet was credited
-      // server-side (and hydrated at login), so skip the local credit to
-      // avoid counting the money twice.
-      wallets: product?.autoApprove
-        ? s.wallets.map(w => w.type === 'main' ? { ...w, balance: w.balance + numAmount } : w)
-        : s.wallets,
-    }));
-
-    // ---- Cross-portal pipeline: the application must be visible to the
-    // staff who process it, not just to the applicant. ----
-    // System admin: every loan (pending for review, active for instant
-    // products) lands in the admin loan book.
-    useAdminStore.getState().receiveLoan(newLoan);
-
-    if (product?.autoApprove) {
-      // Instant loan: disbursed already — post the books entries so the
-      // accountant sees the money move (Dr Loan Portfolio / Cr MoMo float,
-      // plus the processing-fee income when one applies).
-      const isMomo = (newLoan.disbursementMethod ?? 'momo') === 'momo';
-      const floatName = isMomo ? 'MTN MoMo Float' : 'GCB Bank — Operation Account';
-      const floatCode = isMomo ? '1020' : '1030';
-      const acc = useAccountantStore.getState();
-      if (numAmount > 0) {
-        acc.postEntry({
-          debitAccountCode: '1040', debitAccountName: 'Loan Portfolio (Net)',
-          creditAccountCode: floatCode, creditAccountName: floatName,
-          amount: numAmount,
-          narration: `Instant loan disbursed to ${newLoan.applicantName} — ${product?.name ?? 'loan'} (${newLoan.id})`,
-        });
-      }
-      if (processingFee > 0) {
-        acc.postEntry({
-          debitAccountCode: floatCode, debitAccountName: floatName,
-          creditAccountCode: '4020', creditAccountName: 'Loan Interest Income',
-          amount: processingFee,
-          narration: `Loan processing fee income — ${product?.name ?? 'loan'} (${newLoan.id})`,
-        });
-      }
-    } else {
-      // Reviewed product: enters the loan officer's pipeline at 'new' for
-      // KYC/documents, field visit and 5C appraisal.
-      const tenorMonths = application.termUnit === 'months'
-        ? term
-        : application.termUnit === 'weeks'
-          ? Math.max(1, Math.round(term / 4))
-          : Math.max(1, Math.round(term / 30));
-      useLoanOfficerStore.getState().receiveApplication({
-        id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        loanId: newLoan.id,
-        applicantName: newLoan.applicantName,
-        phone: newLoan.applicantPhone,
-        productName: product?.name || 'Personal Loan',
-        amount: numAmount,
-        tenorMonths,
-        purpose: newLoan.purpose,
-        stage: 'new',
-        submittedDate: now.split('T')[0],
-        branch: 'Accra Central',
-      });
-    }
-    return true;
+    // An unconfirmed or rejected request is not a loan, wallet credit, or journal entry.
+    return false;
   },
 
   makeLoanPayment: (loanId, amount, method) => {
