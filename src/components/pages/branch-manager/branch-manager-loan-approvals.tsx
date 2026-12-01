@@ -24,11 +24,11 @@ const CRITERIA = [
 ] as const;
 
 /** Joins an approval to the credit file by applicant name (the store's shared key). */
-const linkCreditFile = (appraisals: LoanAppraisal[], applicantName: string): LoanAppraisal | undefined =>
-  appraisals.find((v) => v.applicantName.trim().toLowerCase() === applicantName.trim().toLowerCase());
+const linkCreditFile = (appraisals: LoanAppraisal[], applicationId: string | undefined): LoanAppraisal | undefined =>
+  applicationId?appraisals.find(v=>v.applicationId===applicationId):undefined;
 
 export function BranchManagerLoanApprovals() {
-  const { approvals, decideApproval } = useBranchManagerStore();
+  const { approvals, decideApproval, refreshApprovals } = useBranchManagerStore();
   // Credit files live in the loan-officer store — read live so a re-appraisal is visible here immediately.
   const appraisals = useLoanOfficerStore((s) => s.appraisals);
   const [filter, setFilter] = useState<'all' | 'pending_bm' | 'approved' | 'rejected'>('pending_bm');
@@ -49,7 +49,7 @@ export function BranchManagerLoanApprovals() {
   const approve = (a: LoanApprovalRequest) => {
     askConfirm({
       title: 'Approve Loan Application',
-      description: 'You are about to approve this loan and release funds to the disbursement queue. The loan officer and customer will be notified by SMS.',
+      description: 'Record independent branch approval. Administrator approval and separate disbursement are still required.',
       subject: `${a.applicantName} — ${formatGHS(a.amount)}`,
       details: [
         { label: 'Product', value: a.productName },
@@ -58,24 +58,21 @@ export function BranchManagerLoanApprovals() {
       ],
       confirmLabel: 'Yes, Approve Loan',
       variant: 'success',
-      onConfirm: () => {
-        decideApproval(a.id, 'approved');
-        setDetail(null);
-        toast.success(`Loan approved — ${a.applicantName}`, {
-          description: `${formatGHS(a.amount)} released to disbursement queue. Officer & customer notified via SMS.`,
-        });
+      onConfirm: async () => {
+        if(!await decideApproval(a.id,'approved')){toast.error('Branch approval not confirmed by server');return;}
+        setDetail(null);toast.success('Branch approval recorded. No funds disbursed.');
       },
     });
   };
 
-  const reject = () => {
+  const reject = async () => {
     if (!rejectOpen) return;
     if (!reason.trim()) {
       toast.error('Please provide a rejection reason — required for audit trail.');
       return;
     }
-    decideApproval(rejectOpen.id, 'rejected');
-    toast.error(`Loan rejected — ${rejectOpen.applicantName}`, { description: 'Reason logged; customer notified with next steps.' });
+    if(!await decideApproval(rejectOpen.id,'rejected',reason.trim())){toast.error('Branch rejection not confirmed by server');return;}
+    toast.success('Branch rejection and reason recorded.');
     setRejectOpen(null);
     setDetail(null);
     setReason('');
@@ -91,6 +88,8 @@ export function BranchManagerLoanApprovals() {
   return (
     <div className="space-y-5">
       {confirmDialog}
+      <Button variant="outline" onClick={async()=>{const ok=await refreshApprovals();const files=await useLoanOfficerStore.getState().refreshPipeline();if(!ok||!files)toast.error('Server approval records unavailable');}}>Refresh server approval queue</Button>
+      <p className="text-xs text-muted-foreground">Initial sample or cached view is not approval evidence. Refresh server records before decisions.</p>
       {/* Summary + filters */}
       <div className="grid grid-cols-3 gap-3">
         {[
@@ -126,7 +125,7 @@ export function BranchManagerLoanApprovals() {
       {/* Approval cards */}
       <div className="space-y-3">
         {filtered.map((a, i) => {
-          const creditFile = linkCreditFile(appraisals, a.applicantName);
+          const creditFile = linkCreditFile(appraisals, a.applicationId);
           return (
           <motion.div key={a.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: i * 0.05 }}>
             <Card className="mobile-card hover:shadow-md transition-shadow">
@@ -172,7 +171,7 @@ export function BranchManagerLoanApprovals() {
       <Dialog open={!!detail} onOpenChange={(open) => !open && setDetail(null)}>
         <DialogContent className="max-w-lg">
           {detail && (() => {
-            const creditFile = linkCreditFile(appraisals, detail.applicantName);
+            const creditFile = linkCreditFile(appraisals, detail.applicationId);
             return (
               <>
               <DialogHeader>

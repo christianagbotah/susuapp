@@ -8,7 +8,7 @@ import type {
   Agent, CollectionRoute, AgentCommission, SystemStats,
   Branch, ComplianceReport, ActivityLog,
   Referral, Transfer, Dispute,
-  CreditScoreResult, RepaymentScheduleEntry,
+  CreditScoreResult,
   LoanProduct,
   CompanyDetails, PaymentGatewayConfig, PaymentGatewayId, PaymentGatewayCredential, PaymentGatewayStatus,
   SMSProviderConfig, SMSProviderId, SMSCredential, SMSProviderStatus,
@@ -917,7 +917,7 @@ interface AdminState {
   approveLoan: (loanId: string) => Promise<boolean>;
   rejectLoan: (loanId: string, reason: string) => Promise<boolean>;
   resolveDispute: (disputeId: string, resolution: string) => void;
-  disburseLoan: (loanId: string, method: 'momo' | 'bank', number: string) => void;
+  disburseLoan: (loanId: string) => Promise<{reference:string;journalEntryNos:string[]}|null>;
 }
 
 export const useAdminStore = create<AdminState>((set) => ({
@@ -1014,148 +1014,16 @@ export const useAdminStore = create<AdminState>((set) => ({
     }));
   },
 
-  disburseLoan: async (loanId, method, number) => {
-    // Server-first: the real disbursement (wallet credit + journal + audit)
-    // is atomic server-side. The server returns the authoritative balance.
-    let serverBalance: number | null = null;
-    try {
-      const res = await apiFetch<{ walletBalance: number }>(`/api/v1/loans/${loanId}/disburse`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ method, number }),
-      });
-      serverBalance = res.walletBalance;
-    } catch {
-      if (process.env.NODE_ENV === 'production') return;
-      /* demo loan or offline — local mirror below */
-    }
-    set((s) => {
-      const loan = s.allLoans.find(l => l.id === loanId);
-      if (!loan) return s;
-
-      const totalInterest = loan.interestType === 'flat'
-        ? loan.amount * (loan.interestRate / 100)
-        : loan.amount * (loan.interestRate / 100);
-      const totalRepayment = loan.amount + totalInterest;
-      const term = loan.term;
-      const numPayments = loan.repaymentFrequency === 'daily' && loan.termUnit === 'days'
-        ? term
-        : loan.repaymentFrequency === 'weekly' && loan.termUnit === 'weeks'
-          ? term
-          : loan.repaymentFrequency === 'monthly' && loan.termUnit === 'months'
-            ? term
-            : term;
-
-      const startDate = new Date().toISOString().split('T')[0];
-      const endDate = new Date();
-      if (loan.termUnit === 'days') endDate.setDate(endDate.getDate() + term);
-      else if (loan.termUnit === 'weeks') endDate.setDate(endDate.getDate() + term * 7);
-      else endDate.setMonth(endDate.getMonth() + term);
-
-      // Generate schedule
-      const schedule: RepaymentScheduleEntry[] = [];
-      const start = new Date(startDate);
-      for (let i = 0; i < numPayments; i++) {
-        const dueDate = new Date(start);
-        if (loan.repaymentFrequency === 'daily') dueDate.setDate(dueDate.getDate() + i + 1);
-        else if (loan.repaymentFrequency === 'weekly') dueDate.setDate(dueDate.getDate() + (i + 1) * 7);
-        else dueDate.setMonth(dueDate.getMonth() + i + 1);
-
-        const isLast = i === numPayments - 1;
-        const perPrincipal = Math.round((loan.amount / numPayments) * 100) / 100;
-        const perInterest = Math.round((totalInterest / numPayments) * 100) / 100;
-        schedule.push({
-          dueDate: dueDate.toISOString().split('T')[0],
-          amount: perPrincipal + perInterest,
-          principal: perPrincipal,
-          interest: perInterest,
-          status: 'pending',
-        });
-      }
-
-      const updated: Loan = {
-        ...loan,
-        status: 'active' as const,
-        disbursementDate: new Date().toISOString().split('T')[0],
-        startDate,
-        endDate: endDate.toISOString().split('T')[0],
-        monthlyPayment: Math.round(totalRepayment / numPayments * 100) / 100,
-        disbursementMethod: method,
-        disbursementNumber: number,
-        disbursementProvider: method === 'momo' ? 'Mobile Money' : undefined,
-        repaymentSchedule: schedule,
-        totalInterest,
-        reviewedBy: 'Daniel Tetteh',
-        reviewDate: new Date().toISOString(),
-      };
-
-      // Money moves NOW: credit the applicant's main wallet and record the
-      // transaction — but only once (an already-active loan is a re-click,
-      // not a second payout).
-      if (loan.status !== 'active') {
-        const payTransaction: Transaction = {
-          id: `txn-${Date.now()}`,
-          userId: loan.applicantId,
-          type: 'loan_disbursement',
-          amount: loan.amount,
-          currency: 'GHS',
-          status: 'completed',
-          date: new Date().toISOString(),
-          description: `Loan disbursed — ${loan.purpose || 'loan'}`,
-          reference: `LND-${Date.now().toString().slice(-8)}`,
-          category: 'loan',
-          balanceAfter: 0, // filled by the wallet update below
-          counterpartName: 'iSusuPro Ghana',
-        };
-        useCustomerStore.setState((cs) => {
-          const mainId = cs.wallets.find(w => w.type === 'main')?.id;
-          // Server-authoritative balance when the API handled the payout;
-          // demo math (+amount) only for demo-only loans.
-          const serverCredit = (balance: number) => (serverBalance != null ? serverBalance : balance + loan.amount);
-          return {
-            myLoans: cs.myLoans.map(l => (l.id === loanId ? updated : l)),
-            wallets: cs.wallets.map(w =>
-              w.type === 'main' && w.id === mainId ? { ...w, balance: serverCredit(w.balance) } : w
-            ),
-            transactions: [
-              { ...payTransaction, balanceAfter: serverCredit(cs.wallets.find(w => w.type === 'main')?.balance ?? 0) },
-              ...cs.transactions,
-            ],
-          };
-        });
-        // Loan officer's pipeline follows the money.
-        useLoanOfficerStore.setState((st) => ({
-          applications: st.applications.map(a => (a.loanId === loanId ? { ...a, stage: 'disbursed' as const } : a)),
-        }));
-        // The accountant's books see the disbursement: Dr Loan Portfolio /
-        // Cr float, plus the processing-fee income when one applies.
-        const isMomo = method === 'momo';
-        const floatCode = isMomo ? '1020' : '1030';
-        const floatName = isMomo ? 'MTN MoMo Float' : 'GCB Bank — Operation Account';
-        const acc = useAccountantStore.getState();
-        if (loan.amount > 0) {
-          acc.postEntry({
-            debitAccountCode: '1040', debitAccountName: 'Loan Portfolio (Net)',
-            creditAccountCode: floatCode, creditAccountName: floatName,
-            amount: loan.amount,
-            narration: `Loan disbursed to ${loan.applicantName} — ${loan.purpose || 'loan'} (${loanId})`,
-          });
-        }
-        const fee = updated.processingFee ?? 0;
-        if (fee > 0) {
-          acc.postEntry({
-            debitAccountCode: floatCode, debitAccountName: floatName,
-            creditAccountCode: '4020', creditAccountName: 'Loan Interest Income',
-            amount: fee,
-            narration: `Loan processing fee income — ${loan.applicantName} (${loanId})`,
-          });
-        }
-      }
-
-      return {
-        allLoans: s.allLoans.map(l => (l.id === loanId ? updated : l)),
-      };
-    });
+  disburseLoan: async (loanId) => {
+    const previous=get().allLoans.find(l=>l.id===loanId);if(!previous||previous.status!=='approved')return null;
+    try{
+      const r=await apiFetch<{loan:Loan;walletBalance:number;reference:string;journalEntryNos:string[]}>(`/api/v1/loans/${encodeURIComponent(loanId)}/disburse`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:'wallet'})});
+      if(r.loan?.id!==loanId||r.loan.applicantId!==previous.applicantId||r.loan.status!=='active'||r.loan.disbursementMethod!=='wallet'||!Number.isFinite(r.walletBalance)||typeof r.reference!=='string'||!r.reference||!Array.isArray(r.journalEntryNos)||r.journalEntryNos.length!==1||typeof r.journalEntryNos[0]!=='string')return null;
+      set(s=>({allLoans:s.allLoans.map(l=>l.id===loanId?{...l,...r.loan,repaymentSchedule:undefined}:l)}));
+      // The backend has already posted the wallet, loan, journal and audit atomically.
+      // Do not fabricate transactions, schedules or journal entries in another portal.
+      return {reference:r.reference,journalEntryNos:r.journalEntryNos};
+    }catch{return null;}
   },
 }));
 

@@ -90,14 +90,14 @@ export class AppraiseLoanDto {
   @ApiProperty({ minimum: 1, maximum: 5 }) @IsInt() @Min(1) @Max(5) collateral: number;
   @ApiProperty({ minimum: 1, maximum: 5 }) @IsInt() @Min(1) @Max(5) conditions: number;
   @ApiProperty({ required: false }) @IsOptional() @IsString() fieldVisitDate?: string;
-  @ApiProperty({ required: false }) @IsOptional() @IsString() businessLocation?: string;
-  @ApiProperty({ required: false }) @IsOptional() @IsString() notes?: string;
+  @ApiProperty({ required: false }) @IsOptional() @IsString() @MaxLength(200) businessLocation?: string;
+  @ApiProperty({ required: false }) @IsOptional() @IsString() @MaxLength(2000) notes?: string;
   @ApiProperty({ enum: ['approve', 'reject', 'reduce_amount'] })
   @IsIn(['approve', 'reject', 'reduce_amount'])
   recommendation: 'approve' | 'reject' | 'reduce_amount';
-  @ApiProperty({ required: false }) @IsOptional() @IsNumber() recommendedAmount?: number;
-  @ApiProperty({ required: false }) @IsOptional() @IsString() aiRationale?: string;
-  @ApiProperty({ required: false }) @IsOptional() @IsString() aiFlags?: string;
+  @ApiProperty({ required: false }) @IsOptional() @IsNumber({maxDecimalPlaces:2}) @Min(0) @Max(21474836.47) recommendedAmount?: number;
+  @ApiProperty({ required: false }) @IsOptional() @IsString() @MaxLength(4000) aiRationale?: string;
+  @ApiProperty({ required: false }) @IsOptional() @IsString() @MaxLength(16000) aiFlags?: string;
 }
 
 export class BmDecisionDto {

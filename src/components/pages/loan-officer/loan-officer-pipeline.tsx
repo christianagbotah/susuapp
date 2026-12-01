@@ -32,7 +32,7 @@ const stageBadge = (stage: LoanApplication['stage']) => ({
 }[stage]);
 
 export function LoanOfficerPipeline() {
-  const { applications, advanceStage, setActivePage } = useLoanOfficerStore();
+  const { applications, advanceStage, setActivePage, refreshPipeline } = useLoanOfficerStore();
   const [filter, setFilter] = useState('active');
   const [query, setQuery] = useState('');
   const [advanceOpen, setAdvanceOpen] = useState<LoanApplication | null>(null);
@@ -46,20 +46,18 @@ export function LoanOfficerPipeline() {
     return matchesFilter && matchesQuery;
   });
 
-  const handleAdvance = () => {
-    if (!advanceOpen) return;
-    advanceStage(advanceOpen.id, nextStage);
-    toast.success(`${advanceOpen.applicantName} moved to "${nextStage.replace(/_/g, ' ')}"`, {
-      description: nextStage === 'field_visit'
-        ? 'Field visit added to your route. Customer notified by SMS.'
-        : 'Pipeline updated; next reviewer notified.',
-    });
-    setAdvanceOpen(null);
-    setVisitNotes('');
+  const [advancing,setAdvancing]=useState(false);
+  const handleAdvance = async () => {
+    if(!advanceOpen||advancing)return;setAdvancing(true);
+    const ok=await advanceStage(advanceOpen.id,nextStage);setAdvancing(false);
+    if(!ok){toast.error('Stage transition not confirmed by the server');return;}
+    toast.success('Pipeline stage confirmed by server');setAdvanceOpen(null);setVisitNotes('');
   };
 
   return (
     <div className="space-y-5">
+      <Button variant="outline" onClick={async()=>{if(!await refreshPipeline())toast.error('Server pipeline unavailable');}}>Refresh server pipeline</Button>
+      <p className="text-xs text-muted-foreground">Initial sample or cached view is not approval evidence.</p>
       {/* Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
@@ -175,7 +173,7 @@ export function LoanOfficerPipeline() {
           </div>
           <DialogFooter>
             <Button variant="outline" className="min-h-[44px]" onClick={() => setAdvanceOpen(null)}>Cancel</Button>
-            <Button className="min-h-[44px] touch-manipulation" onClick={handleAdvance}><CheckCircle2 className="mr-2 h-4 w-4" /> Advance</Button>
+            <Button className="min-h-[44px] touch-manipulation" onClick={handleAdvance} disabled={advancing}><CheckCircle2 className="mr-2 h-4 w-4" /> Advance</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

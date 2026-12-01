@@ -747,7 +747,7 @@ export function CustomerLoans() {
                                             Disbursement
                                           </p>
                                           <p className="text-sm text-slate-700">
-                                            {loan.disbursementMethod === 'momo'
+                                            {loan.disbursementMethod === 'wallet' ? 'Internal wallet' : loan.disbursementMethod === 'momo'
                                               ? loan.disbursementProvider ?? 'Mobile Money'
                                               : 'Bank Transfer'}
                                           </p>

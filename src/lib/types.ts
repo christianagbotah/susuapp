@@ -139,7 +139,7 @@ export interface Loan {
   nextPaymentDate: string;
   startDate: string;
   endDate: string;
-  disbursementMethod: 'momo' | 'bank';
+  disbursementMethod: 'momo' | 'bank' | 'wallet';
   disbursementProvider?: string;
   disbursementNumber?: string;
   purpose: string;

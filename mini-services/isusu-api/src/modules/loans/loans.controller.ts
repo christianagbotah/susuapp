@@ -33,9 +33,12 @@ export class LoansController {
   @Get('pipeline')
   @Roles('loan_officer', 'branch_manager', 'admin')
   @ApiOperation({ summary: 'Officer pipeline — applications, appraisals and BM decisions' })
-  pipeline() {
-    return this.loans.pipeline();
+  pipeline(@CurrentUser() user:{sub:string;role:string}) {
+    return this.loans.pipeline(user as never);
   }
+
+  @Get('approval-queue') @Header('Cache-Control','no-store') @Roles('branch_manager','admin')
+  approvalQueue(@CurrentUser() user:{sub:string;role:string}){return this.loans.approvalQueue(user as never);}
 
   @Get(':id/schedule')
   @ApiOperation({summary:'Contractual installment schedule and repayment receipts; legacy exceptions are explicit'})

@@ -15,14 +15,14 @@ SQL
  ;;
 verify)
  psql_ci <<'SQL'
-DO $$ DECLARE cutoff timestamp; n integer; BEGIN
-SELECT max("cutoff") INTO cutoff FROM "AccountingPeriodClose" WHERE status='closed';
-IF cutoff IS NULL OR NOT EXISTS(SELECT 1 FROM "JournalEntry" WHERE id='qa-cutoff-historical' AND date<cutoff) THEN RAISE EXCEPTION 'Expected historical closure fixture absent'; END IF;
+DO $$ DECLARE closed_before timestamp; n integer; BEGIN
+SELECT max(c."cutoff") INTO closed_before FROM "AccountingPeriodClose" c WHERE c.status='closed';
+IF closed_before IS NULL OR NOT EXISTS(SELECT 1 FROM "JournalEntry" WHERE id='qa-cutoff-historical' AND date<closed_before) THEN RAISE EXCEPTION 'Expected historical closure fixture absent'; END IF;
 BEGIN UPDATE "JournalEntry" SET memo='Invalid rewrite' WHERE id='qa-cutoff-historical'; RAISE EXCEPTION 'Closed entry rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
 BEGIN UPDATE "JournalLine" SET "debitP"=101 WHERE id='qa-cutoff-line-a'; RAISE EXCEPTION 'Closed line rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
 BEGIN DELETE FROM "JournalLine" WHERE id='qa-cutoff-line-a'; RAISE EXCEPTION 'Closed line deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
 BEGIN INSERT INTO "JournalLine"(id,"entryId",account,"debitP","creditP") VALUES('qa-cutoff-extra','qa-cutoff-historical','Invalid extra line',1,0); RAISE EXCEPTION 'Closed line insertion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
-BEGIN INSERT INTO "JournalEntry"(id,"entryNo",date,memo,"postedBy") VALUES('qa-cutoff-backdate','JV-CUTOFF-BACKDATE',cutoff-interval '1 second','Invalid backdate','QA'); RAISE EXCEPTION 'Backdating permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN INSERT INTO "JournalEntry"(id,"entryNo",date,memo,"postedBy") VALUES('qa-cutoff-backdate','JV-CUTOFF-BACKDATE',closed_before-interval '1 second','Invalid backdate','QA'); RAISE EXCEPTION 'Backdating permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
 BEGIN UPDATE "AccountingPeriodClose" SET status='draft' WHERE status='closed'; RAISE EXCEPTION 'Closed cutoff reopened'; EXCEPTION WHEN check_violation THEN NULL; END;
 BEGIN DELETE FROM "AccountingPeriodClose" WHERE status='closed'; RAISE EXCEPTION 'Closed cutoff deleted'; EXCEPTION WHEN check_violation THEN NULL; END;
 SELECT count(*) INTO n FROM "JournalLine" WHERE "entryId"='qa-cutoff-historical';

@@ -51,7 +51,8 @@ interface BranchManagerState {
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
-  decideApproval: (id: string, decision: 'approved' | 'rejected') => void;
+  refreshApprovals: () => Promise<boolean>;
+  decideApproval: (id: string, decision: 'approved' | 'rejected', reason?: string) => Promise<boolean>;
   /** Officer-recommended applications arrive here for the BM's decision. */
   receiveApproval: (req: LoanApprovalRequest) => void;
   updateStaffStatus: (id: string, status: StaffMember['status']) => void;
@@ -68,39 +69,13 @@ export const useBranchManagerStore = create<BranchManagerState>()(
       targets: mockBranchTargets,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      decideApproval: async (id, decision) => {
-        // Server-first for API-created applications: the decision is recorded
-        // in the audit trail server-side. Demo requests 404 → local only.
-        const req0 = get().approvals.find((a) => a.id === id);
-        if (req0?.loanId) {
-          try {
-            await apiFetch(`/api/v1/loans/${req0.loanId}/bm-decision`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ decision: decision === 'approved' ? 'approve' : 'reject' }),
-            });
-          } catch (err) {
-            const status = (err as { status?: number }).status;
-            if (process.env.NODE_ENV === "production" || (status && status !== 404)) {
-              // Server rejected the decision (already decided / no request)
-              return;
-            }
-          }
-        }
-        set((s) => ({
-          approvals: s.approvals.map((a) => (a.id === id ? { ...a, status: decision } : a)),
-        }));
-        // The decision flows back into the officer's pipeline so the officer
-        // and the loan book stay in step with the manager's call.
-        const req = get().approvals.find((a) => a.id === id);
-        if (!req?.applicationId) return;
-        useLoanOfficerStore.setState((s) => ({
-          applications: s.applications.map((a) =>
-            a.id === req.applicationId && a.stage !== 'disbursed'
-              ? { ...a, stage: decision === 'approved' ? ('approved' as const) : ('rejected' as const) }
-              : a
-          ),
-        }));
+      refreshApprovals:async()=>{try{const rows=await apiFetch<LoanApprovalRequest[]>('/api/v1/loans/approval-queue');if(!Array.isArray(rows)||rows.some(r=>!r.loanId||!r.applicationId))throw Error();set({approvals:rows});return true;}catch{set({approvals:[]});return false;}},
+      decideApproval: async (id, decision, reason) => {
+        const req=get().approvals.find(a=>a.id===id);
+        if(!req?.loanId||req.status!=='pending_bm')return false;
+        try{const r=await apiFetch<{loanId:string;stage:string}>(`/api/v1/loans/${encodeURIComponent(req.loanId)}/bm-decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision:decision==='approved'?'approve':'reject',reason})});if(r.loanId!==req.loanId||r.stage!==decision)return false;}catch{return false;}
+        set(s=>({approvals:s.approvals.map(a=>a.id===id?{...a,status:decision}:a)}));
+        useLoanOfficerStore.setState(s=>({applications:s.applications.map(a=>a.id===req.applicationId?{...a,stage:decision}:a)}));return true;
       },
       receiveApproval: (req) => set((s) => ({
         approvals: [req, ...s.approvals],
@@ -112,7 +87,7 @@ export const useBranchManagerStore = create<BranchManagerState>()(
         targets: [{ ...target, id: `tgt-${Date.now()}` }, ...s.targets],
       })),
     }),
-    { name: 'isusupro-bm' }
+    { name:'isusupro-bm',version:1,partialize:s=>({activePage:s.activePage}),migrate:()=>({activePage:'dashboard'}) }
   )
 );
 
@@ -126,10 +101,11 @@ interface LoanOfficerState {
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
-  advanceStage: (id: string, stage: LoanApplication['stage']) => void;
+  refreshPipeline: () => Promise<boolean>;
+  advanceStage: (id: string, stage: LoanApplication['stage']) => Promise<boolean>;
   /** Customer-channel intake: a newly submitted application enters the pipeline. */
   receiveApplication: (app: LoanApplication) => void;
-  saveAppraisal: (appraisal: LoanAppraisal) => void;
+  saveAppraisal: (appraisal: LoanAppraisal) => Promise<boolean>;
   recordFollowUp: (id: string, arrearsDays: number) => void;
 }
 
@@ -143,101 +119,19 @@ export const useLoanOfficerStore = create<LoanOfficerState>()(
       portfolio: mockPortfolio,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
+      refreshPipeline:async()=>{try{const rows=await apiFetch<(LoanApplication&{appraisal?:Omit<LoanAppraisal,'id'|'applicationId'|'applicantName'>})[]>('/api/v1/loans/pipeline');if(!Array.isArray(rows)||rows.some(r=>!r.id||!r.loanId))throw Error();set({applications:rows.map(({appraisal,...r})=>({...r,branch:r.branch??''})),appraisals:rows.flatMap(r=>r.appraisal?[{...r.appraisal,id:'server-'+r.id,applicationId:r.id,applicantName:r.applicantName}]:[])});return true;}catch{set({applications:[],appraisals:[]});return false;}},
       advanceStage: async (id, stage) => {
-        const app0 = get().applications.find((a) => a.id === id);
-        // Server-first: the pipeline state machine (stage order, BM handoff
-        // at 'recommended') is enforced server-side for API applications.
-        if (app0?.loanId) {
-          try {
-            await apiFetch(`/api/v1/loans/${app0.loanId}/advance`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ stage }),
-            });
-          } catch (err) {
-            const status = (err as { status?: number }).status;
-            if (process.env.NODE_ENV === "production" || (status && status !== 404)) {
-              // Server refused the transition (order violation / terminal) —
-              // keep the local pipeline in step with the server and stop.
-              return;
-            }
-          }
-        }
-        set((s) => ({
-          applications: s.applications.map((a) => (a.id === id ? { ...a, stage } : a)),
-        }));
-        if (stage !== 'recommended') return;
-        // Hand off to the branch manager: a recommended application becomes a
-        // pending BM approval request, scored from the officer's 5C appraisal.
-        const app = get().applications.find((a) => a.id === id);
-        if (!app || !app.loanId) return;
-        const bm = useBranchManagerStore.getState();
-        if (bm.approvals.some((r) => r.loanId === app.loanId)) return; // already handed off
-        const appraisal = get().appraisals.find((vc) => vc.applicationId === app.id);
-        const scores = appraisal
-          ? [appraisal.character, appraisal.capacity, appraisal.capital, appraisal.collateral, appraisal.conditions]
-          : null;
-        const appraisalScore = scores
-          ? Math.round((scores.reduce((sum, c) => sum + c, 0) / scores.length) * 20)
-          : 60;
-        const creditGrade =
-          appraisalScore >= 80 ? 'A' : appraisalScore >= 70 ? 'B' : appraisalScore >= 60 ? 'C' : appraisalScore >= 50 ? 'D' : 'E';
-        const monthlyDeduction = Math.round((app.amount / Math.max(1, app.tenorMonths)) * 100) / 100;
-        bm.receiveApproval({
-          id: `lar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          applicationId: app.id,
-          loanId: app.loanId,
-          applicantName: app.applicantName,
-          applicantId: 'usr-001',
-          productName: app.productName,
-          amount: app.amount,
-          tenorMonths: app.tenorMonths,
-          interestRate: 8,
-          officerRecommendation: (appraisal?.recommendation === 'reject' ? 'reject' : appraisal?.recommendation === 'reduce_amount' ? 'review' : 'approve') as LoanApprovalRequest['officerRecommendation'],
-          officerName: get().user.name,
-          appraisalScore,
-          creditGrade,
-          status: 'pending_bm',
-          requestDate: new Date().toISOString().split('T')[0],
-          purpose: app.purpose,
-          monthlyDeduction,
-        });
+        const app=get().applications.find(a=>a.id===id);if(!app?.loanId)return false;
+        try{const r=await apiFetch<{id:string;loanId:string;stage:string}>(`/api/v1/loans/${encodeURIComponent(app.loanId)}/advance`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stage})});if(r.id!==id||r.loanId!==app.loanId||r.stage!==stage)return false;}catch{return false;}
+        set(s=>({applications:s.applications.map(a=>a.id===id?{...a,stage}:a)}));return true;
       },
       receiveApplication: (app) => set((s) => ({
         applications: [app, ...s.applications],
       })),
       saveAppraisal: async (appraisal) => {
-        const app = get().applications.find((a) => a.id === appraisal.applicationId);
-        if (app?.loanId) {
-          try {
-            await apiFetch(`/api/v1/loans/${app.loanId}/appraise`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                character: appraisal.character, capacity: appraisal.capacity,
-                capital: appraisal.capital, collateral: appraisal.collateral,
-                conditions: appraisal.conditions,
-                fieldVisitDate: appraisal.fieldVisitDate,
-                businessLocation: appraisal.businessLocation,
-                notes: appraisal.notes,
-                recommendation: appraisal.recommendation,
-                recommendedAmount: appraisal.recommendedAmount,
-                aiRationale: appraisal.aiRationale,
-                aiFlags: appraisal.aiFlags ? JSON.stringify(appraisal.aiFlags) : undefined,
-              }),
-            });
-          } catch {
-            /* demo application or offline — local save below */
-          }
-        }
-        set((s) => {
-          const exists = s.appraisals.some((a) => a.id === appraisal.id);
-          return {
-            appraisals: exists
-              ? s.appraisals.map((a) => (a.id === appraisal.id ? appraisal : a))
-              : [appraisal, ...s.appraisals],
-          };
-        });
+        const app=get().applications.find(a=>a.id===appraisal.applicationId);if(!app?.loanId)return false;
+        try{const r=await apiFetch<{id:string;loanId:string;appraisal?:{recommendation:string;capacity:number}}>(`/api/v1/loans/${encodeURIComponent(app.loanId)}/appraise`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({character:appraisal.character,capacity:appraisal.capacity,capital:appraisal.capital,collateral:appraisal.collateral,conditions:appraisal.conditions,fieldVisitDate:appraisal.fieldVisitDate,businessLocation:appraisal.businessLocation,notes:appraisal.notes,recommendation:appraisal.recommendation,recommendedAmount:appraisal.recommendedAmount,aiRationale:appraisal.aiRationale,aiFlags:appraisal.aiFlags?JSON.stringify(appraisal.aiFlags):undefined})});if(r.id!==app.id||r.loanId!==app.loanId||r.appraisal?.recommendation!==appraisal.recommendation||r.appraisal.capacity!==appraisal.capacity)return false;}catch{return false;}
+        set(s=>({appraisals:s.appraisals.some(a=>a.id===appraisal.id)?s.appraisals.map(a=>a.id===appraisal.id?appraisal:a):[appraisal,...s.appraisals]}));return true;
       },
       recordFollowUp: (id, arrearsDays) => set((s) => ({
         portfolio: s.portfolio.map((p) =>
@@ -255,7 +149,7 @@ export const useLoanOfficerStore = create<LoanOfficerState>()(
         ),
       })),
     }),
-    { name: 'isusupro-lo' }
+    { name:'isusupro-lo',version:1,partialize:s=>({activePage:s.activePage}),migrate:()=>({activePage:'dashboard'}) }
   )
 );
 

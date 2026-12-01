@@ -1,6 +1,6 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type {LoanProduct} from '@prisma/client';
-import { prisma, toP, toGhs } from '../../data/persistence';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {Prisma,type LoanProduct} from '@prisma/client';
+import { prisma, toP, toGhs, type Tx } from '../../data/persistence';
 import { DataStoreService } from '../../data/data-store.service';
 import { JournalService } from '../../data/journal.service';
 import { AuditService } from '../../data/audit.service';
@@ -94,11 +94,14 @@ export class LoansService {
   }
 
   /** Officer pipeline — applications under review with appraisals and BM decisions. */
-  async pipeline(): Promise<PipelineApplication[]> {
+  private async staffBranch(tx:Tx,user:JwtPayload){const actor=await tx.user.findUnique({where:{id:user.sub},select:{branch:true}});if(!actor?.branch)throw new ForbiddenException('Staff branch is not assigned');return actor.branch;}
+  async pipeline(user:JwtPayload): Promise<PipelineApplication[]> {
+    const branch=user.role==='admin'?undefined:await this.staffBranch(prisma,user);
     const rows = await prisma.loanApplication.findMany({
-      orderBy: { submittedDate: 'desc' },
-      include: { appraisals: { orderBy: { createdAt: 'desc' }, take: 1 }, approval: true },
+      where:branch===undefined?{}:{branch},orderBy:[{submittedDate:'desc'},{id:'desc'}],take:501,
+      include:{appraisals:{orderBy:[{createdAt:'desc'},{id:'desc'}],take:1},approval:true},
     });
+    if(rows.length>500)throw new BadRequestException('Pipeline exceeds supported page size');
     return rows.map((row) => {
       const mapped = this.mapApplication(row);
       const appraisal = row.appraisals[0];
@@ -118,105 +121,61 @@ export class LoansService {
     });
   }
 
-  /** Officer advances the application one stage along the pipeline. */
-  async advance(loanId: string, user: JwtPayload, toStage: string): Promise<PipelineApplication> {
-    const row = await prisma.loanApplication.findUnique({ where: { loanId } });
-    if (!row) throw new NotFoundException('No pipeline application for this loan');
-    const idx = STAGE_ORDER.indexOf(row.stage as typeof STAGE_ORDER[number]);
-    if (idx === -1 || idx === STAGE_ORDER.length - 1) {
-      throw new BadRequestException(`Application is terminal (stage: ${row.stage})`);
-    }
-    const expectedNext = STAGE_ORDER[idx + 1];
-    if (toStage !== expectedNext) {
-      throw new BadRequestException(`Stage order violation: expected ${expectedNext}, got ${toStage}`);
-    }
-    const updated = await prisma.loanApplication.update({
-      where: { id: row.id },
-      data: { stage: toStage, officerName: user.name },
-    });
+  async approvalQueue(user:JwtPayload){const branch=user.role==='admin'?undefined:await this.staffBranch(prisma,user);const rows=await prisma.loanApprovalRequest.findMany({where:branch===undefined?{}:{application:{branch}},orderBy:[{requestDate:'desc'},{id:'desc'}],take:501});if(rows.length>500)throw new BadRequestException('Approval queue exceeds supported size');return rows.map(r=>({id:r.id,applicationId:r.applicationId,loanId:r.loanId,applicantName:r.applicantName,applicantId:r.applicantId,productName:r.productName,amount:toGhs(r.amountP),tenorMonths:r.tenorMonths,interestRate:r.interestRate,officerRecommendation:r.officerRecommendation,officerName:r.officerName,appraisalScore:r.appraisalScore,creditGrade:r.creditGrade,status:r.status,requestDate:r.requestDate.toISOString(),purpose:r.purpose,monthlyDeduction:toGhs(r.monthlyDeductionP)}));}
 
-    if (toStage === 'recommended') {
-      await this.createBmRequest(updated.loanId, updated, user.name);
-    }
-    await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'loan.advance', 'loan_application', row.id, { from: row.stage, to: toStage });
-    return this.mapApplication(updated);
+  /** Serializes stage, appraisal, branch and admin decisions with their audit evidence. */
+  private async creditTransaction<T>(action:(tx:Tx)=>Promise<T>):Promise<T>{
+    try{return await prisma.$transaction(action,{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}
+    catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('Credit record changed; reload before retrying');throw e;}
   }
-
-  /** Officer records the 5C appraisal (AI-assisted provenance included). */
-  async appraise(loanId: string, user: JwtPayload, dto: {
-    character: number; capacity: number; capital: number; collateral: number; conditions: number;
-    fieldVisitDate?: string; businessLocation?: string; notes?: string;
-    recommendation: 'approve' | 'reject' | 'reduce_amount'; recommendedAmount?: number;
-    aiRationale?: string; aiFlags?: string;
-  }): Promise<PipelineApplication> {
-    const row = await prisma.loanApplication.findUnique({ where: { loanId } });
-    if (!row) throw new NotFoundException('No pipeline application for this loan');
-    await prisma.loanAppraisal.create({
-      data: {
-        applicationId: row.id,
-        character: dto.character, capacity: dto.capacity, capital: dto.capital,
-        collateral: dto.collateral, conditions: dto.conditions,
-        fieldVisitDate: dto.fieldVisitDate, businessLocation: dto.businessLocation, notes: dto.notes,
-        recommendation: dto.recommendation,
-        recommendedAmountP: dto.recommendedAmount ? toP(dto.recommendedAmount) : null,
-        officerName: user.name,
-        aiRationale: dto.aiRationale, aiFlags: dto.aiFlags, aiAssistedAt: dto.aiRationale ? new Date().toISOString() : null,
-      },
-    });
-    await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'loan.appraise', 'loan_application', row.id, {
-      scores: [dto.character, dto.capacity, dto.capital, dto.collateral, dto.conditions],
-      recommendation: dto.recommendation, aiAssisted: !!dto.aiRationale,
-    });
-    const fresh = await prisma.loanApplication.findUnique({
-      where: { id: row.id },
-      include: { appraisals: { orderBy: { createdAt: 'desc' }, take: 1 }, approval: true },
-    });
-    const mapped = this.mapApplication(fresh!);
-    if (fresh!.appraisals[0]) mapped.appraisal = this.mapAppraisal(fresh!.appraisals[0]);
-    return mapped;
+  private async creditAudit(tx:Tx,user:JwtPayload,action:string,id:string,detail:unknown,entityType='loan_application'){
+    await tx.auditLog.create({data:{actorId:user.sub,actorName:user.name,actorRole:user.role,action,entityType,entityId:id,detail:JSON.stringify(detail)}});
   }
-
-  /** Branch manager decision on a high-value approval request. */
-  async bmDecision(loanId: string, user: JwtPayload, dto: { decision: 'approve' | 'reject'; reason?: string }): Promise<PipelineApplication> {
-    const row = await prisma.loanApplication.findUnique({ where: { loanId }, include: { approval: true } });
-    if (!row) throw new NotFoundException('No pipeline application for this loan');
-    if (!row.approval) throw new BadRequestException('No branch-manager approval request exists for this application');
-    if (row.approval.status !== 'pending_bm') throw new BadRequestException(`Approval request already ${row.approval.status}`);
-
-    await prisma.loanApprovalRequest.update({
-      where: { id: row.approval.id },
-      data: { status: dto.decision === 'approve' ? 'approved' : 'rejected' },
+  async advance(loanId:string,user:JwtPayload,toStage:string):Promise<PipelineApplication>{
+    return this.creditTransaction(async tx=>{
+      const row=await tx.loanApplication.findUnique({where:{loanId}});if(!row||row.branch!==await this.staffBranch(tx,user))throw new NotFoundException('No pipeline application for this loan');
+      const idx=STAGE_ORDER.indexOf(row.stage as typeof STAGE_ORDER[number]);if(idx<0||idx===STAGE_ORDER.length-1||STAGE_ORDER[idx+1]!==toStage)throw new BadRequestException('Stage order violation');
+      const loan=await tx.loan.findUnique({where:{id:loanId}});if(!loan||loan.status!=='pending')throw new BadRequestException('Loan is not pending review');
+      if(toStage==='recommended')await this.createBmRequest(tx,loanId,row,user.name);
+      const changed=await tx.loanApplication.updateMany({where:{id:row.id,stage:row.stage},data:{stage:toStage,officerName:user.name}});if(changed.count!==1)throw new ConflictException('Application changed');
+      await this.creditAudit(tx,user,'loan.advance',row.id,{from:row.stage,to:toStage});return this.mapApplication({...row,stage:toStage,officerName:user.name});
     });
-    const updated = await prisma.loanApplication.update({
-      where: { id: row.id },
-      data: { stage: dto.decision === 'approve' ? 'approved' : 'rejected' },
-    });
-    await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'loan.bm_decision', 'loan_application', row.id, {
-      decision: dto.decision, reason: dto.reason, amount: toGhs(row.approval.amountP), grade: row.approval.creditGrade,
-    });
-    return this.mapApplication(updated);
   }
-
-  /** Admin approves a pending loan. */
-  async review(loanId: string, user: JwtPayload, dto: { action: 'approve' | 'reject'; reason?: string }) {
-    const loan = await this.store.findLoan(loanId);
-    if (!loan) throw new NotFoundException('Loan not found');
-    if (loan.status !== 'pending') throw new BadRequestException(`Loan is already ${loan.status}`);
-
-    if (dto.action === 'approve') {
-      const application = await prisma.loanApplication.findUnique({where:{loanId},include:{approval:true,appraisals:{orderBy:{createdAt:'desc'},take:1}}});
-      if (!application || application.stage !== 'approved' || application.approval?.status !== 'approved' || application.appraisals[0]?.recommendation !== 'approve') throw new BadRequestException('Approved appraisal and branch decision required');
-      const updated = await this.store.updateLoan(loanId, { status: 'approved', reviewedBy: user.name, reviewDate: new Date().toISOString() });
-      await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'loan.approve', 'loan', loanId, { amount: loan.amount, product: loan.type });
-      return updated;
-    }
-    const updated = await this.store.updateLoan(loanId, { status: 'rejected', rejectionReason: dto.reason || 'Did not meet lending criteria', reviewedBy: user.name, reviewDate: new Date().toISOString() });
-    const appRow = await prisma.loanApplication.findUnique({ where: { loanId } });
-    if (appRow && appRow.stage !== 'disbursed') {
-      await prisma.loanApplication.update({ where: { id: appRow.id }, data: { stage: 'rejected' } });
-    }
-    await this.audit.log({ id: user.sub, name: user.name, role: user.role }, 'loan.reject', 'loan', loanId, { reason: dto.reason, amount: loan.amount });
-    return updated;
+  async appraise(loanId:string,user:JwtPayload,dto:{character:number;capacity:number;capital:number;collateral:number;conditions:number;fieldVisitDate?:string;businessLocation?:string;notes?:string;recommendation:'approve'|'reject'|'reduce_amount';recommendedAmount?:number;aiRationale?:string;aiFlags?:string}):Promise<PipelineApplication>{
+    return this.creditTransaction(async tx=>{
+      const row=await tx.loanApplication.findUnique({where:{loanId},include:{approval:true}});if(!row||row.branch!==await this.staffBranch(tx,user))throw new NotFoundException('No pipeline application for this loan');
+      if(!['field_visit','appraisal'].includes(row.stage)||row.approval)throw new BadRequestException('Appraisal is not editable at this stage');
+      const loan=await tx.loan.findUnique({where:{id:loanId}});if(!loan||loan.status!=='pending')throw new BadRequestException('Loan is not pending review');
+      if(!dto.businessLocation?.trim()||!dto.notes?.trim())throw new BadRequestException('Business location and field notes required');
+      const recommended=dto.recommendedAmount===undefined?null:toP(dto.recommendedAmount);
+      if((dto.recommendation==='approve'&&recommended!==null&&recommended!==row.amountP)||(dto.recommendation==='reduce_amount'&&(recommended===null||recommended<=0||recommended>=row.amountP)))throw new BadRequestException('Recommendation amount conflicts with the application');
+      if(dto.aiFlags){try{const v=JSON.parse(dto.aiFlags);if(!Array.isArray(v)||v.length>30||v.some(x=>typeof x!=='string'||x.length>500))throw Error();}catch{throw new BadRequestException('Invalid appraisal flags');}}
+      const appraisal=await tx.loanAppraisal.create({data:{applicationId:row.id,character:dto.character,capacity:dto.capacity,capital:dto.capital,collateral:dto.collateral,conditions:dto.conditions,fieldVisitDate:dto.fieldVisitDate,businessLocation:dto.businessLocation,notes:dto.notes,recommendation:dto.recommendation,recommendedAmountP:recommended,officerName:user.name,aiRationale:dto.aiRationale,aiFlags:dto.aiFlags,aiAssistedAt:dto.aiRationale?new Date().toISOString():null}});
+      await this.creditAudit(tx,user,'loan.appraise',row.id,{appraisalId:appraisal.id,recommendation:dto.recommendation,aiAssisted:!!dto.aiRationale});return {...this.mapApplication(row),appraisal:this.mapAppraisal(appraisal)};
+    });
+  }
+  async bmDecision(loanId:string,user:JwtPayload,dto:{decision:'approve'|'reject';reason?:string}):Promise<PipelineApplication>{
+    return this.creditTransaction(async tx=>{
+      const row=await tx.loanApplication.findUnique({where:{loanId},include:{approval:true,appraisals:{orderBy:[{createdAt:'desc'},{id:'desc'}],take:1}}});if(!row||row.branch!==await this.staffBranch(tx,user))throw new NotFoundException('No pipeline application for this loan');
+      if(row.stage!=='recommended'||row.approval?.status!=='pending_bm')throw new BadRequestException('No pending branch approval');
+      const loan=await tx.loan.findUnique({where:{id:loanId}});if(!loan||loan.status!=='pending')throw new BadRequestException('Loan is not pending review');
+      if(dto.decision==='approve')this.requireApprovalEvidence(row,loan);
+      const stage=dto.decision==='approve'?'approved':'rejected';
+      const changed=await tx.loanApprovalRequest.updateMany({where:{id:row.approval.id,status:'pending_bm'},data:{status:stage}});if(changed.count!==1)throw new ConflictException('Branch decision changed');
+      const updated=await tx.loanApplication.updateMany({where:{id:row.id,stage:'recommended'},data:{stage}});if(updated.count!==1)throw new ConflictException('Application changed');
+      await this.creditAudit(tx,user,'loan.bm_decision',row.id,{decision:dto.decision,reason:dto.reason,appraisalId:row.appraisals[0]?.id,approvalId:row.approval.id});return this.mapApplication({...row,stage});
+    });
+  }
+  async review(loanId:string,user:JwtPayload,dto:{action:'approve'|'reject';reason?:string}){
+    return this.creditTransaction(async tx=>{
+      const loan=await tx.loan.findUnique({where:{id:loanId}});if(!loan)throw new NotFoundException('Loan not found');if(loan.status!=='pending')throw new BadRequestException('Loan is not pending review');
+      const app=await tx.loanApplication.findUnique({where:{loanId},include:{approval:true,appraisals:{orderBy:[{createdAt:'desc'},{id:'desc'}],take:1}}});
+      if(dto.action==='approve'){if(!app||app.stage!=='approved'||app.approval?.status!=='approved')throw new BadRequestException('Approved appraisal and branch decision required');this.requireApprovalEvidence(app,loan);}
+      const status=dto.action==='approve'?'approved':'rejected';
+      const changed=await tx.loan.updateMany({where:{id:loanId,status:'pending'},data:{status,reviewedBy:user.name,reviewDate:new Date().toISOString(),...(status==='rejected'?{rejectionReason:dto.reason||'Did not meet lending criteria'}:{})}});if(changed.count!==1)throw new ConflictException('Loan changed');
+      if(status==='rejected'&&app){await tx.loanApplication.update({where:{id:app.id},data:{stage:'rejected'}});if(app.approval&&['pending_bm','approved'].includes(app.approval.status))await tx.loanApprovalRequest.update({where:{id:app.approval.id},data:{status:'rejected'}});}
+      await this.creditAudit(tx,user,'loan.'+dto.action,loanId,{reason:dto.reason,amountP:loan.amountP,appraisalId:app?.appraisals[0]?.id},'loan');return this.store.updateLoan(loanId,{},tx);
+    });
   }
 
   /** Admin disburses an approved loan — the only path that moves money for reviewed products. */
@@ -229,8 +188,9 @@ export class LoansService {
       if (loan.status!=='approved' || loan.disbursedAt) throw new BadRequestException('Loan is not eligible for disbursement');
       if (!loan.quoteJson) throw new BadRequestException('Legacy loan needs an approved quote');
       const quote=JSON.parse(loan.quoteJson) as LoanQuote;
-      const app=await tx.loanApplication.findUnique({where:{loanId},include:{approval:true}});
+      const app=await tx.loanApplication.findUnique({where:{loanId},include:{approval:true,appraisals:{orderBy:[{createdAt:'desc'},{id:'desc'}],take:1}}});
       if (!app || app.stage!=='approved' || app.approval?.status!=='approved') throw new BadRequestException('Independent branch approval required');
+      this.requireApprovalEvidence(app,loan);
       const start=new Date();
       const claimed=await tx.loan.updateMany({where:{id:loanId,status:'approved',disbursedAt:null},data:{status:'active',disbursedAt:start,disbursementMethod:'wallet',startDate:dueDate(start,0,quote.unit),endDate:dueDate(start,quote.term,quote.unit),nextPaymentDate:dueDate(start,1,quote.unit),remainingBalanceP:quote.totalDueP}});
       if (claimed.count!==1) throw new BadRequestException('Loan already processed');
@@ -277,25 +237,17 @@ export class LoansService {
   }
 
   // ---------- helpers ----------
-  private async createBmRequest(loanId: string, app: { id: string; applicantId: string; applicantName: string; productName: string; amountP: number; tenorMonths: number; purpose: string }, officerName: string) {
-    const latest = await prisma.loanAppraisal.findFirst({ where: { applicationId: app.id }, orderBy: { createdAt: 'desc' } });
-    const scores = latest ? [latest.character, latest.capacity, latest.capital, latest.collateral, latest.conditions] : [3, 3, 3, 3, 3];
-    const appraisalScore = Math.round((scores.reduce((s, v) => s + v, 0) / scores.length) * 20);
-    const grade = appraisalScore >= 80 ? 'A' : appraisalScore >= 70 ? 'B' : appraisalScore >= 60 ? 'C' : appraisalScore >= 50 ? 'D' : 'E';
-    const loan = await this.store.findLoan(loanId);
-    const monthlyDeduction = loan?.monthlyPayment ?? toGhs(app.amountP) / Math.max(app.tenorMonths, 1);
-    await prisma.loanApprovalRequest.upsert({
-      where: { applicationId: app.id },
-      update: { status: 'pending_bm' },
-      create: {
-        applicationId: app.id, loanId, applicantName: app.applicantName, applicantId: app.applicantId,
-        productName: app.productName, amountP: app.amountP, tenorMonths: app.tenorMonths,
-        interestRate: loan?.interestRate ?? 8,
-        officerRecommendation: latest?.recommendation === 'reject' ? 'reject' : 'approve',
-        officerName, appraisalScore, creditGrade: grade,
-        purpose: app.purpose, monthlyDeductionP: toP(monthlyDeduction),
-      },
-    });
+  private checkedQuote(loan:{quoteJson:string|null;amountP:number;term:number;termUnit:string}){
+    try{if(!loan.quoteJson)throw Error();const q=JSON.parse(loan.quoteJson) as LoanQuote;const t=new Date('2026-01-01T00:00:00Z');loanSchedule(q,t,0,t);if(q.principalP!==loan.amountP||q.term!==loan.term||q.unit!==loan.termUnit||!Number.isSafeInteger(q.feeP)||q.feeP<0||q.netP!==q.principalP-q.feeP||q.netP<=0)throw Error();return q;}catch{throw new BadRequestException('Reconciled contractual quote required');}
+  }
+  private appraisalScore(a:{character:number;capacity:number;capital:number;collateral:number;conditions:number}){const scores=[a.character,a.capacity,a.capital,a.collateral,a.conditions];if(scores.some(v=>!Number.isInteger(v)||v<1||v>5))throw new BadRequestException('Invalid appraisal scores');const score=scores.reduce((t,v)=>t+v,0)*4;return {score,grade:score>=80?'A':score>=70?'B':score>=60?'C':score>=50?'D':'E'};}
+  private requireApprovalEvidence(app:{amountP:number;appraisals:{character:number;capacity:number;capital:number;collateral:number;conditions:number;recommendation:string;recommendedAmountP:number|null}[];approval:{amountP:number;appraisalScore:number;creditGrade:string;officerRecommendation:string;monthlyDeductionP:number;tenorMonths:number}|null},loan:{quoteJson:string|null;amountP:number;term:number;termUnit:string}){
+    const a=app.appraisals[0],b=app.approval,q=this.checkedQuote(loan);if(!a||!b||a.recommendation!=='approve'||(a.recommendedAmountP!==null&&a.recommendedAmountP!==q.principalP)||app.amountP!==q.principalP||b.amountP!==q.principalP||b.tenorMonths!==q.term||b.officerRecommendation!=='approve'||b.monthlyDeductionP!==q.installments[0].amountP)throw new BadRequestException('Matching approved appraisal and original quote required');const {score,grade}=this.appraisalScore(a);if(b.appraisalScore!==score||b.creditGrade!==grade)throw new BadRequestException('Branch appraisal evidence differs; reconciliation required');
+  }
+  private async createBmRequest(tx:Tx,loanId:string,app:{id:string;applicantId:string;applicantName:string;productName:string;amountP:number;tenorMonths:number;purpose:string},officerName:string){
+    const latest=await tx.loanAppraisal.findFirst({where:{applicationId:app.id},orderBy:[{createdAt:'desc'},{id:'desc'}]});if(!latest)throw new BadRequestException('Save the 5C appraisal before branch review');if(latest.recommendation==='reduce_amount')throw new BadRequestException('Reduced amount requires a revised contractual quote before branch review');if(!['approve','reject'].includes(latest.recommendation))throw new BadRequestException('Invalid appraisal recommendation');
+    const loan=await tx.loan.findUnique({where:{id:loanId}});if(!loan)throw new NotFoundException('Loan not found');const q=this.checkedQuote(loan);if(q.principalP!==app.amountP||q.term!==app.tenorMonths||(latest.recommendation==='approve'&&latest.recommendedAmountP!==null&&latest.recommendedAmountP!==q.principalP))throw new BadRequestException('Application quote mismatch');const {score,grade}=this.appraisalScore(latest);
+    await tx.loanApprovalRequest.create({data:{applicationId:app.id,loanId,applicantName:app.applicantName,applicantId:app.applicantId,productName:app.productName,amountP:q.principalP,tenorMonths:q.term,interestRate:loan.interestRate,officerRecommendation:latest.recommendation,officerName,appraisalScore:score,creditGrade:grade,purpose:app.purpose,monthlyDeductionP:q.installments[0].amountP}});
   }
 
   private mapApplication(row: { id: string; loanId: string; applicantId: string; applicantName: string; phone: string; productName: string; amountP: number; tenorMonths: number; purpose: string; stage: string; submittedDate: Date; branch: string | null; dailyRate: number | null; officerName: string | null }): PipelineApplication {

@@ -108,15 +108,20 @@ s, pipeline = call('GET', '/loans/pipeline', efua_token)
 mine = next((a for a in pipeline if a['loanId'] == loan_id), None)
 check('4 PIPELINE-SHOWS-APPLICATION', s == 200 and mine is not None, f'{len(pipeline)} apps · mine {mine["stage"] if mine else "???"}')
 
-for stage in ['documents_pending', 'field_visit', 'appraisal', 'recommended']:
+for stage in ['documents_pending', 'field_visit', 'appraisal']:
     s, adv = call('POST', f'/loans/{loan_id}/advance', efua_token, {'stage': stage})
     if not check_ok(s, adv):
         break
 last_ok = s == 200
-check('4b ADVANCE-X4', last_ok, '-> ' + (adv.get('stage') if isinstance(adv, dict) else str(s)))
+check('4b ADVANCE-X3', last_ok, '-> ' + (adv.get('stage') if isinstance(adv, dict) else str(s)))
 
 s, body = call('POST', f'/loans/{loan_id}/advance', efua_token, {'stage': 'recommended'})
-check('4c STAGE-ORDER-ENFORCED-400', s == 400, str(s))
+check('4c MISSING-APPRAISAL-DENIED', s == 400, str(s))
+s,_=call('POST',f'/loans/{loan_id}/appraise',efua_token,{'character':4,'capacity':4,'capital':3,'collateral':3,'conditions':4,'recommendation':'reduce_amount','recommendedAmount':400,'businessLocation':'Synthetic','notes':'Revised amount requires new quote'})
+check('4c2 REDUCED-AMOUNT-REVIEW-RECORDED',s==200)
+s,_=call('POST',f'/loans/{loan_id}/advance',efua_token,{'stage':'recommended'})
+check('4c3 REDUCED-AMOUNT-NO-ORIGINAL-QUOTE-APPROVAL',s==400)
+
 
 s, appraisal = call('POST', f'/loans/{loan_id}/appraise', efua_token, {
     'character': 4, 'capacity': 4, 'capital': 3, 'collateral': 3, 'conditions': 4,
@@ -124,12 +129,20 @@ s, appraisal = call('POST', f'/loans/{loan_id}/appraise', efua_token, {
     'recommendation': 'approve', 'recommendedAmount': 500,
 })
 check('4d APPRAISE-201', s in (200, 201) and appraisal.get('appraisal', {}).get('capacity') == 4, '5C saved')
+s, adv=call('POST',f'/loans/{loan_id}/advance',efua_token,{'stage':'recommended'})
+check('4e REVIEW-HANDOFF-AFTER-APPRAISAL',s==200 and adv.get('stage')=='recommended')
+s,_=call('POST',f'/loans/{loan_id}/appraise',efua_token,{'character':5,'capacity':5,'capital':5,'collateral':5,'conditions':5,'recommendation':'approve','recommendedAmount':500,'businessLocation':'Synthetic','notes':'Invalid post-handoff change'})
+check('4f APPRAISAL-FROZEN-AFTER-HANDOFF',s==400)
 
 # 5 BM DECISION
+s,queue=call('GET','/loans/approval-queue',nana_token)
+check('5a AUTHORITATIVE-BRANCH-QUEUE',s==200 and any(r['loanId']==loan_id and r['appraisalScore']==72 and r['amount']==500 for r in queue))
+s,_=call('GET','/loans/approval-queue',ama_token)
+check('5a2 CUSTOMER-QUEUE-DENIED',s==403)
 s, pipeline = call('GET', '/loans/pipeline', nana_token)
 mine = next((a for a in pipeline if a['loanId'] == loan_id), None)
 bm = mine.get('bmDecision') if mine else None
-check('5 BM-REQUEST-CREATED', bm is not None and bm.get('status') == 'pending_bm',
+check('5 BM-REQUEST-CREATED', bm is not None and bm.get('status') == 'pending_bm' and bm.get('appraisalScore')==72,
       f"score {bm['appraisalScore'] if bm else '?'} grade {bm['creditGrade'] if bm else '?'}")
 s, decided = call('POST', f'/loans/{loan_id}/bm-decision', nana_token, {'decision': 'approve'})
 check('5b BM-APPROVE', s == 200 and decided.get('stage') == 'approved', decided.get('stage', str(s)))
