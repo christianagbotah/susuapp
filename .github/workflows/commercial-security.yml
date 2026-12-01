@@ -14,6 +14,8 @@ jobs:
         with:
           node-version: '22'
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
       - name: Check summary parser
         run: python3 scripts/test-commercial-audit.py
       - name: Audit locked API and web dependencies

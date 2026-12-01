@@ -194,6 +194,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bunx prisma generate
       - run: bun test src/lib/saas/catalog.test.ts src/lib/saas/lifecycle.test.ts src/lib/identity-verification-boundary.test.ts src/lib/journal-report-export.test.ts
@@ -231,6 +233,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
       - run: bun test apps/commercial-web/render.test.ts src/lib/saas/catalog.test.ts
       - run: python3 scripts/test-distribution-preview.py && python3 scripts/test-distribution-landing.py
       - name: Build independent commercial preview artifact
