@@ -615,7 +615,6 @@ interface AgentState {
   activePage: string;
 
   setActivePage: (page: string) => void;
-  collectFromCustomer: (routeId: string, customerId: string, amount: number) => void;
   markCustomerAbsent: (routeId: string, customerId: string, notes: string) => void;
   verifyCustomerKYC: (customerId: string, kycLevel: 'basic' | 'full') => void;
 }
@@ -630,24 +629,6 @@ export const useAgentStore = create<AgentState>((set) => ({
   activePage: 'dashboard',
 
   setActivePage: (page) => set({ activePage: page }),
-
-  collectFromCustomer: (routeId, customerId, amount) => {
-    set((s) => ({
-      collectionRoutes: s.collectionRoutes.map(r => {
-        if (r.id !== routeId) return r;
-        const totalCollected = r.customers.reduce((sum, c) =>
-          c.customerId === customerId ? sum + amount : sum + c.collectedAmount, 0);
-        return {
-          ...r,
-          totalCollected,
-          status: r.customers.every(c => c.customerId === customerId || c.status !== 'pending') ? 'completed' : 'in_progress',
-          customers: r.customers.map(c =>
-            c.customerId === customerId ? { ...c, collectedAmount: amount, status: 'collected' as const } : c
-          ),
-        };
-      }),
-    }));
-  },
 
   markCustomerAbsent: (routeId, customerId, notes) => {
     set((s) => ({

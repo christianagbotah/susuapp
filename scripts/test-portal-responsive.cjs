@@ -16,7 +16,7 @@ const roles = [
    for (const [label,role,name] of roles) {
     const page=await browser.newPage({viewport:{width,height:800},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
     await page.route('**/api/nest/**',async route=>{
-      if(route.request().url().endsWith('/auth/login')) await route.fulfill({json:{accessToken:'local-ui-test-only',user:{name,role,phone:'0200000000'}}});
+      if(route.request().url().endsWith('/auth/login')) await route.fulfill({json:{accessToken:'local-ui-test-only',user:{id:'ui-'+role,name,role,phone:'0200000000'}}});
       else if(route.request().method()==='POST'&&route.request().url().endsWith('/reconciliation/compare')){
         const body=route.request().postDataJSON();assert.equal(body.book.length,2);assert.equal(body.statement.length,2);assert.equal(body.book[0].amountP,10000);assert.equal(body.statement[1].amountP,2400);assert.equal(body.bookBalance.closingP,57500);assert.equal(body.statementBalance.closingP,57600);
         await route.fulfill({json:{status:'candidate_matches_only',authorization:'not_authorized',bookCount:2,statementCount:2,bookNetP:7500,statementNetP:7600,differenceP:-100,bookBalance:{openingP:50000,closingP:57500,expectedClosingP:57500,varianceP:0,rollForwardMatches:true},statementBalance:{openingP:50000,closingP:57600,expectedClosingP:57600,varianceP:0,rollForwardMatches:true},openingDifferenceP:0,closingDifferenceP:-100,arithmeticStatus:'requires_resolution',candidates:[{reference:'QA-001',bookId:'Book-1',statementId:'Statement-1',amountP:10000,direction:'in'}],unresolved:[{reference:'QA-002',bookIds:['Book-2'],statementIds:['Statement-2'],reason:'AMOUNT_MISMATCH'}],limitations:['Synthetic comparison only; no settlement or posting.']}});
@@ -26,6 +26,8 @@ const roles = [
         const account={code:'2080',name:'Tier 3 pension payable',type:'liability',normalSide:'credit',scope:'Synthetic voluntary pension classification',legacyNames:[]};
         const evidence={groupId:'ui-group',groupName:'Synthetic payout review group',round:1,beneficiaryId:'ui-member',periods:['2026-11-01'],amountP:200,verifiedP:200,missing:0,reasons:[],eligible:true,receipts:[{},{}],authorization:'not_authorized'};
         const data={
+          '/api/nest/cash-collections':{scope:'branch_cash_intake_only',branch:'Synthetic branch',records:[{id:'ui-cash',requestId:'ui-request',reference:'COL-UI-FIXTURE',customerName:'Synthetic member',agentId:'ui-agent',branch:'Synthetic branch',amountP:250,state:'pending',countedP:null,reviewedBy:null,reviewNote:null,journalEntryNo:null,createdAt:'2026-12-01T10:00:00Z'}]},
+          '/api/nest/wallets':role==='customer'?[{id:'ui-main',userId:'ui-customer',type:'main',balance:250,currency:'GHS',status:'active',isDefault:true}]:[],
           '/api/nest/transactions/internal-transfers':{scope:'internal_registered_wallet_only',mainP:25000,receipts:[]},
           '/api/nest/wallets/individual-savings':{status:'available',currency:'GHS',mainP:25000,savingsP:12500,receipts:[],scope:'internal_wallet_reclassification_only'},
           '/api/nest/integrations/hubtel/readiness':{provider:'hubtel',authorization:'not_authorized',credentialEntry:'locked',...Object.fromEntries(['collection','disbursement','sms'].map(g=>[g,{fields:[1,2,3].map(n=>({slot:g+'-'+n,provisioned:g==='collection'||n===1})),provisioned:g==='collection',verification:'not_verified',activation:'disabled'}]))},
@@ -107,6 +109,7 @@ const roles = [
       if(i>0) await page.getByRole('button',{name:'Open menu'}).click();
       await menu.getByRole('button',{name:labels[i],exact:true}).click(); await menu.waitFor({state:'hidden'});
       await check(labels[i]);await newReviewDialogs();
+      if(['agent','teller'].includes(role)&&await page.getByRole('button',{name:'Load cash intake records',exact:true}).count()){await page.getByRole('button',{name:'Load cash intake records',exact:true}).click();await page.getByText('COL-UI-FIXTURE',{exact:true}).waitFor();await page.getByText('Pending teller count',{exact:true}).waitFor();if(role==='teller'){await page.getByRole('button',{name:'Count cash',exact:true}).click();await page.getByLabel('Actual counted amount (₵)').fill('2.49');await page.getByLabel('Review note').fill('Synthetic mismatch');assert.equal(await page.getByRole('button',{name:'Accept count',exact:true}).isEnabled(),false);await page.getByLabel('Actual counted amount (₵)').fill('2.50');assert.equal(await page.getByRole('button',{name:'Accept count',exact:true}).isEnabled(),true);}await check('cash intake records');}
       if(role==='agent'&&labels[i]==='Customers'){
         const trigger=page.getByRole('button',{name:'Verification readiness',exact:true}).filter({visible:true}).first();
         if(await trigger.count()){await trigger.click();const modal=page.getByRole('dialog',{name:'Identity verification',exact:true});await modal.waitFor();await modal.getByText('Verification is not enabled in this release.',{exact:true}).waitFor();assert.equal(await modal.locator('input').count(),0);await modal.getByRole('button',{name:'Done',exact:true}).click();await modal.waitFor({state:'hidden'});}

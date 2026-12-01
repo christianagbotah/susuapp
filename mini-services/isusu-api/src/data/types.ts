@@ -24,6 +24,8 @@ export interface Wallet {
   type: 'main' | 'savings';
   balance: number;
   currency: 'GHS';
+  status?:string;
+  isDefault?:boolean;
 }
 
 export interface Txn {

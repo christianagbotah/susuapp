@@ -66,8 +66,8 @@ export class DataStoreService {
   }
 
   // ---------- wallets ----------
-  private mapWallet(w: { id: string; userId: string; type: string; balanceP: number; currency: string }): Wallet {
-    return { id: w.id, userId: w.userId, type: w.type as Wallet['type'], balance: toGhs(w.balanceP), currency: w.currency as Wallet['currency'] };
+  private mapWallet(w: { id: string; userId: string; type: string; balanceP: number; currency: string; status: string; isDefault: boolean }): Wallet {
+    return { id: w.id, userId: w.userId, type: w.type as Wallet['type'], balance: toGhs(w.balanceP), currency: w.currency as Wallet['currency'], status:w.status, isDefault:w.isDefault };
   }
 
   async getWallets(userId: string): Promise<Wallet[]> {

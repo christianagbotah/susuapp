@@ -1,0 +1,3 @@
+import {MAX_P} from '../wallets/individual-savings';
+export function collectionDecision(amountP:number,countedP:number,accept:boolean){if(!Number.isSafeInteger(amountP)||amountP<=0||amountP>MAX_P||!Number.isSafeInteger(countedP)||countedP<0||countedP>MAX_P)throw Error('Invalid cash evidence');if(accept&&countedP!==amountP)throw Error('Counted cash must match declaration');return accept?'accepted':'exception';}
+export function creditedBalance(beforeP:number,amountP:number){if(!Number.isSafeInteger(beforeP)||beforeP<0||!Number.isSafeInteger(amountP)||amountP<=0||beforeP>MAX_P-amountP)throw Error('Invalid wallet credit');return beforeP+amountP;}

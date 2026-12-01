@@ -712,3 +712,25 @@ model InternalTransferReceipt {
   @@index([senderId,createdAt])
   @@index([recipientId,createdAt])
 }
+
+// Agent cash declaration, independently counted by a branch teller.
+model CashCollection {
+  id String @id @default(cuid())
+  requestId String
+  reference String @unique
+  branch String
+  agentId String
+  customerId String
+  customerName String
+  amountP Int
+  state String @default("pending")
+  reviewedBy String?
+  reviewedAt DateTime?
+  countedP Int?
+  reviewNote String?
+  journalEntryNo String? @unique
+  createdAt DateTime @default(now())
+  @@unique([agentId,requestId])
+  @@index([branch,state,createdAt])
+  @@index([customerId,createdAt])
+}

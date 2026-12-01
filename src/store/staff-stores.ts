@@ -164,8 +164,6 @@ interface TellerState {
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
-  processNext: (id: string, status: CounterTransaction['status']) => void;
-  serveCustomer: (tx: Omit<CounterTransaction, 'id' | 'queueNo' | 'time' | 'status'>) => void;
   requestTransfer: (tx: Omit<VaultTransfer, 'id' | 'status' | 'date' | 'requestedBy'>) => void;
   markTransferStatus: (id: string, status: VaultTransfer['status']) => void;
   countCash: (notes: { note: number; count: number }[]) => void;
@@ -183,26 +181,6 @@ export const useTellerStore = create<TellerState>()(
       eodLines: mockEODLines,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      processNext: (id, status) => set((s) => ({
-        queue: s.queue.map((q) => (q.id === id ? { ...q, status } : q)),
-      })),
-      serveCustomer: (tx) => set((s) => {
-        const maxQueue = s.queue.reduce((m, q) => Math.max(m, q.queueNo), 0);
-        const now = new Date();
-        const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        return {
-          queue: [{ ...tx, id: `cqx-${Date.now()}`, queueNo: maxQueue + 1, time, status: 'completed' }, ...s.queue],
-          drawer: {
-            ...s.drawer,
-            cashIn: tx.type === 'withdrawal' ? s.drawer.cashIn : s.drawer.cashIn + tx.amount,
-            cashOut: tx.type === 'withdrawal' ? s.drawer.cashOut + tx.amount : s.drawer.cashOut,
-            expectedBalance:
-              tx.type === 'withdrawal'
-                ? s.drawer.expectedBalance - tx.amount
-                : s.drawer.expectedBalance + tx.amount,
-          },
-        };
-      }),
       requestTransfer: (tx) => set((s) => ({
         transfers: [{ ...tx, id: `vtx-${Date.now()}`, status: 'requested', date: '2026-10-25', requestedBy: s.user.name }, ...s.transfers],
       })),

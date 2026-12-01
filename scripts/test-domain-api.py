@@ -913,5 +913,43 @@ if os.environ.get('ISUSU_CI_POSTGRES_RACES')=='1':
     s,_=call('POST',sp,ama_token,{'direction':'release','amountP':1,'requestId':str(uuid4())})
     check('53m SAVINGS-RACE-RELEASE',s==201)
 
+# Synthetic fixture cash intake, with separately authenticated staff roles.
+s,agent_fixture=login('0265566778');assert s==200
+s,teller_fixture=login('0201110003');assert s==200
+agent_session=agent_fixture['accessToken'];teller_session=teller_fixture['accessToken']
+cp='/cash-collections';opening=main_balance_for(ama_token)
+terms={'requestId':str(uuid4()),'customerPhone':'0241234567','amountP':250}
+s,r=call('POST',cp,agent_session,terms)
+check('54 CASH-DECLARATION-PENDING',s==201 and r['record']['state']=='pending' and r['record']['journalEntryNo'] is None and main_balance_for(ama_token)==opening)
+cash=r['record'];path=cp+'/'+cash['id']+'/count'
+s,r=call('POST',cp,agent_session,terms)
+check('54b DECLARATION-REPLAY',s==201 and r['replayed'] and r['record']['id']==cash['id'])
+s,_=call('POST',cp,agent_session,{**terms,'amountP':251})
+check('54c DECLARATION-CHANGED-DENIED',s==409)
+s,_=call('POST',cp,agent_session,{**terms,'requestId':str(uuid4()),'customerPhone':'0209876543'})
+check('54d UNASSIGNED-BRANCH-DENIED',s==400)
+s,_=call('GET',cp,ama_token)
+check('54e CUSTOMER-QUEUE-DENIED',s==403)
+count={'decision':'accept','countedP':250,'note':'Synthetic independently counted cash'}
+s,_=call('POST',path,agent_session,count)
+check('54f AGENT-SELF-ACCEPTANCE-DENIED',s==403)
+s,_=call('POST',path,teller_session,{**count,'countedP':249})
+check('54g MISMATCH-NO-CREDIT',s==400 and main_balance_for(ama_token)==opening)
+s,r=call('GET',cp,teller_session)
+check('54h TELLER-QUEUE',s==200 and any(x['id']==cash['id'] for x in r['records']))
+s,r=call('POST',path,teller_session,count)
+check('54i CASH-COUNT-ATOMIC-CREDIT',s==200 and r['record']['state']=='accepted' and main_balance_for(ama_token)==opening+250)
+accepted=r['record']
+s,r=call('POST',path,teller_session,count)
+check('54j CASH-COUNT-REPLAY',s==200 and r['replayed'] and main_balance_for(ama_token)==opening+250)
+s,_=call('POST',path,teller_session,{**count,'decision':'exception'})
+check('54k FINAL-REVIEW-IMMUTABLE',s==409)
+s,j=call('GET','/journal?limit=200',kwesi_token)
+lines=[e['lines'] for e in j if e['entryNo']==accepted['journalEntryNo']]
+check('54l CASH-JOURNAL',s==200 and len(lines)==1 and sum(x['debit'] for x in lines[0] if x['account'].startswith('1010'))==2.5 and sum(x['credit'] for x in lines[0] if x['account'].startswith('2030'))==2.5)
+s,r=call('POST',cp,agent_session,{**terms,'requestId':str(uuid4())});assert s==201
+s,r=call('POST',cp+'/'+r['record']['id']+'/count',teller_session,{'decision':'exception','countedP':200,'note':'Synthetic count discrepancy'})
+check('54m EXCEPTION-NO-CREDIT',s==200 and r['record']['state']=='exception' and r['record']['journalEntryNo'] is None and main_balance_for(ama_token)==opening+250)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

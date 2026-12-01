@@ -17,7 +17,7 @@ import { Switch } from '@/components/ui/switch';
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { useNavigationStore, useCustomerStore } from '@/store/app-store';
+import { useNavigationStore, useCustomerStore, useAgentStore } from '@/store/app-store';
 import { setApiToken } from '@/lib/api-client';
 import {
   useBranchManagerStore,
@@ -71,9 +71,12 @@ const staffAccounts = demoAccounts.filter((a) => !['ama', 'kwame', 'patricia', '
 // portal header and user-dependent actions show the logged-in staff member
 // (not the hardcoded seed user). Works for BOTH login paths — API and demo —
 // so a seed persona never outlives the session that replaced it.
-function syncStaffIdentity(portal: PortalId, name: string, phone?: string) {
-  const patch = { name, ...(phone ? { phone } : {}) };
+function syncStaffIdentity(portal: PortalId, name: string, phone?: string, id?: string) {
+  const patch = { name, ...(phone ? { phone } : {}), ...(id ? { id } : {}) };
   switch (portal) {
+    case 'agent':
+      useAgentStore.setState(s=>({user:{...s.user,...patch}}));
+      break;
     case 'branch-manager':
       useBranchManagerStore.getState().setUser(patch);
       break;
@@ -171,33 +174,26 @@ export function LoginPage() {
    * server-authoritative data. Best-effort hydration — demo data stays on
    * failure so the portal still works offline. */
   const applyApiSession = async (
-    data: { accessToken: string; user: { name: string; phone?: string; role?: string } },
+    data: { accessToken: string; user: { id: string; name: string; phone?: string; role?: string } },
     fallbackPortal: PortalId,
   ) => {
     const portal = apiRoleToPortal(data.user.role) ?? fallbackPortal;
     setApiToken(data.accessToken);
     setPortal(portal);
-    syncStaffIdentity(portal, data.user.name, data.user.phone);
+    syncStaffIdentity(portal, data.user.name, data.user.phone,data.user.id);
     if (portal === 'customer') {
+      useCustomerStore.setState(cs=>({user:{...cs.user,id:data.user.id,name:data.user.name,phone:data.user.phone??cs.user.phone},wallets:[]}));
       // Server-authoritative wallet: the API is the books of record now.
       try {
-        const wallets = await apiFetch<Array<{ id: string; userId: string; type: string; balance: number; currency: string }>>(
+        const wallets = await apiFetch<Array<{ id: string; userId: string; type: string; balance: number; currency: string;status?: import('@/lib/types').Wallet['status'];isDefault?:boolean }>>(
           '/api/v1/wallets',
           { headers: { Authorization: `Bearer ${data.accessToken}` } },
         );
-        if (Array.isArray(wallets) && wallets.length) {
-          useCustomerStore.setState((cs) => ({
-            // Adopt the authenticated identity too — the seed user (Ama)
-            // must not show when Kwame is the one logged in.
-            user: { ...cs.user, name: data.user.name, phone: data.user.phone ?? cs.user.phone },
-            wallets: cs.wallets.map((w) => {
-              const server = wallets.find((sw) => sw.type === w.type);
-              return server ? { ...w, balance: server.balance } : w;
-            }),
-          }));
+        if(Array.isArray(wallets)&&wallets.every(w=>w.userId===data.user.id)){
+          useCustomerStore.setState({wallets:wallets.map(w=>({...w,type:w.type as import('@/lib/types').Wallet['type'],status:w.status??'frozen',isDefault:w.isDefault??false}))});
         }
       } catch {
-        /* wallet hydration is best-effort — demo balances remain */
+        /* Keep wallets unavailable rather than displaying seed balances. */
       }
     } else if (portal === 'accountant') {
       // The server's double-entry books replace the demo ledger when reachable.
@@ -240,7 +236,7 @@ export function LoginPage() {
 
     try {
       // 1) Try the NestJS backend directly
-      const data = await apiFetch<{ accessToken: string; user: { name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
+      const data = await apiFetch<{ accessToken: string; user: { id: string; name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: normalizedPhone, pin }),
@@ -270,7 +266,7 @@ export function LoginPage() {
       try {
         const started = await ensureBackendStarted();
         if (started) {
-          const data = await apiFetch<{ accessToken: string; user: { name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
+          const data = await apiFetch<{ accessToken: string; user: { id: string; name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ phone: normalizedPhone, pin }),

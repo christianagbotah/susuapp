@@ -34,7 +34,7 @@ async function main() {
     const url=new URL(dbUrl);
     if(process.env.CI!=='true'||url.hostname!=='127.0.0.1'||url.port!=='5432'||url.pathname!=='/isusu_ci'||url.username!=='isusu_ci'||url.searchParams.get('schema')!=='public') throw new Error('PostgreSQL demo seed restricted to isolated CI fixture');
   }
-  if(await prisma.accountingPeriodClose.count()||await prisma.individualSavingsReceipt.count()||await prisma.internalTransferReceipt.count())throw new Error('Refusing to reseed a database with accounting cutoff evidence');
+  if(await prisma.accountingPeriodClose.count()||await prisma.individualSavingsReceipt.count()||await prisma.internalTransferReceipt.count()||await prisma.cashCollection.count())throw new Error('Refusing to reseed a database with accounting cutoff evidence');
   console.log('Seeding iSusuPro database…');
 
   // Wipe in FK-safe order
@@ -78,7 +78,7 @@ async function main() {
 
   // ---- Users (one per portal — matches the client demo list) ----
   const usersData = [
-    { id: 'usr-001', name: 'Ama Mensah', email: 'ama.mensah@gmail.com', phone: '0241234567', role: 'customer', kycLevel: 'full', memberSince: '2024-03-15', location: 'Accra, Greater Accra' },
+    { id: 'usr-001', name: 'Ama Mensah', email: 'ama.mensah@gmail.com', phone: '0241234567', role: 'customer', kycLevel: 'full', memberSince: '2024-03-15', location: 'Accra, Greater Accra', branch: 'Accra Central' },
     { id: 'usr-002', name: 'Kwame Asante', email: 'kwame.asante@yahoo.com', phone: '0209876543', role: 'customer', kycLevel: 'basic', memberSince: '2024-06-20', location: 'Kumasi, Ashanti' },
     { id: 'usr-003', name: 'Patricia Ampah', email: 'pat.ampah@gmail.com', phone: '0246677889', role: 'treasurer', kycLevel: 'full', memberSince: '2023-06-10', location: 'Accra, Greater Accra', branch: 'Accra Central' },
     { id: 'usr-004', name: 'Emmanuel Osei', email: 'emma.osei@gmail.com', phone: '0265566778', role: 'agent', kycLevel: 'full', memberSince: '2023-08-15', location: 'Accra, Greater Accra', branch: 'Accra Central' },
