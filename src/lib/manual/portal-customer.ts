@@ -83,11 +83,12 @@ export const customerGroup: ManualGroup = {
     {
       id: 'transfers',
       title: 'Transfer',
-      summary: 'Illustrative transfer workflow; real transfers disabled.',
+      summary: 'Registered internal wallet transfer review; external transfer remains disabled.',
       overview: [
-        'The transfer interface illustrates recipient, amount and reference details.',
-        'No actual external transfer is authorized in this preview. Sample receipts are not proof of payment.',
+        'Enter the intended customer phone and exact registered recipient name, then review the amount and both recipient fields. New requests require a server-side name match. There is no directory lookup.',
+        'Only the original request may be reconciled after an uncertain response. Older requests without a name may recover an existing receipt but cannot create a new transfer. No external MoMo or bank settlement is enabled. The public preview remains restricted.',
       ],
+      actions: [{label:'Review transfer',description:'Review the phone, expected registered name and amount before confirmation.',variant:'outline'},{label:'Reconcile same request',description:'Recover or retry only the original pending request. Contact authorized support if evidence cannot be reconciled.',variant:'outline'}],
     },
     {
       id: 'budgeting',

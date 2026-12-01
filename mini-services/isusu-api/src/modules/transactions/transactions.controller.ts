@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {JournalService} from '../../data/journal.service';
 import {RolesGuard} from '../../common/guards/roles.guard';
 import {Roles} from '../../common/decorators/roles.decorator';
-import {normalizedRecipient,transferMovement} from './internal-transfer';
+import {normalizedRecipient,transferMovement,recipientNameMatches} from './internal-transfer';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TransferDto } from './dto/transfer.dto';
@@ -58,9 +58,9 @@ export class TransactionsController {
     const amountP=toP(dto.amount),note=dto.note?.trim()??'';
     try{return await prisma.$transaction(async tx=>{
       const previous=await tx.internalTransferReceipt.findUnique({where:{senderId_requestId:{senderId:user.sub,requestId:dto.requestId}}});
-      if(previous){if(previous.recipientPhone!==phone||previous.amountP!==amountP||previous.note!==note)throw new ConflictException('Request ID already used with different terms');return {receipt:publicReceipt(previous),replayed:true};}
+      if(previous){if(previous.recipientPhone!==phone||previous.amountP!==amountP||previous.note!==note||(dto.expectedRecipientName!==undefined&&!recipientNameMatches(dto.expectedRecipientName,previous.recipientName)))throw new ConflictException('Request ID already used with different terms');return {receipt:publicReceipt(previous),replayed:true};}
       const sender=await tx.user.findUnique({where:{id:user.sub},select:{id:true,name:true,role:true}}),recipient=await tx.user.findUnique({where:{phone},select:{id:true,name:true,role:true}});
-      if(!sender||sender.role!=='customer'||!recipient||recipient.role!=='customer'||recipient.id===user.sub)throw new BadRequestException('Choose a different registered customer recipient');
+      if(!sender||sender.role!=='customer'||!recipient||recipient.role!=='customer'||recipient.id===user.sub||!recipientNameMatches(dto.expectedRecipientName,recipient.name))throw new BadRequestException('Registered recipient details not confirmed');
       const find=async(id:string)=>{const rows=await tx.wallet.findMany({where:{userId:id,type:'main'},take:2});if(rows.length!==1||rows[0].status!=='active'||rows[0].currency!=='GHS')throw new BadRequestException('Both customers require an active main wallet');return rows[0];};
       const from=await find(sender.id),to=await find(recipient.id);let m:ReturnType<typeof transferMovement>;try{m=transferMovement(from.balanceP,to.balanceP,amountP);}catch{throw new BadRequestException('Insufficient available balance or wallet limit');}
       const updates=[[from,m.senderAfterP],[to,m.recipientAfterP]] as const;

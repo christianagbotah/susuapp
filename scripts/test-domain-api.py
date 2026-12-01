@@ -309,13 +309,21 @@ assert s == 200
 kt = kwame['accessToken']
 from uuid import uuid4
 a0, k0 = main_balance_for(ama_token), main_balance_for(kt)
-transfer={'recipientPhone': '+233209876543', 'amount': 10.25,'requestId':str(uuid4())}
+transfer={'recipientPhone': '+233209876543', 'expectedRecipientName':kwame['user']['name'], 'amount': 10.25,'requestId':str(uuid4())}
+for terms in [{k:v for k,v in transfer.items() if k!='expectedRecipientName'},{**transfer,'expectedRecipientName':'Synthetic wrong recipient'}]:
+    s,_=call('POST','/transactions/transfer',ama_token,terms)
+    check('15 CONFIRM-RECIPIENT-BEFORE-DEBIT',s==400 and main_balance_for(ama_token)==a0 and main_balance_for(kt)==k0)
+
 s, result = call('POST', '/transactions/transfer', ama_token, transfer)
 check('15 TRANSFER-CONSERVES-BALANCES', s == 201 and main_balance_for(ama_token) == a0 - 1025 and main_balance_for(kt) == k0 + 1025)
 receipt=result['receipt']
 check('15a TRANSFER-PRIVATE-RECEIPT',receipt['amountP']==1025 and receipt['senderAfterP']==a0-1025 and receipt['journalEntryNo'].startswith('JV-') and not any(k in receipt for k in ['recipientId','recipientBeforeP','recipientAfterP']))
 s,r=call('POST','/transactions/transfer',ama_token,transfer)
 check('15a2 TRANSFER-REPLAY',s==201 and r['replayed'] and r['receipt']['id']==receipt['id'] and main_balance_for(ama_token)==a0-1025 and main_balance_for(kt)==k0+1025)
+s,r=call('POST','/transactions/transfer',ama_token,{k:v for k,v in transfer.items() if k!='expectedRecipientName'})
+check('15a2b LEGACY-EXACT-RECEIPT-REPLAY',s==201 and r['replayed'] and r['receipt']['id']==receipt['id'] and main_balance_for(ama_token)==a0-1025 and main_balance_for(kt)==k0+1025)
+s,_=call('POST','/transactions/transfer',ama_token,{**transfer,'expectedRecipientName':'Synthetic wrong recipient'})
+check('15a2c RECIPIENT-CHANGED-TERMS-DENIED',s==409 and main_balance_for(ama_token)==a0-1025 and main_balance_for(kt)==k0+1025)
 s,_=call('POST','/transactions/transfer',ama_token,{**transfer,'amount':10.26})
 check('15a3 TRANSFER-CHANGED-TERMS-DENIED',s==409)
 s,r=call('GET','/transactions/internal-transfers',kt)
