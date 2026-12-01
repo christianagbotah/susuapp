@@ -2,9 +2,10 @@
 import {createInterface} from 'node:readline/promises';
 import {stdin,stdout} from 'node:process';
 import {readLiveSubscriptionConfig} from './subscription-credentials.mjs';
-import {subscriptionHubtel} from './subscription-hubtel.mjs';
+import {subscriptionHubtelDirect,momoChannels} from './subscription-hubtel-direct.mjs';
 import {sendSubscriptionSms,sendSubscriptionEmail} from './subscription-messaging.mjs';
 import {protectedPilotStore} from './subscription-pilot-store.mjs';
+import {publishExpectedReference} from './subscription-callback-reference.mjs';
 import {createPilot,pilotContacts} from './subscription-pilot.mjs';
 if(process.getuid?.()!==0||!stdin.isTTY||!stdout.isTTY||process.env.ISUSU_PILOT_OPERATOR!=='1'){console.error('Private locked root SSH session required');process.exit(1);}
 const rl=createInterface({input:stdin,output:stdout});
@@ -15,9 +16,9 @@ try{
  let record=store.load();
  if(command==='prepare'){if(record)throw Error('An existing pilot must be reconciled, not overwritten');record=store.prepare();console.log('Prepared one ₵1.00 owner test; no provider traffic.');}
  else if(!record)throw Error('Prepare the owner test first');
- else if(command==='status-local'){console.log(JSON.stringify({reference:record.reference,amountP:record.amountP,contacts:Object.fromEntries(Object.entries(record.contacts).map(([k,v])=>[k,v.state])),checkout:record.checkout?.state??'not_started',settlement:record.proof?'verified_payment':'unverified',alerts:record.alerts,activation:'disabled'},null,2));}
+ else if(command==='status-local'){console.log(JSON.stringify({reference:record.reference,amountP:record.amountP,contacts:Object.fromEntries(Object.entries(record.contacts).map(([k,v])=>[k,v.state])),method:record.method,checkout:record.checkout?.state??'not_started',settlement:record.proof?'verified_payment':'unverified',alerts:record.alerts,activation:'disabled'},null,2));}
  else{
-  const pilot=createPilot({store,config,provider:subscriptionHubtel(config.payment),sendSms:(d,m)=>sendSubscriptionSms(config.sms,d,m),sendEmail:m=>sendSubscriptionEmail(config.email,m)});
+  const pilot=createPilot({store,config,provider:subscriptionHubtelDirect(config.payment),sendSms:(d,m)=>sendSubscriptionSms(config.sms,d,m),sendEmail:m=>sendSubscriptionEmail(config.email,m)});
   if(command==='status')console.log(await pilot.status());
   else{
    const contacts=pilotContacts(await rl.question('Your own Ghana mobile number: '),await rl.question('Your own email address: '));
@@ -32,11 +33,14 @@ try{
      console.log(c+' contact verified');
     }
    }else if(command==='checkout'){
-    const confirmation=await rl.question('Type TEST 1.00 to request a real Hubtel payment link for your own ₵1.00 test: ');
-    if(confirmation!=='TEST 1.00')throw Error('No checkout requested');
-    const outcome=await pilot.checkout(contacts);
+    const network=await rl.question('Network (1 MTN MoMo, 2 Telecel Cash, 3 AT Money): ');
+    const channel=momoChannels[Number(network)-1];if(!channel||!['1','2','3'].includes(network))throw Error('Select a supported network');
+    const confirmation=await rl.question('Type TEST 1.00 to request a real mobile money prompt on your verified phone for the ₵1.00 test (provider fees may apply): ');
+    if(confirmation!=='TEST 1.00')throw Error('No payment requested');
+    publishExpectedReference(record.reference);
+    const outcome=await pilot.checkout(contacts,channel);
     console.log(outcome);
-    if(outcome.state==='checkout_ready')console.log('Open the private link yourself and pay only if you choose. Then run status.');
+    if(outcome.state==='awaiting_confirmation')console.log('Approve the Hubtel mobile money prompt on your phone if you choose. Run status after 5 minutes. No checkout page is required.');
    }else{
     if(await rl.question('Type SEND to submit confirmation to your verified contacts: ')!=='SEND')throw Error('No confirmation requested');
     console.log(await pilot.notify(contacts));

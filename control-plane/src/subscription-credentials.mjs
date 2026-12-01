@@ -1,5 +1,6 @@
 import {openSync,closeSync,fstatSync,readFileSync,lstatSync,constants} from 'node:fs';
 import {subscriptionHubtel} from './subscription-hubtel.mjs';
+import {subscriptionHubtelDirect} from './subscription-hubtel-direct.mjs';
 import {subscriptionEmailMime} from './subscription-messaging.mjs';
 export const SUBSCRIPTION_SLOT='/etc/isusupro-control-plane/credentials/subscription-sandbox.json';
 export const LIVE_SUBSCRIPTION_SLOT='/etc/isusupro-control-plane/credentials/subscription-live.json';
@@ -15,7 +16,7 @@ export function validateSubscriptionConfig(input,mode='sandbox'){
  const payment={clientId:input.hubtelClientId,clientSecret:input.hubtelClientSecret,merchantAccountNumber:input.merchantAccountNumber,mode,callbackUrl:'https://isusupro.lightworldtech.com/api/subscription/callback',returnUrl:'https://isusupro.lightworldtech.com/api/subscription/return',cancellationUrl:'https://isusupro.lightworldtech.com/api/subscription/cancel'};
  const sms={endpoint:input.smsEndpoint,clientId:input.smsClientId,clientSecret:input.smsClientSecret,senderId:input.smsSenderId};
  const email={enabled:true,from:input.emailFrom,sendmailPath:'/usr/sbin/sendmail'};
- subscriptionHubtel(payment,()=>{throw Error('Configuration validation cannot contact a provider');});
+ (mode==='live'?subscriptionHubtelDirect:subscriptionHubtel)(payment,()=>{throw Error('Configuration validation cannot contact a provider');});
  subscriptionEmailMime(email,{recipient:'fixture@example.invalid',subject:'Configuration validation',body:'No message sent'});
  return {payment,sms,email,otpKeyHex:input.otpKeyHex};
 }

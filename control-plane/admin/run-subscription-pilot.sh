@@ -4,12 +4,10 @@ set +x
 umask 077
 [[ $EUID == 0 && -t 0 && -t 1 && $# == 1 ]] || { echo 'Private interactive root SSH session and one operation required.' >&2; exit 1; }
 case "$1" in prepare|otp|checkout|status|notify|status-local) ;; *) echo 'Unknown pilot operation.' >&2; exit 1;; esac
-# Only the controlled checkout operation depends on public provider landing routes.
+# Direct collection requires an available callback route before requesting a prompt.
 if [[ $1 == checkout ]]; then
   base=https://isusupro.lightworldtech.com/api/subscription
-  [[ $(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' "$base/return") == 200 ]]
-  [[ $(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' "$base/cancel") == 200 ]]
-  [[ $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$base/callback") == 204 ]] || { echo 'Pilot callback route not ready; no checkout requested.' >&2; exit 1; }
+  [[ $(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$base/callback") == 400 ]] || { echo 'Pilot callback route not ready; no checkout requested.' >&2; exit 1; }
 fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 state_dir=/var/lib/isusupro-subscription-pilot
