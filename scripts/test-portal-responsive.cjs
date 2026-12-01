@@ -26,6 +26,7 @@ const roles = [
         const account={code:'2080',name:'Tier 3 pension payable',type:'liability',normalSide:'credit',scope:'Synthetic voluntary pension classification',legacyNames:[]};
         const evidence={groupId:'ui-group',groupName:'Synthetic payout review group',round:1,beneficiaryId:'ui-member',periods:['2026-11-01'],amountP:200,verifiedP:200,missing:0,reasons:[],eligible:true,receipts:[{},{}],authorization:'not_authorized'};
         const data={
+          '/api/nest/cash-intake-reconciliation':{scope:'recorded_agent_cash_intake_only',authorization:'not_authorized',records:[],snapshot:role==='teller'?{day:new URL(route.request().url()).searchParams.get('day'),tellerId:'ui-teller',branch:'Synthetic branch',expectedP:250,receiptCount:1,snapshotHash:'a'.repeat(64)}:null},
           '/api/nest/cash-collections':{scope:'branch_cash_intake_only',branch:'Synthetic branch',records:[{id:'ui-cash',requestId:'ui-request',reference:'COL-UI-FIXTURE',customerName:'Synthetic member',agentId:'ui-agent',branch:'Synthetic branch',amountP:250,state:'pending',countedP:null,reviewedBy:null,reviewNote:null,journalEntryNo:null,createdAt:'2026-12-01T10:00:00Z'}]},
           '/api/nest/wallets':role==='customer'?[{id:'ui-main',userId:'ui-customer',type:'main',balance:250,currency:'GHS',status:'active',isDefault:true}]:[],
           '/api/nest/transactions/internal-transfers':{scope:'internal_registered_wallet_only',mainP:25000,receipts:[]},
@@ -109,6 +110,7 @@ const roles = [
       if(i>0) await page.getByRole('button',{name:'Open menu'}).click();
       await menu.getByRole('button',{name:labels[i],exact:true}).click(); await menu.waitFor({state:'hidden'});
       await check(labels[i]);await newReviewDialogs();
+      if(['branch_manager','teller'].includes(role)&&await page.getByRole('button',{name:'Load intake reconciliation',exact:true}).count()){await page.getByRole('button',{name:'Load intake reconciliation',exact:true}).click();await page.getByText('No intake counts recorded for this date.',{exact:true}).waitFor();await check('intake reconciliation evidence');}
       if(['agent','teller'].includes(role)&&await page.getByRole('button',{name:'Load cash intake records',exact:true}).count()){await page.getByRole('button',{name:'Load cash intake records',exact:true}).click();await page.getByText('COL-UI-FIXTURE',{exact:true}).waitFor();await page.getByText('Pending teller count',{exact:true}).waitFor();if(role==='teller'){await page.getByRole('button',{name:'Count cash',exact:true}).click();await page.getByLabel('Actual counted amount (₵)').fill('2.49');await page.getByLabel('Review note').fill('Synthetic mismatch');assert.equal(await page.getByRole('button',{name:'Accept count',exact:true}).isEnabled(),false);await page.getByLabel('Actual counted amount (₵)').fill('2.50');assert.equal(await page.getByRole('button',{name:'Accept count',exact:true}).isEnabled(),true);}await check('cash intake records');}
       if(role==='agent'&&labels[i]==='Customers'){
         const trigger=page.getByRole('button',{name:'Verification readiness',exact:true}).filter({visible:true}).first();

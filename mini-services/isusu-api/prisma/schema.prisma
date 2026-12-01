@@ -734,3 +734,25 @@ model CashCollection {
   @@index([branch,state,createdAt])
   @@index([customerId,createdAt])
 }
+
+// Reviewed intake snapshot only; no full drawer or vault balance certification.
+model CashIntakeReconciliation {
+  id String @id @default(cuid())
+  tellerId String
+  branch String
+  day String
+  snapshotHash String
+  revision Int
+  receiptCount Int
+  expectedP Int
+  countedP Int
+  varianceP Int
+  note String
+  status String @default("pending")
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@unique([tellerId,day,snapshotHash,revision])
+  @@index([branch,day,status])
+}

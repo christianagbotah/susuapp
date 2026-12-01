@@ -951,5 +951,38 @@ s,r=call('POST',cp,agent_session,{**terms,'requestId':str(uuid4())});assert s==2
 s,r=call('POST',cp+'/'+r['record']['id']+'/count',teller_session,{'decision':'exception','countedP':200,'note':'Synthetic count discrepancy'})
 check('54m EXCEPTION-NO-CREDIT',s==200 and r['record']['state']=='exception' and r['record']['journalEntryNo'] is None and main_balance_for(ama_token)==opening+250)
 
+# Scoped intake reconciliation: accepted cash receipts only, no accounting adjustment.
+ir='/cash-intake-reconciliation';day=datetime.now(timezone.utc).date().isoformat();before_reconcile=main_balance_for(ama_token)
+s,r=call('GET',ir+'?day='+day,teller_session)
+check('55 INTAKE-SNAPSHOT',s==200 and r['scope']=='recorded_agent_cash_intake_only' and r['snapshot']['expectedP']==250 and r['snapshot']['receiptCount']==1)
+shot=r['snapshot'];terms={'day':day,'snapshotHash':shot['snapshotHash'],'countedP':249,'note':'Synthetic physical intake count'}
+s,_=call('POST',ir,teller_session,{**terms,'snapshotHash':'a'*64})
+check('55b INTAKE-STALE-DENIED',s==409)
+s,r=call('POST',ir,teller_session,terms)
+check('55c INTAKE-COUNT-PENDING',s==201 and r['record']['varianceP']==-1 and r['record']['status']=='pending')
+rec=r['record'];review_path=ir+'/'+rec['id']+'/review';decision={'decision':'confirm','note':'Synthetic shortage investigation required'}
+s,r=call('POST',ir,teller_session,terms)
+check('55d INTAKE-REPLAY',s==201 and r['replayed'] and r['record']['id']==rec['id'])
+s,_=call('POST',ir,teller_session,{**terms,'countedP':250})
+check('55e INTAKE-COUNT-IMMUTABLE',s==409)
+s,_=call('POST',review_path,teller_session,decision)
+check('55f INTAKE-SELF-REVIEW-DENIED',s==403)
+s,_=call('GET',ir+'?day='+day,ama_token)
+check('55g INTAKE-CUSTOMER-DENIED',s==403)
+s,r=call('GET',ir+'?day='+day,nana_token)
+check('55h INTAKE-MANAGER-QUEUE',s==200 and any(x['id']==rec['id'] for x in r['records']) and r['snapshot'] is None)
+s,r=call('POST',review_path,nana_token,{'decision':'reject','note':'Synthetic count needs correction'})
+check('55i INTAKE-REJECT',s==200 and r['record']['status']=='rejected')
+terms={**terms,'note':'Synthetic independently recounted intake'}
+s,r=call('POST',ir,teller_session,terms)
+check('55i2 INTAKE-RECOUNT-NEW-REVISION',s==201 and r['record']['revision']==2 and r['record']['id']!=rec['id'])
+rec=r['record'];review_path=ir+'/'+rec['id']+'/review'
+s,r=call('POST',review_path,nana_token,decision)
+check('55i3 INTAKE-VARIANCE-REVIEW',s==200 and r['record']['status']=='exception' and r['record']['reviewedBy']!=rec['tellerId'] and main_balance_for(ama_token)==before_reconcile)
+s,r=call('POST',review_path,nana_token,decision)
+check('55j INTAKE-REVIEW-REPLAY',s==200 and r['replayed'])
+s,_=call('POST',review_path,nana_token,{'decision':'reject','note':'Synthetic invalid change'})
+check('55k INTAKE-FINAL-IMMUTABLE',s==409)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
