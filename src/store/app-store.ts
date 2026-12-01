@@ -83,6 +83,7 @@ export const useNavigationStore = create<NavigationState>((set) => ({
     useAgentStore.setState({ activePage: 'dashboard' });
     useAdminStore.setState({ activePage: 'dashboard' });
     useTreasurerStore.setState({ activePage: 'dashboard' });
+    useComplianceStore.setState({activePage:'dashboard',auditTrail:[],auditSynced:false});
 
     if (typeof window !== 'undefined') {
       // 2) Clear persisted staff/payment sessions so the next login starts

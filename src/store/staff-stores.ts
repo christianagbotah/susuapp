@@ -7,7 +7,7 @@
 'use client';
 
 import { create } from 'zustand';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, getApiToken } from '@/lib/api-client';
 import { persist } from 'zustand/middleware';
 import {
   mockStaff, mockLoanApprovals, mockBranchTargets,
@@ -420,16 +420,16 @@ export const useComplianceStore = create<ComplianceState>()(
       auditSynced: false,
       setActivePage: (page) => set({ activePage: page }),
       hydrateAudit: async () => {
+        const token=getApiToken();set({auditTrail:[],auditSynced:false});
+        if(!token)return false;
         try {
-          const rows = await apiFetch<ServerAuditEntry[]>('/api/v1/audit?limit=100');
-          if (!Array.isArray(rows)) return false;
+          const rows = await apiFetch<ServerAuditEntry[]>('/api/v1/audit?limit=100',{headers:{Authorization:'Bearer '+token}});
+          if(getApiToken()!==token||!Array.isArray(rows)||rows.length>100||rows.some(r=>!r||typeof r.id!=='string'||typeof r.action!=='string'||typeof r.actorRole!=='string'||!Number.isFinite(Date.parse(r.createdAt))))return false;
           set({ auditTrail: rows, auditSynced: true });
           return true;
-        } catch {
-          return false; // offline / no session — demo dashboards stay
-        }
+        } catch {return false;}
       },
-      setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
+      setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch },...(patch.id&&patch.id!==s.user.id?{auditTrail:[],auditSynced:false}:{}) })),
       // Sample cases cannot establish a real regulatory decision or submission.
       updateAlertStatus: () => undefined,
       fileSTR: () => undefined,

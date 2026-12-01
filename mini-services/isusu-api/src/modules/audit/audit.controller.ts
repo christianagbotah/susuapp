@@ -7,6 +7,8 @@ import { AuditService } from '../../data/audit.service';
 import {prisma} from '../../data/persistence';
 import {Prisma} from '@prisma/client';
 import {controlReviewSummary} from './control-review-summary';
+import {CurrentUser} from '../../common/decorators/current-user.decorator';
+import {JwtPayload} from '../../data/types';
 
 @ApiTags('Audit')
 @ApiBearerAuth()
@@ -30,10 +32,12 @@ export class AuditController {
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:10000});}catch{throw new BadRequestException('Complete review-count snapshot unavailable');}}
 
   @Get()
+  @Header('Cache-Control','no-store')
   @Roles('admin', 'compliance_officer')
-  @ApiOperation({ summary: 'Audit trail — every money movement and state change, server-recorded' })
+  @ApiOperation({ summary: 'Bounded recent recorded audit events; not proof of complete audit coverage' })
   @ApiQuery({ name: 'limit', required: false })
-  list(@Query('limit') limit?: string) {
-    return this.audit.list(limit ? parseInt(limit, 10) : 100);
+  list(@CurrentUser() user:JwtPayload,@Query('limit') limit?: string) {
+    if(limit!==undefined&&(typeof limit!=='string'||!/^([1-9]\d{0,2})$/.test(limit)||Number(limit)>500))throw new BadRequestException('Audit limit must be an integer from 1 to 500');
+    return this.audit.list(limit===undefined?100:Number(limit),user.role==='admin');
   }
 }

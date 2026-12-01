@@ -177,6 +177,7 @@ export interface AuditEntryDto {
   entityType: string;
   entityId: string;
   detail?: Record<string, unknown>;
+  detailStatus?: 'withheld'|'absent'|'available'|'invalid';
   createdAt: string;
 }
 

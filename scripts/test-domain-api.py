@@ -275,6 +275,14 @@ s, audit = call('GET', '/audit?limit=100', gifty_token)
 actions = [a['action'] for a in audit] if isinstance(audit, list) else []
 check('13b COMPLIANCE-READS-AUDIT', s == 200 and {'loan.disburse', 'journal.post', 'journal.reverse'}.issubset(set(actions)),
       f'{len(audit)} entries · journal actions visible')
+check('13ba COMPLIANCE-AUDIT-DETAIL-WITHHELD',s==200 and bool(audit) and all('detail' not in row and row.get('detailStatus')=='withheld' for row in audit))
+for bad in ['-1','0','501','1.5','1e2','20junk','']:
+    s,_=call('GET','/audit?limit='+bad,gifty_token)
+    check('13bb AUDIT-LIMIT-INVALID-'+repr(bad),s==400)
+s,rows=call('GET','/audit?limit=1',gifty_token)
+check('13bc AUDIT-LIMIT-BOUNDED',s==200 and len(rows)==1)
+s,_=call('GET','/audit?limit=1',ama_token)
+check('13bd AUDIT-FOREIGN-ROLE-DENIED',s==403)
 s, _ = call('POST', '/journal', gifty_token, {'memo': 'Read-only role', 'lines': [
     {'account': '1010 Cash on Hand — Teller Chest', 'debit': 1, 'credit': 0},
     {'account': '2010 Member Savings Deposits (Susu)', 'debit': 0, 'credit': 1},

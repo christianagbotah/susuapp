@@ -111,7 +111,7 @@ const roles = [
 
     if(['admin','accountant','compliance_officer'].includes(role)){await page.getByRole('button',{name:'Load portfolio monitoring',exact:true}).click();await page.getByText('Partial coverage — 1 excluded',{exact:true}).waitFor();await page.getByText('missing contract evidence: 1',{exact:true}).waitFor();await page.getByText('91+ days',{exact:true}).waitFor();await check('populated contractual loan aging');}
 
-    if(role==='compliance_officer'){await page.getByRole('button',{name:'Load control review evidence',exact:true}).click();await page.getByText('Physical cash custody',{exact:true}).waitFor();await page.getByText('Regulatory workflow readiness',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Run triage',exact:true}).count(),0);await check('recorded compliance review counts');}
+    if(role==='compliance_officer'){await page.getByRole('button',{name:'Load control review evidence',exact:true}).click();await page.getByText('Physical cash custody',{exact:true}).waitFor();await page.getByText('Regulatory workflow readiness',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Run triage',exact:true}).count(),0);await check('recorded compliance review counts');await page.getByRole('button',{name:'Refresh audit records',exact:true}).click();await check('bounded recent audit records');}
     if(role==='admin') {await page.getByRole('button',{name:'View Tema Community branch details'}).click(); await dialog('Branch Details');}
     const menu=page.getByRole('navigation',{name:'Mobile portal navigation'});
     await page.getByRole('button',{name:'Open menu'}).click();
