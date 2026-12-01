@@ -43,7 +43,7 @@ async function proxy(request: Request, ctx: Ctx): Promise<Response> {
     const text = await res.text();
     return new Response(text, {
       status: res.status,
-      headers: { 'Content-Type': res.headers.get('content-type') || 'application/json' },
+      headers: { 'Content-Type': res.headers.get('content-type') || 'application/json', 'Cache-Control':'no-store' },
     });
   } catch {
     return Response.json(

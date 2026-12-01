@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
@@ -25,6 +25,12 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({summary:'Revoke the current authenticated session'})
   logout(@CurrentUser() user:JwtPayload) {return this.authService.logout(user);}
+
+  @Get('sessions') @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
+  sessions(@CurrentUser() user:JwtPayload){return this.authService.sessions(user);}
+
+  @Post('sessions/:id/revoke') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
+  revokeSession(@CurrentUser() user:JwtPayload,@Param('id',new ParseUUIDPipe({version:'4'})) id:string){return this.authService.revokeOtherSession(user,id);}
 
   @Get('me')
   @UseGuards(JwtAuthGuard)

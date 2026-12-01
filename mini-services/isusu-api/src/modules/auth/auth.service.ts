@@ -1,11 +1,13 @@
-import { Injectable, UnauthorizedException, HttpException, HttpStatus } from '@nestjs/common';
+import { Injectable, UnauthorizedException, HttpException, HttpStatus, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {normalizeGhanaPhone} from './login-policy';
 import {reserveLogin,clearSuccessfulLogin} from './durable-login-throttle';
-import {prisma} from '../../data/persistence';
+import {prisma,type Tx} from '../../data/persistence';
+import {Prisma} from '@prisma/client';
+import {activeSessionEvidence} from './session-evidence';
 import { DataStoreService } from '../../data/data-store.service';
 import { LoginDto } from './dto/login.dto';
 import { DurationString, JwtPayload, Role } from '../../data/types';
@@ -51,6 +53,35 @@ export class AuthService {
       expiresIn,
       user: this.store.sanitizeUser(user),
     };
+  }
+
+  private async sessionActor(tx:Tx,user:JwtPayload,now:Date){
+    if(!user.jti)throw new UnauthorizedException('Invalid session');
+    const current=await tx.authSession.findFirst({where:{id:user.jti,userId:user.sub,revokedAt:null,expiresAt:{gt:now}}});
+    const actor=await tx.user.findUnique({where:{id:user.sub},select:{id:true,name:true,phone:true,role:true}});
+    if(!current||!actor||actor.role!==user.role||actor.phone!==user.phone)throw new UnauthorizedException('Inactive session');
+    return actor;
+  }
+  async sessions(user:JwtPayload){
+    return prisma.$transaction(async tx=>{
+      const now=new Date();await this.sessionActor(tx,user,now);
+      const rows=await tx.authSession.findMany({where:{userId:user.sub,revokedAt:null,expiresAt:{gt:now}},orderBy:[{createdAt:'desc'},{id:'asc'}],take:201});
+      try{return {sessions:activeSessionEvidence(rows,user.sub,user.jti!,now),asOf:now.toISOString()};}catch{throw new BadRequestException('Complete active session evidence unavailable');}
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }
+  async revokeOtherSession(user:JwtPayload,id:string){
+    if(id===user.jti)throw new BadRequestException('Use sign out for the current session');
+    try{return await prisma.$transaction(async tx=>{
+      const now=new Date(),actor=await this.sessionActor(tx,user,now);
+      const target=await tx.authSession.findFirst({where:{id,userId:actor.id}});
+      if(!target)throw new NotFoundException('Session not found');
+      if(target.revokedAt)return {id,revoked:true,replayed:true};
+      if(target.expiresAt<=now)throw new ConflictException('Session already expired; reload active sessions');
+      const changed=await tx.authSession.updateMany({where:{id,userId:actor.id,revokedAt:null,expiresAt:{gt:now}},data:{revokedAt:now}});
+      if(changed.count!==1)throw new ConflictException('Session changed; reload active sessions');
+      await tx.auditLog.create({data:{actorId:actor.id,actorName:actor.name,actorRole:actor.role,action:'auth.session.revoke',entityType:'auth_session',entityId:id,detail:'Owner revoked another authenticated session'}});
+      return {id,revoked:true,replayed:false};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2034','P2028'].includes(e.code))throw new ConflictException('Session changed; reload active sessions');throw e;}
   }
 
   async profile(userId:string) {

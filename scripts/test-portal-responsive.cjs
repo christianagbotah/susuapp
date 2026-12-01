@@ -26,6 +26,7 @@ const roles = [
         const account={code:'2080',name:'Tier 3 pension payable',type:'liability',normalSide:'credit',scope:'Synthetic voluntary pension classification',legacyNames:[]};
         const evidence={groupId:'ui-group',groupName:'Synthetic payout review group',round:1,beneficiaryId:'ui-member',periods:['2026-11-01'],amountP:200,verifiedP:200,missing:0,reasons:[],eligible:true,receipts:[{},{}],authorization:'not_authorized'};
         const data={
+          '/api/nest/auth/sessions':{asOf:'2026-12-01T12:00:00Z',sessions:[{id:'ui-current-session',createdAt:'2026-12-01T11:00:00Z',expiresAt:'2026-12-01T23:00:00Z',current:true},{id:'ui-other-session',createdAt:'2026-12-01T10:00:00Z',expiresAt:'2026-12-01T22:00:00Z',current:false}]},
           '/api/nest/cash-custody-evidence':{scope:'physical_custody_evidence_only',authorization:'not_authorized',branch:'Synthetic branch',records:[]},
           '/api/nest/cash-intake-reconciliation':{scope:'recorded_agent_cash_intake_only',authorization:'not_authorized',records:[],snapshot:role==='teller'?{day:new URL(route.request().url()).searchParams.get('day'),tellerId:'ui-teller',branch:'Synthetic branch',expectedP:250,receiptCount:1,snapshotHash:'a'.repeat(64)}:null},
           '/api/nest/cash-collections':{scope:'branch_cash_intake_only',branch:'Synthetic branch',records:[{id:'ui-cash',requestId:'ui-request',reference:'COL-UI-FIXTURE',customerName:'Synthetic member',agentId:'ui-agent',branch:'Synthetic branch',amountP:250,state:'pending',countedP:null,reviewedBy:null,reviewNote:null,journalEntryNo:null,createdAt:'2026-12-01T10:00:00Z'}]},
@@ -133,6 +134,7 @@ const roles = [
         assert.equal(await root.locator('input[type=file]:visible').count(),0);
         await page.getByText('Do not submit real Ghana Card numbers, images, selfies or next-of-kin details in the demo.',{exact:true}).waitFor();
         await check('identity verification readiness');
+        await page.getByRole('tab',{name:'Security',exact:true}).click();await page.getByRole('button',{name:'Load active sessions',exact:true}).click();await page.getByText('Current session ·', {exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Revoke session',exact:true}).count(),1);assert.equal(await page.getByRole('switch').count(),0);await check('account session evidence');
       }
       if(role==='admin'&&/^payroll$/i.test(labels[i])){
         await page.getByRole('tab',{name:'Payslips',exact:true}).click();
@@ -166,6 +168,7 @@ const roles = [
         assert.equal(await page.getByRole('button',{name:/Save Credentials|Test Connection|Set as Active/}).count(),0);assert.equal(await root.locator('input[type=password]').count(),0);await page.getByRole('button',{name:'Refresh provisioning status',exact:true}).click();await page.getByText('collection · 3/3 credential slots provisioned',{exact:true}).waitFor();await page.getByText('disbursement · 1/3 credential slots provisioned',{exact:true}).waitFor();assert.equal(await page.getByText('Provider not verified · Activation disabled',{exact:true}).count(),2);await check('payment readiness');
         await page.getByRole('tab',{name:'SMS & OTP',exact:true}).click();await page.getByText('SMS and OTP integration readiness',{exact:true}).waitFor();for(const label of ['SMS Sender ID','SMS Client ID (API ID)','SMS Client Secret (API Secret / Key)'])await page.getByText(label,{exact:true}).waitFor();assert.equal(await root.locator('input[type=password]').count(),0);
         assert.equal(await page.getByRole('button',{name:/Save Credentials|Test Connection|Set as Active|Send Test/}).count(),0);await page.getByRole('button',{name:'Refresh provisioning status',exact:true}).click();await page.getByText('sms · 1/3 credential slots provisioned',{exact:true}).waitFor();await check('SMS readiness');
+        await page.getByRole('tab',{name:'Security',exact:true}).click();await page.getByRole('button',{name:'Load active sessions',exact:true}).click();await page.getByText('Current session ·',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Revoke session',exact:true}).count(),1);assert.equal(await page.getByRole('switch').count(),0);await check('admin session evidence');
       }
       if(role==='admin'&&labels[i]==='Agents') {await page.getByRole('button',{name:'View Profile',exact:true}).last().click(); await dialog('Agent Profile');}
     }

@@ -512,6 +512,28 @@ s,_=call('GET','/auth/me',second_token)
 check('23c REVOKED-SESSION-DENIED',s==401)
 s,_=call('GET','/auth/me',ama_token)
 check('23d OTHER-SESSION-PRESERVED',s==200)
+# Own active sessions only, independent revocation and exact replay.
+s,r=login('0241234567');assert s==200
+third_token=r['accessToken']
+s,r=call('GET','/auth/sessions',third_token)
+check('23e ACTIVE-SESSION-LIST',s==200 and sum(x['current'] for x in r['sessions'])==1 and all(set(x)=={'id','createdAt','expiresAt','current'} for x in r['sessions']))
+third_id=next(x['id'] for x in r['sessions'] if x['current'])
+s,r=call('GET','/auth/sessions',ama_token)
+check('23f OWNER-SESSION-VISIBLE',s==200 and any(x['id']==third_id and not x['current'] for x in r['sessions']))
+current_id=next(x['id'] for x in r['sessions'] if x['current'])
+s,_=call('POST','/auth/sessions/'+current_id+'/revoke',ama_token)
+check('23g CURRENT-SESSION-REVOKE-DENIED',s==400)
+s,_=call('POST','/auth/sessions/'+third_id+'/revoke',kt)
+check('23h FOREIGN-SESSION-REVOKE-DENIED',s==404)
+s,r=call('POST','/auth/sessions/'+third_id+'/revoke',ama_token)
+check('23i OWNER-SESSION-REVOKED',s==200 and r['revoked'] and not r['replayed'])
+s,_=call('GET','/auth/me',third_token)
+check('23j REVOKED-TOKEN-DENIED',s==401)
+s,r=call('POST','/auth/sessions/'+third_id+'/revoke',ama_token)
+check('23k OWNER-SESSION-REPLAY',s==200 and r['replayed'])
+s,r=call('GET','/auth/sessions',ama_token)
+check('23l REVOKED-SESSION-ABSENT',s==200 and all(x['id']!=third_id for x in r['sessions']))
+
 
 # Draft payroll arithmetic only: no salary payment or official return.
 path='/payroll/draft-calculation?period=2026-11&basicP=450000&cashAllowancesP=120000'
