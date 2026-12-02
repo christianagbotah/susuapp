@@ -17,7 +17,7 @@ import { Switch } from '@/components/ui/switch';
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { useNavigationStore, useCustomerStore, useAgentStore } from '@/store/app-store';
+import { useNavigationStore, useCustomerStore, useAgentStore, useAdminStore, useTreasurerStore } from '@/store/app-store';
 import { setApiToken } from '@/lib/api-client';
 import {
   useBranchManagerStore,
@@ -77,6 +77,12 @@ function syncStaffIdentity(portal: PortalId, name: string, phone?: string, id?: 
     case 'agent':
       useAgentStore.setState(s=>({user:{...s.user,...patch}}));
       break;
+    case 'treasurer':
+      useTreasurerStore.setState(s=>({user:{...s.user,...patch}}));
+      break;
+    case 'admin':
+      useAdminStore.setState(s=>({user:{...s.user,...patch}}));
+      break;
     case 'branch-manager':
       useBranchManagerStore.getState().setUser(patch);
       break;
@@ -96,7 +102,7 @@ function syncStaffIdentity(portal: PortalId, name: string, phone?: string, id?: 
       useComplianceStore.getState().setUser(patch);
       break;
     default:
-      // customer / agent / treasurer / admin — no staff store to sync
+      // Customer identity is adopted explicitly in applyApiSession.
       break;
   }
 }
