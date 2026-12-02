@@ -21,3 +21,26 @@ export function resolveWorkspace(host,entries){
  const row=entries.find(r=>managedHostname(r.slug)===host);
  return row?workspaceManifest(row):null;
 }
+
+/** Read-only synthetic preflight. Inventories must be complete and explicitly supplied by a trusted caller.
+ * A conflict-free snapshot is planning evidence, never a reservation or authorization. */
+export function workspacePreflight({candidate,inventory,observedAt,now=new Date()}){
+ const m=workspaceManifest(candidate);const checkedAt=Date.parse(observedAt),current=+now;
+ if(typeof observedAt!=='string'||!Number.isFinite(checkedAt)||new Date(checkedAt).toISOString()!==observedAt||!Number.isFinite(current)||checkedAt>current||current-checkedAt>300000)throw Error('Fresh inventory timestamp required');
+ if(!inventory||inventory.complete!==true||inventory.purpose!=='synthetic_rehearsal')throw Error('Complete synthetic inventory required');
+ const checked=(v,valid)=>{if(!Array.isArray(v)||v.length>100000||v.some(x=>!valid(x))||new Set(v).size!==v.length)throw Error('Invalid inventory');return new Set(v);};
+ const name=v=>typeof v==='string'&&v.length>0&&v.length<=253&&!/[\x00-\x1f\x7f]/.test(v);
+ const ports=checked(inventory.ports,v=>Number.isSafeInteger(v)&&v>=1&&v<=65535);
+ const hosts=checked(inventory.hostnames,v=>name(v)&&v===v.toLowerCase()&&/^[a-z0-9.-]+$/.test(v)&&!v.endsWith('.'));
+ const databases=checked(inventory.databases,name),roles=checked(inventory.roles,name),paths=checked(inventory.paths,v=>name(v)&&v.startsWith('/')&&!v.endsWith('/')&&!v.split('/').some(x=>x==='.'||x==='..')&&!v.includes('//'));
+ if(!Array.isArray(inventory.allocations)||inventory.allocations.length>5000)throw Error('Invalid allocations');
+ assertUniqueManifests(inventory.allocations);
+ const conflicts=[];
+ try{assertUniqueManifests([...inventory.allocations,candidate]);}catch{conflicts.push('allocation_conflict');}
+ if(ports.has(m.webPort)||ports.has(m.apiPort))conflicts.push('occupied_port');
+ if(hosts.has(m.hostname))conflicts.push('existing_hostname');
+ if(databases.has(m.database))conflicts.push('existing_database');
+ if(roles.has(m.runtimeRole)||roles.has(m.migrationRole))conflicts.push('existing_role');
+ if([m.stateDirectory,m.configDirectory,m.runtimeDirectory].some(p=>paths.has(p)||[...paths].some(v=>v.startsWith(p+'/'))))conflicts.push('existing_workspace_path');
+ return Object.freeze({purpose:'synthetic_rehearsal',workspaceId:m.workspaceId,observedAt,releaseSha:m.releaseSha,state:conflicts.length?'review_required':'no_conflicts_observed',conflicts:Object.freeze(conflicts),reservation:'not_granted',activation:'disabled'});
+}
