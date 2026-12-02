@@ -10,6 +10,7 @@ import {billingStore,commercialBilling} from '../src/subscription-billing.mjs';
 import {onlineCheckout} from '../src/subscription-hubtel-online.mjs';
 import {subscriberAccess} from '../src/subscriber-access.mjs';
 import {subscriberPortalResponse} from '../src/subscriber-portal.mjs';
+import {renewalCandidatePage} from '../src/subscription-renewal-worker.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));const db=new PGlite();
 const shell=readFileSync(root+'/scripts/test-control-plane-ci.sh','utf8');
 const blocks=[...shell.matchAll(/^psql_control <<'SQL'\n([\s\S]*?)^SQL$/gm)].map(m=>m[1]);
@@ -57,4 +58,5 @@ try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('A
  const page=await subscriberPortalResponse(new Request(origin+'/subscriber/',{headers:{cookie}}),{access});assert.equal(page.status,200);assert.match(await page.text(),/sample-three[\s\S]*₵399\.00[\s\S]*Payment verified/);
  const verifiedReceipt=await subscriberPortalResponse(new Request(origin+'/subscriber/receipt/00000000-0000-4000-8000-000000000100/download',{headers:{cookie}}),{access});assert.equal(verifiedReceipt.status,200);assert.match(verifiedReceipt.headers.get('content-disposition'),/attachment/);assert.match(await verifiedReceipt.text(),/Verified payment receipt[\s\S]*₵399\.00[\s\S]*₵400\.00/);
  assert.equal(await access.redeem(invited.invitation),null);const logout=await subscriberPortalResponse(new Request(origin+'/subscriber/sign-out',{method:'POST',headers:{origin,cookie}}),{access});assert.equal(logout.status,303);assert.match(await (await subscriberPortalResponse(new Request(origin+'/subscriber/',{headers:{cookie}}),{access})).text(),/Access your subscription/);
- console.log('PASS SQL-backed customer portal login, session-scoped subscription snapshot and logout');}finally{await db.close();}
+ console.log('PASS SQL-backed customer portal login, session-scoped subscription snapshot and logout');
+ const candidates=await renewalCandidatePage(query,{limit:1});assert.equal(candidates.scanned,1);assert.equal(typeof candidates.nextAfter,'string');const next=await renewalCandidatePage(query,{after:candidates.nextAfter,limit:100});assert.ok(next.candidates.every(c=>c.proposalId>candidates.nextAfter));assert.equal(next.nextAfter,null);console.log('PASS SQL-backed bounded renewal discovery and keyset continuation');}finally{await db.close();}
