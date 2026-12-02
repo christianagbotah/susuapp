@@ -1,0 +1,16 @@
+import {exactCedi} from './journal-report-export';
+export type DrawerComparison={scope:'recorded_drawer_comparison_only';authorization:'not_authorized';day:string;branch:string;tellerId:string;asOf:string;observationCount:number;matchedHandoffs:number;coverage:'incomplete'|'candidate_match'|'candidate_difference';reasons:string[];arithmetic:null|{openingP:number;intakeP:number;fromVaultP:number;toVaultP:number;expectedClosingP:number;observedClosingP:number;differenceP:number};limitations:string[]};
+const labels=[['Opening observation','openingP'],['Accepted intake','intakeP'],['Observed vault to drawer','fromVaultP'],['Observed drawer to vault','toVaultP'],['Candidate closing','expectedClosingP'],['Closing observation','observedClosingP'],['Difference','differenceP']] as const;
+const minor=(n:number)=>Number.isSafeInteger(n)&&n>=0&&n<=2147483647;
+const list=(v:unknown)=>Array.isArray(v)&&v.length<=20&&v.every(s=>typeof s==='string'&&s.trim().length>0&&s.length<=1000);
+export function validateDrawerComparison(r:DrawerComparison,day:string,branch:string,tellerId?:string){
+ const v=r?.arithmetic;
+ if(!r||r.scope!=='recorded_drawer_comparison_only'||r.authorization!=='not_authorized'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||r.day!==day||!branch||r.branch!==branch||typeof r.tellerId!=='string'||!r.tellerId||tellerId!==undefined&&r.tellerId!==tellerId||!Number.isFinite(Date.parse(r.asOf))||!Number.isSafeInteger(r.observationCount)||r.observationCount<0||r.observationCount>500||!Number.isSafeInteger(r.matchedHandoffs)||r.matchedHandoffs<0||r.matchedHandoffs>r.observationCount||!list(r.reasons)||!list(r.limitations)||r.limitations.length===0||!['incomplete','candidate_match','candidate_difference'].includes(r.coverage)||(r.coverage==='incomplete')!==(v===null))throw Error('Invalid drawer comparison evidence');
+ if(v===null){if(r.reasons.length===0)throw Error('Missing comparison gaps');}
+ else if(r.reasons.length||Date.parse(r.asOf)<Date.parse(day+'T00:00:00Z')+86400000||r.observationCount<2+r.matchedHandoffs||![v.openingP,v.intakeP,v.fromVaultP,v.toVaultP,v.expectedClosingP,v.observedClosingP].every(minor)||v.expectedClosingP!==v.openingP+v.intakeP+v.fromVaultP-v.toVaultP||v.differenceP!==v.observedClosingP-v.expectedClosingP||(r.coverage==='candidate_match')!==(v.differenceP===0))throw Error('Invalid drawer arithmetic');
+ return r;
+}
+export function drawerComparisonRows(r:DrawerComparison,day:string,branch:string,tellerId?:string){validateDrawerComparison(r,day,branch,tellerId);const rows:(readonly [string,string|number])[]=[['Evidence scope','Recorded drawer comparison only — NOT a certified cash balance'],['Observation day (Ghana)',r.day],['Branch',r.branch],['Recorded teller ID',r.tellerId],['Snapshot UTC',r.asOf],['Recorded observations',r.observationCount],['Matched handoff observations',r.matchedHandoffs],['Coverage',r.coverage.replaceAll('_',' ')],['Authorization','Not authorized for movement, adjustment or settlement']];
+ if(r.arithmetic){const v=r.arithmetic;for(const [label,key] of labels)rows.push([label,(v[key]<0?'-':'')+'₵'+exactCedi(Math.abs(v[key]),true)]);}else rows.push(['Arithmetic','Withheld — incomplete evidence'],...r.reasons.map(reason=>['Evidence gap',reason.replaceAll('_',' ')] as const));
+ for(const limitation of r.limitations)rows.push(['Limitation',limitation]);return rows;
+}
