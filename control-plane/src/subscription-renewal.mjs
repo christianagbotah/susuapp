@@ -18,8 +18,8 @@ export function renewalPolicy({today,paidPeriods,eligible=false,planId}){
  return {state,access:!eligible?'not_authorized':state==='suspended'?'read_only_and_renewal':'normal',expiresOn:iso(expiry),graceEndsOn:iso(expiry+GRACE_DAYS*DAY),reminder:stage?stage[1]:null,activation:'not_granted'};
 }
 /** Validate stored billing status before displaying it; never grant workspace access. */
-export function validateRenewalSnapshot(r,planId){
- if(!r||r.activation!=='not_granted'||!['free','starter','growth','professional','enterprise'].includes(planId)||!['free_plan','pending','active','grace','suspended'].includes(r.state)||(planId==='free')!==(r.state==='free_plan'))throw Error('Invalid renewal evidence');
+export function validateRenewalEvidence(r){
+ if(!r||r.activation!=='not_granted'||!['free_plan','pending','active','grace','suspended'].includes(r.state))throw Error('Invalid renewal evidence');
  if(r.state==='free_plan'||r.state==='pending'){
   if(r.expiresOn!==null||r.graceEndsOn!==null||r.reminder!==null)throw Error('Unexpected expiry or reminder');
  }else{
@@ -29,9 +29,12 @@ export function validateRenewalSnapshot(r,planId){
  }
  return {state:r.state,expiresOn:r.expiresOn,graceEndsOn:r.graceEndsOn,reminder:r.reminder,activation:'not_granted'};
 }
-export function renewalMessage({state,expiresOn,graceEndsOn,reminder},channel){
+export function validateRenewalSnapshot(r,planId){
+ const v=validateRenewalEvidence(r);if(!['free','starter','growth','professional','enterprise'].includes(planId)||(planId==='free')!==(v.state==='free_plan'))throw Error('Invalid renewal plan evidence');return v;
+}
+export function renewalMessage(evidence,channel){
+ const {state,expiresOn,graceEndsOn,reminder}=validateRenewalEvidence(evidence);
  if(!['sms','email'].includes(channel)||!stages.some(([,s])=>s===reminder)||!['active','grace','suspended'].includes(state))throw Error('Invalid reminder');
- date(expiresOn);date(graceEndsOn);
  const prefix='iSusuPro: ';
  if(state==='active')return prefix+'Your subscription expires on '+expiresOn+'. Please renew through your subscription account to avoid interruption.';
  if(state==='grace')return prefix+'Your subscription expired on '+expiresOn+'. Please renew before '+graceEndsOn+' (Ghana time) to avoid restricted access.';
