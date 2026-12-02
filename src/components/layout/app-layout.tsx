@@ -710,7 +710,7 @@ export function AppLayout() {
   }
 
   // Store resolution
-  const storeMap: Record<string, { activePage: string; user: { name: string; email?: string; phone?: string; branch?: string }; setActivePage: (page: string) => void }> = {
+  const storeMap: Record<string, { activePage: string; user: { id: string; name: string; email?: string; phone?: string; branch?: string }; setActivePage: (page: string) => void }> = {
     customer: customerStore,
     agent: agentStore,
     admin: adminStore,
