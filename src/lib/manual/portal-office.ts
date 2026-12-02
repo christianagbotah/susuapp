@@ -73,16 +73,14 @@ export const accountantGroup: ManualGroup = {
       ],
     },
     {
-      id: 'settings',
-      title: 'Settings',
-      summary: 'Accountant profile, PIN and notification preferences.',
-      screenshot: '/manual/accountant-settings.jpg',
-      overview: [
-        'Your accountant profile (name, phone, email, assigned branch), your 6-digit PIN, and which alerts you receive.',
-      ],
+      id: 'settings', title: 'Settings',
+      summary: 'Recorded account profile, active sessions and local appearance.',
+      overview: ['Load the read-only recorded profile and active sessions for the signed-in staff account. Role labels are not confirmation that every workflow is authorized.', 'Profile edits, PIN changes, notifications, biometric authentication, multi-factor enrollment, automatic payout settings and target changes are unavailable from this page.'],
       actions: [
-        { label: 'Save Changes', description: 'Saves your profile and alert preferences.', variant: 'primary' },
-        { label: 'Update PIN', description: 'Change your PIN with current + new + confirm.', variant: 'default' },
+        {label:'Load account profile',description:'Retrieve the recorded account details from the authentication server.',variant:'outline'},
+        {label:'Load active sessions',description:'Retrieve active sessions belonging to this account.',variant:'outline'},
+        {label:'Revoke session',description:'Confirm revocation of another session and refresh the list.',variant:'outline'},
+        {label:'Toggle appearance',description:'Switch the local light or dark appearance.',variant:'outline'},
       ],
     },
   ],
@@ -119,8 +117,15 @@ export const complianceGroup: ManualGroup = {
       overview:['The sample return types, dates and completion figures are not an approved regulatory calendar. No submission, acknowledgement or external synchronization is enabled. Confirm actual obligations with qualified compliance reviewers.'],
     },
     {
-      id:'settings',title:'Settings',summary:'Staff profile and preference preview.',
-      overview:['Profile and security settings are not evidence of a verified credential change, delivery preference or account lifecycle action. Do not enter real credentials into illustrative controls.'],
+      id: 'settings', title: 'Settings',
+      summary: 'Recorded account profile, active sessions and local appearance.',
+      overview: ['Load the read-only recorded profile and active sessions for the signed-in staff account. Role labels are not confirmation that every workflow is authorized.', 'Profile edits, PIN changes, notifications, biometric authentication, multi-factor enrollment, automatic payout settings and target changes are unavailable from this page.'],
+      actions: [
+        {label:'Load account profile',description:'Retrieve the recorded account details from the authentication server.',variant:'outline'},
+        {label:'Load active sessions',description:'Retrieve active sessions belonging to this account.',variant:'outline'},
+        {label:'Revoke session',description:'Confirm revocation of another session and refresh the list.',variant:'outline'},
+        {label:'Toggle appearance',description:'Switch the local light or dark appearance.',variant:'outline'},
+      ],
     },
   ],
 };

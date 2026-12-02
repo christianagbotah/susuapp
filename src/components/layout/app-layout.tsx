@@ -118,7 +118,6 @@ import { AgentDashboard } from '@/components/pages/agent/agent-dashboard';
 import { AgentCollections } from '@/components/pages/agent/agent-collections';
 import { AgentCustomers } from '@/components/pages/agent/agent-customers';
 import { AgentCommissions } from '@/components/pages/agent/agent-commissions';
-import { AgentSettings } from '@/components/pages/agent/agent-settings';
 import { AdminDashboard } from '@/components/pages/admin/admin-dashboard';
 import { AdminUsers } from '@/components/pages/admin/admin-users';
 import { AdminLoans } from '@/components/pages/admin/admin-loans';
@@ -133,7 +132,6 @@ import { TreasurerGroups } from '@/components/pages/treasurer/treasurer-groups';
 import { TreasurerPayouts } from '@/components/pages/treasurer/treasurer-payouts';
 import { TreasurerMembers } from '@/components/pages/treasurer/treasurer-members';
 import { TreasurerReports } from '@/components/pages/treasurer/treasurer-reports';
-import { TreasurerSettings } from '@/components/pages/treasurer/treasurer-settings';
 // New module imports
 import { AdminPayroll } from '@/components/pages/admin/admin-payroll';
 import { AdminSSNIT } from '@/components/pages/admin/admin-ssnit';
@@ -792,7 +790,7 @@ export function AppLayout() {
           case 'collections': return <AgentCollections />;
           case 'customers': return <AgentCustomers />;
           case 'commissions': return <AgentCommissions />;
-          case 'settings': return <AgentSettings />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <AgentDashboard />;
         }
       case 'admin':
@@ -818,7 +816,7 @@ export function AppLayout() {
           case 'payouts': return <TreasurerPayouts />;
           case 'members': return <TreasurerMembers />;
           case 'reports': return <TreasurerReports />;
-          case 'settings': return <TreasurerSettings />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <TreasurerDashboard />;
         }
       case 'branch-manager':
@@ -827,7 +825,7 @@ export function AppLayout() {
           case 'staff': return <BranchManagerStaff />;
           case 'loan-approvals': return <BranchManagerLoanApprovals />;
           case 'targets': return <BranchManagerTargets />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <BranchManagerDashboard />;
         }
       case 'loan-officer':
@@ -836,7 +834,7 @@ export function AppLayout() {
           case 'pipeline': return <LoanOfficerPipeline />;
           case 'appraisals': return <LoanOfficerAppraisals />;
           case 'portfolio': return <LoanOfficerPortfolio />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <LoanOfficerDashboard />;
         }
       case 'teller':
@@ -845,7 +843,7 @@ export function AppLayout() {
           case 'counter': return <TellerCounter />;
           case 'reconciliation': return <TellerReconciliation />;
           case 'vault': return <TellerVault />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <TellerDashboard />;
         }
       case 'field-supervisor':
@@ -854,7 +852,7 @@ export function AppLayout() {
           case 'agents': return <FieldSupervisorAgents />;
           case 'routes': return <FieldSupervisorRoutes />;
           case 'spot-checks': return <FieldSupervisorSpotChecks />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <FieldSupervisorDashboard />;
         }
       case 'accountant':
@@ -863,7 +861,7 @@ export function AppLayout() {
           case 'ledger': return <AccountantLedger />;
           case 'statements': return <AccountantStatements />;
           case 'reconciliation': return <AccountantReconciliation />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <AccountantDashboard />;
         }
       case 'compliance-officer':
@@ -872,7 +870,7 @@ export function AppLayout() {
           case 'aml-alerts': return <ComplianceAmlAlerts />;
           case 'str-reports': return <ComplianceStrReports />;
           case 'bog-returns': return <ComplianceBogReturns />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <ComplianceDashboard />;
         }
       default: return <LoginPage />;
