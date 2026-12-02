@@ -698,3 +698,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Statement browser fixture correction
 - 30fd296 main CI 46867918835 passed compilation, commercial-web, SQLite and PostgreSQL domain tests but failed the browser fixture before the statement screen: the eagerly constructed route map called toISOString on a missing period for unrelated requests. Guarded the synthetic cutoff expression for absent/invalid periods; verified absent, valid December rollover and invalid month cases. Nine focused accounting regressions passed. Actual statement validator remains unchanged; full clean browser CI required. Retention completed successfully. No restricted draft included.
+
+### Detailed account ledger evidence copies
+- Account detail now verifies parent trial-balance identity, exact entry count and period, unique movement references, date order, nonnegative exact debit/credit values and every running balance before presentation. Added token and snapshot-generation binding and print/PDF for up to 200 movements, with explicit uncertified scope. New regression integrated into existing journal-report suite; six focused ledger/statement tests passed, source and browser syntax checks passed, browser print/PDF fixture added. Full clean CI required. No account posting or opening balance certification. Restricted drafts excluded.
