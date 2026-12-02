@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch,getApiToken } from '@/lib/api-client';
+import {RepaymentReceiptCopy} from './repayment-receipt-copy';
+import type {ReceiptSummary} from '@/lib/repayment-receipt-copy';
 import {pendingRepayments,prepareRepayment,repaymentAmount,confirmedReceipt,clearConfirmedRepayment,type PendingRepayment,type RepaymentReceipt} from '@/lib/repayment-recovery';
 import { useCustomerStore } from '@/store/app-store';
 import { formatGHS, formatDate, getStatusColor, formatDuration, calculateLoanPayment } from '@/lib/formatters';
@@ -213,19 +215,22 @@ export function CustomerLoans() {
 
   // ---- Expanded row state ----
   const [expandedLoanId, setExpandedLoanId] = useState<string | null>(null);
-  type Schedule = {loanId:string;status:'available'|'unavailable';reason?:string;asOf?:string;contractualPayoff?:{status:string;amountP:number;principalP:number;interestP:number;rebateP:number;additionalFeeP:number;authorization:string};remainingP?:number;arrearsP?:number;daysPastDue?:number;principalOutstandingP?:number;interestOutstandingP?:number;installments?:{number:number;dueDate:string;amountP:number;paidP:number;remainingP:number;status:string}[];receipts?:{id:string;reference:string;amountP:number;date:string}[]};
+  type Schedule = {loanId:string;status:'available'|'unavailable';reason?:string;asOf?:string;contractualPayoff?:{status:string;amountP:number;principalP:number;interestP:number;rebateP:number;additionalFeeP:number;authorization:string};remainingP?:number;arrearsP?:number;daysPastDue?:number;principalOutstandingP?:number;interestOutstandingP?:number;installments?:{number:number;dueDate:string;amountP:number;paidP:number;remainingP:number;status:string}[];receipts?:ReceiptSummary[]};
   const [scheduleId,setScheduleId]=useState<string|null>(null);
   const [schedule,setSchedule]=useState<Schedule|null>(null);
   const [scheduleError,setScheduleError]=useState(false);
+  const [scheduleToken,setScheduleToken]=useState<string|null>(null);
+  useEffect(()=>{const changed=()=>{if(scheduleToken!==getApiToken()){setSchedule(null);setScheduleId(null);setScheduleToken(null);}};window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed);},[scheduleToken]);
   useEffect(()=>{
     if(!scheduleId)return;
-    let cancelled=false;
-    setSchedule(null);setScheduleError(false);
-    apiFetch<Schedule>(`/api/v1/loans/${encodeURIComponent(scheduleId)}/schedule`).then(value=>{
-      if(!cancelled){if(value.loanId!==scheduleId)setScheduleError(true);else setSchedule(value);}
+    let cancelled=false;const token=getApiToken(),owner=user.id;
+    setSchedule(null);setScheduleToken(null);setScheduleError(false);
+    if(!token){setScheduleError(true);return;}
+    apiFetch<Schedule>(`/api/v1/loans/${encodeURIComponent(scheduleId)}/schedule`,{headers:{Authorization:'Bearer '+token}}).then(value=>{
+      if(!cancelled){if(value.loanId!==scheduleId||getApiToken()!==token||useCustomerStore.getState().user.id!==owner)setScheduleError(true);else {setScheduleToken(token);setSchedule(value);}}
     }).catch(()=>{if(!cancelled)setScheduleError(true);});
     return ()=>{cancelled=true;};
-  },[scheduleId]);
+  },[scheduleId,user.id]);
 
 
   // ---- Apply dialog state ----
@@ -1702,7 +1707,7 @@ export function CustomerLoans() {
             <p className="text-sm">Days past due: {schedule.daysPastDue}</p>
             {schedule.contractualPayoff?.status==='contractual_balance_only'&&schedule.contractualPayoff.authorization==='not_authorized'&&schedule.contractualPayoff.amountP===schedule.remainingP&&<div className="rounded-lg border p-3 text-sm space-y-1"><h4 className="font-semibold">Full contractual payoff preview</h4><p>Remaining contractual amount: {formatGHS(schedule.contractualPayoff.amountP/100)}</p><p className="text-muted-foreground">No early-settlement rebate or additional fee has been applied. This is not an approved settlement quotation; any negotiated rebate requires independent institutional approval.</p></div>}
             <div className="space-y-2">{schedule.installments?.map(row=><div key={row.number} className="rounded-lg border p-3 min-w-0 space-y-1"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium">Installment {row.number} · {row.dueDate}</span><Badge variant="outline">{row.status}</Badge></div><div className="flex flex-wrap justify-between gap-2 text-sm"><span>Due {formatGHS(row.amountP/100)}</span><span>Paid {formatGHS(row.paidP/100)}</span><span>Balance {formatGHS(row.remainingP/100)}</span></div></div>)}</div>
-            <h3 className="font-medium">Confirmed receipts</h3>{schedule.receipts?.length ? schedule.receipts.map(r=><div className="rounded-lg border p-3 min-w-0" key={r.id}><p className="font-medium">{formatGHS(r.amountP/100)} · {r.date.slice(0,10)}</p><p className="text-xs break-all text-muted-foreground">{r.reference}</p></div>):<p className="text-sm text-muted-foreground">No confirmed repayments yet.</p>}
+            <h3 className="font-medium">Confirmed receipts</h3>{schedule.receipts?.length ? schedule.receipts.map(r=><div className="rounded-lg border p-3 min-w-0" key={r.id}><p className="font-medium">{formatGHS(r.amountP/100)} · {r.date.slice(0,10)}</p><p className="text-xs break-all text-muted-foreground">{r.reference}</p><RepaymentReceiptCopy loanId={schedule.loanId} summary={r} owner={user.id} scheduleToken={scheduleToken}/></div>):<p className="text-sm text-muted-foreground">No confirmed repayments yet.</p>}
           </div>}
           <DialogFooter><Button variant="outline" onClick={()=>setScheduleId(null)}>Done</Button></DialogFooter>
         </DialogContent>
