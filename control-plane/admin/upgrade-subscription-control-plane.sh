@@ -3,16 +3,26 @@
 set -euo pipefail
 set +x
 umask 077
-[[ $# == 2 && $1 =~ ^[0-9]+$ && $2 =~ ^[a-f0-9]{40}$ ]] || { echo 'Usage: upgrade-subscription-control-plane.sh <verified-release-run> <commit-sha>' >&2; exit 1; }
-[[ $EUID == 0 && -t 0 && -t 1 ]] || { echo 'Private interactive root SSH required.' >&2; exit 1; }
+check_only=false
+if [[ ${1:-} == --check ]]; then check_only=true; shift; fi
+[[ $# == 2 && $1 =~ ^[0-9]+$ && $2 =~ ^[a-f0-9]{40}$ ]] || { echo 'Usage: upgrade-subscription-control-plane.sh [--check] <verified-release-run> <commit-sha>' >&2; exit 1; }
+if ! $check_only; then [[ $EUID == 0 && -t 0 && -t 1 ]] || { echo 'Private interactive root SSH required.' >&2; exit 1; }; fi
 run=$1; sha=$2; repo=christianagbotah/susuapp
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); cd "$root"
 [[ $(gh run view "$run" -R "$repo" --json conclusion,headSha,name --jq '.conclusion+":"+ .headSha+":"+ .name') == "success:$sha:Release verification" ]]
 [[ $(gh run view "$run" -R "$repo" --json jobs --jq '[.jobs[]|select(.name=="postgres-domain" and .conclusion=="success")]|length') == 1 ]]
 git cat-file -e "$sha^{commit}"
+git merge-base --is-ancestor "$sha" HEAD || { echo 'Verified release is not in the current source history.' >&2; exit 1; }
+# Independently require all exact-commit workflow outcomes; an isolated SQL pass is insufficient.
+proof=$(gh run list -R "$repo" --commit "$sha" --limit 30 --json headSha,name,conclusion --jq '.[]|select(.conclusion=="success")|[.headSha,.name]|@tsv')
+for workflow in 'Release verification' 'Commercial security acceptance' 'Independent native client QA' 'Independent mobile QA binaries' 'Independent desktop client QA'; do
+ grep -Fxq "$sha"$'\t'"$workflow" <<<"$proof" || { echo "Missing verified workflow: $workflow" >&2; exit 1; }
+done
 mapfile -t migrations < <(git ls-tree -r --name-only "$sha" -- control-plane/migrations | grep -E '^control-plane/migrations/[0-9]{3}_[a-z_]+\.sql$')
 [[ ${#migrations[@]} == 14 && ${migrations[8]} == control-plane/migrations/009_subscription_checkout_evidence.sql && ${migrations[13]} == control-plane/migrations/014_subscriber_checkout.sql ]]
 for idx in "${!migrations[@]}"; do printf -v expected '%03d' "$((idx+1))"; [[ ${migrations[idx]} == control-plane/migrations/"$expected"_* ]]; done
+echo "Verified release $sha, all five CI workflows, 14 source migrations. Commercial activation stays disabled."
+if $check_only; then echo 'Source and CI preflight only; live database, privileges and backup not checked.'; exit 0; fi
 [[ -d /etc/isusupro-control-plane/credentials && ! -L /etc/isusupro-control-plane/credentials && $(stat -c '%u:%a' /etc/isusupro-control-plane/credentials) == 0:700 ]]
 exec 9>/run/lock/isusupro-control-bootstrap.lock; flock -n 9
 tmp=$(mktemp -d /run/isusu-upgrade.XXXXXX)
