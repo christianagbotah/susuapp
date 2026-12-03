@@ -12,3 +12,20 @@ test('repayment allocations conserve principal and interest across arbitrary par
  assert.equal(p,q.principalP);assert.equal(i,q.interestP);assert.equal(allocationAt(q,paid).completed,3);
  assert.throws(()=>allocatePayment(q,paid,1));assert.throws(()=>allocatePayment(q,0,0));
 });
+
+import {exactPesewas} from '../../data/money';
+import {checkedMainWalletMovement} from '../../data/wallet-movement';
+test('shared money boundary accepts exact amounts and rejects fractional or overflowing storage input',()=>{
+ for(const amount of [0,0.01,0.29,1.01,123.45,21474836.47]){
+  assert.equal(exactPesewas(amount),Math.round(amount*100));
+ }
+ for(const amount of [undefined,null,'12.34',NaN,Infinity,-0.01,0.000000001,0.010000001,12.345,21474836.48,Number.MAX_VALUE]){
+  assert.throws(()=>exactPesewas(amount));
+ }
+});
+test('wallet movement refuses unknown direction instead of treating it as credit',()=>{
+ const row={id:'w',userId:'u',type:'main',currency:'GHS',status:'active',balanceP:1000,user:{role:'customer'}};
+ assert.throws(()=>checkedMainWalletMovement([row],'u',1,'unknown' as never));
+ assert.throws(()=>checkedMainWalletMovement([row],'u',0.010000001,'credit'));
+ assert.equal(checkedMainWalletMovement([row],'u',0.29,'debit').balanceAfterP,971);
+});

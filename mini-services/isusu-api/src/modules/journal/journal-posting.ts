@@ -1,14 +1,10 @@
 /** Validate the shared journal boundary before any database write. All money
  * calculations below use integer pesewas. This does not authorize posting. */
-const MAX_MINOR=2147483647;
+import {exactPesewas} from '../../data/money';
 const text=(value:unknown,max:number,required=true):value is string=>
  typeof value==='string'&&value.length<=max&&(!required||!!value.trim())&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value);
 function minor(value:unknown):number{
- if(value===undefined)return 0;
- if(typeof value!=='number'||!Number.isFinite(value)||value<0)throw Error('Invalid journal amount');
- const scaled=value*100,rounded=Math.round(scaled);
- if(rounded>MAX_MINOR||Math.abs(scaled-rounded)>0.000001)throw Error('Journal amount must be precise to two decimals');
- return rounded;
+ return value===undefined?0:exactPesewas(value);
 }
 export function normalizeJournalPosting(postedBy:unknown,memo:unknown,source:unknown,lines:unknown){
  if(!text(postedBy,200)||!text(memo,500)||!text(source,200)||source!==source.trim())
