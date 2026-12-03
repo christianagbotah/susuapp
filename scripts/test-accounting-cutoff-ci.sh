@@ -36,6 +36,19 @@ BEGIN DELETE FROM "StatementComparisonReview" WHERE status='reviewed'; RAISE EXC
 IF NOT EXISTS(SELECT 1 FROM "CashCustodyEvidence" WHERE status='exception' AND "varianceP"=-50) THEN RAISE EXCEPTION 'Expected independent custody evidence absent'; END IF;
 BEGIN UPDATE "CashCustodyEvidence" SET "observedP"=950 WHERE status='exception'; RAISE EXCEPTION 'Custody evidence rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
 BEGIN DELETE FROM "CashCustodyEvidence" WHERE status='exception'; RAISE EXCEPTION 'Custody evidence deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+-- The actual API accrual fixture must retain its exact posted journal.
+IF NOT EXISTS(SELECT 1 FROM "PayrollAccrualPosting" p JOIN "JournalEntry" j ON j."entryNo"=p."journalEntryNo"
+ WHERE p.status='posted' AND p."totalP"=628500 AND j.source='payroll_accrual:'||p."runId") THEN RAISE EXCEPTION 'Expected payroll accrual evidence absent'; END IF;
+BEGIN UPDATE "PayrollAccrualPosting" SET "totalP"=1 WHERE status='posted'; RAISE EXCEPTION 'Payroll evidence rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN DELETE FROM "PayrollAccrualPosting" WHERE status='posted'; RAISE EXCEPTION 'Payroll evidence deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN TRUNCATE "PayrollAccrualPosting"; RAISE EXCEPTION 'Payroll history truncation permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN
+ INSERT INTO "PayrollAccrualPosting"(id,period,revision,"runId","catalogReviewId","snapshotHash","totalP","preparedBy",note)
+ VALUES('qa-invalid-accrual','2099-01',1,'qa-run','qa-chart',repeat('a',64),100,'qa-maker','Synthetic missing journal');
+ UPDATE "PayrollAccrualPosting" SET status='posted',"reviewedBy"='qa-checker',"reviewedAt"=clock_timestamp(),"reviewNote"='Synthetic independent review',"journalEntryNo"='QA-NONEXISTENT-JOURNAL' WHERE id='qa-invalid-accrual';
+ RAISE EXCEPTION 'Nonexistent accrual journal accepted';
+EXCEPTION WHEN check_violation THEN NULL; END;
+IF EXISTS(SELECT 1 FROM "PayrollAccrualPosting" WHERE id='qa-invalid-accrual') THEN RAISE EXCEPTION 'Invalid accrual fixture survived'; END IF;
 -- Recorded audit events must remain unchanged even on direct SQL access.
 IF NOT EXISTS(SELECT 1 FROM "AuditLog" WHERE action='loan.disburse') THEN RAISE EXCEPTION 'Expected audit fixture absent'; END IF;
 BEGIN UPDATE "AuditLog" SET detail='Invalid rewrite' WHERE action='loan.disburse'; RAISE EXCEPTION 'Audit rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;

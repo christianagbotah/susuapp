@@ -799,3 +799,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Payroll accrual user-facing history
 - [x] Added read-only posting history to admin/accountant payroll run detail. Exact API history validation rejects foreign runs, duplicate revisions, conflicting active records, self-review and missing journal references; clear synthetic posting restrictions and settlement distinction. Eight focused payroll/history tests passed. No production posting controls or payment buttons introduced; full hosted and real financial acceptance pending.
+
+### Database-level payroll journal evidence
+- [x] Additive PostgreSQL guard requires exact source journal reference, reviewer, end-of-service-month timestamp, bounded one-sided canonical expense/liability lines and reconciled amounts before an accrual becomes posted. Truncation is denied in addition to existing update/delete evidence protection. Existing closed-period controls remain independent. Disposable CI SQL regression now checks linked journal, mutation/delete/truncate denial and nonexistent journal rejection; web history tests included in hosted suite. Actual hosted migration/SQL acceptance pending. No live database modifications.
