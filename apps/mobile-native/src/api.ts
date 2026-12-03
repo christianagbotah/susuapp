@@ -8,6 +8,7 @@ export type Group={id:string;name:string;contributionAmount:number;contributionF
 export type Account={wallets:Wallet[];transactions:Transaction[];loans:Loan[];groups:Group[]};
 export type Schedule={status:'unavailable';reason:string}|{status:'available';asOf:string;remainingP:number;arrearsP:number;installments:{number:number;dueDate:string;remainingP:number;status:string}[]};
 export class ApiFailure extends Error {status:number;constructor(status:number,message:string){super(message);this.status=status;}}
+export const shouldLockSession=(e:unknown):e is ApiFailure=>e instanceof ApiFailure&&[401,402,403].includes(e.status);
 const record=(x:unknown):Record<string,unknown>=>{if(x===null||typeof x!=='object'||Array.isArray(x))throw new ApiFailure(0,'Unexpected server response');return x as Record<string,unknown>;};
 const string=(x:unknown):string=>{if(typeof x!=='string'||!x.trim()||x.length>2000)throw new ApiFailure(0,'Unexpected server response');return x;};
 const money=(x:unknown):number=>{if(typeof x!=='number'||!Number.isFinite(x)||x<0||x>21474836.47||Math.abs(x*100-Math.round(x*100))>0.00001)throw new ApiFailure(0,'Invalid server amount');return x;};
@@ -18,7 +19,7 @@ function cedi(r:Record<string,unknown>){if(r.currency!=='GHS')throw new ApiFailu
 async function request(path:string,token?:string,body?:object,fetcher:typeof fetch=fetch):Promise<unknown>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{const response=await fetcher(origin+'/api/nest'+path,{method:body?'POST':'GET',headers:{Accept:'application/json',...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal,cache:'no-store',redirect:'error'});
- if(!response.ok)throw new ApiFailure(response.status,response.status===401?'Session expired or invalid login':response.status===403?'Access not permitted':'Service unavailable');return await response.json();}catch(e){if(e instanceof ApiFailure)throw e;throw new ApiFailure(0,'Unable to confirm server response');}finally{clearTimeout(timer);}
+ if(!response.ok)throw new ApiFailure(response.status,response.status===401?'Session expired or invalid login':response.status===402?'Institution subscription required. Contact your institution administrator.':response.status===403?'Access not permitted':'Service unavailable');return await response.json();}catch(e){if(e instanceof ApiFailure)throw e;throw new ApiFailure(0,'Unable to confirm server response');}finally{clearTimeout(timer);}
 }
 export async function signIn(phone:string,pin:string,fetcher:typeof fetch=fetch):Promise<Session>{
  if(!/^[0-9+\s]{9,20}$/.test(phone)||!/^\d{4,6}$/.test(pin))throw new ApiFailure(400,'Enter a Ghana phone number and four-to-six digit PIN');
