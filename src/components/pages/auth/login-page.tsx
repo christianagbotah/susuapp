@@ -466,13 +466,15 @@ export function LoginPage() {
                 {/* PIN with individual digit boxes */}
                 <motion.div variants={formFieldVariants} className="mt-5 space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label className="flex items-center gap-1.5 text-sm font-medium">
+                    <Label htmlFor="login-pin" className="flex items-center gap-1.5 text-sm font-medium">
                       <Lock className="h-3.5 w-3.5" />
                       6-Digit PIN
                     </Label>
                     <button
                       type="button"
-                      onClick={() => setShowPin(!showPin)}
+                      onClick={() => setShowPin(value => !value)}
+                      aria-label={showPin ? "Hide PIN" : "Show PIN"}
+                      aria-pressed={showPin}
                       className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {showPin ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
@@ -481,6 +483,8 @@ export function LoginPage() {
                   </div>
                   <div className="flex justify-center">
                     <InputOTP
+                      id="login-pin"
+                      inputMode="numeric"
                       maxLength={6}
                       value={pin}
                       onChange={setPin}
@@ -489,13 +493,13 @@ export function LoginPage() {
                     >
                       {[0, 1, 2].map((i) => (
                         <InputOTPGroup key={i}>
-                          <InputOTPSlot index={i} className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
+                          <InputOTPSlot index={i} mask={!showPin} aria-hidden="true" className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
                         </InputOTPGroup>
                       ))}
                       <InputOTPSeparator />
                       {[3, 4, 5].map((i) => (
                         <InputOTPGroup key={i}>
-                          <InputOTPSlot index={i} className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
+                          <InputOTPSlot index={i} mask={!showPin} aria-hidden="true" className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
                         </InputOTPGroup>
                       ))}
                     </InputOTP>

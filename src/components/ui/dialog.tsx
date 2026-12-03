@@ -54,22 +54,35 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  // Keep the direct title/description header outside the scrolling region.
+  // A close control belongs to the non-scrolling modal frame.
+  const items = React.Children.toArray(children)
+  const headerIndex = items.findIndex(child => React.isValidElement(child) && child.type === DialogHeader)
+  const header = headerIndex >= 0 ? items[headerIndex] : null
+  const body = items.filter((_, index) => index !== headerIndex)
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed top-[50%] left-[50%] z-50 grid grid-cols-[minmax(0,1fr)] w-[calc(100%_-_1.5rem)] min-w-0 max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border p-4 pt-6 shadow-lg duration-150 ease-out max-h-[calc(100dvh_-_1.5rem)] overflow-y-auto overflow-x-hidden overscroll-contain [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-track]:bg-transparent sm:max-w-lg sm:p-6 sm:pt-6",
-          className
+          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed top-[50%] left-[50%] z-50 flex flex-col w-[calc(100%_-_1.5rem)] min-w-0 max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border p-4 pt-6 shadow-lg duration-150 ease-out max-h-[calc(100dvh_-_1.5rem)] sm:max-w-lg sm:p-6 sm:pt-6",
+          className,
+          "flex flex-col overflow-hidden"
         )}
         {...props}
       >
-        {children}
+        {header}
+        <div
+          data-slot="dialog-body"
+          className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overflow-x-hidden overscroll-contain pr-1 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300 dark:[&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-track]:bg-transparent"
+        >
+          {body}
+        </div>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-2 right-2 z-20 flex h-10 w-10 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">Close</span>
@@ -84,7 +97,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex min-w-0 flex-col gap-2 pr-7 text-left [overflow-wrap:anywhere] sm:pr-0", className)}
+      className={cn("flex shrink-0 min-w-0 flex-col gap-2 pr-10 text-left [overflow-wrap:anywhere]", className)}
       {...props}
     />
   )

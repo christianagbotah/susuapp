@@ -63,6 +63,21 @@ const roles = [
     await page.goto('http://127.0.0.1:3333/',{waitUntil:'domcontentloaded'});
     await page.getByText('QA preview — sample accounts only.',{exact:false}).waitFor();
     assert.equal(await page.getByText(/Licensed by Bank of Ghana/).count(),0,'No unsupported licensing claim');
+    // Use a synthetic PIN; both the actual input and visible slots must mask it.
+    const pinInput=page.locator('#login-pin');
+    const pinSlots=page.locator('[data-slot="input-otp-slot"]');
+    await pinInput.fill('123456');
+    assert.equal(await pinInput.getAttribute('type'),'password');
+    assert.deepEqual(await pinSlots.allTextContents(),Array(6).fill('•'));
+    await page.getByRole('button',{name:'Show PIN',exact:true}).click();
+    assert.equal(await pinInput.getAttribute('type'),'text');
+    assert.deepEqual(await pinSlots.allTextContents(),['1','2','3','4','5','6']);
+    await page.getByRole('button',{name:'Hide PIN',exact:true}).click();
+    assert.equal(await pinInput.getAttribute('type'),'password');
+    assert.deepEqual(await pinSlots.allTextContents(),Array(6).fill('•'));
+    assert.equal(await pinInput.inputValue(),'123456');
+    await pinInput.fill('');
+
     await page.getByRole('combobox').click();
     await page.getByRole('option').filter({hasText:name}).click();
     await page.getByRole('button',{name:'Sign In',exact:true}).click();
@@ -81,6 +96,19 @@ const roles = [
       const modal=page.getByRole('dialog').filter({has:page.getByText(title,{exact:true})}); await modal.waitFor(); if(expected)await modal.getByText(expected,{exact:false}).filter({visible:true}).first().waitFor(); await page.waitForTimeout(250);
       const b=await modal.boundingBox(); const m=await modal.evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth}));
       if(!b||b.x<7||b.x+b.width>width-7||Math.abs(b.x+b.width/2-width/2)>2||b.y<0||b.y+b.height>801||m.scroll>m.client+1) failures.push(`${width} ${title} ${JSON.stringify({b,m})}`);
+
+      const body=modal.locator('[data-slot="dialog-body"]').first();
+      const header=modal.locator('[data-slot="dialog-header"]').first();
+      const close=modal.locator('[data-slot="dialog-close"]').first();
+      if(await body.count()&&await header.count()&&await close.count()){
+        const before=await header.boundingBox(), closeBefore=await close.boundingBox();
+        const scrolled=await body.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
+        if(scrolled>0){
+          const after=await header.boundingBox(), closeAfter=await close.boundingBox();
+          assert.ok(before&&after&&Math.abs(before.y-after.y)<2,'Dialog header must remain visible while body scrolls');
+          assert.ok(closeBefore&&closeAfter&&Math.abs(closeBefore.y-closeAfter.y)<2,'Close must not scroll away');
+        }
+      }
       await modal.getByRole('button',{name:'Close',exact:true}).click(); await modal.waitFor({state:'hidden'});
     };
     const tested=new Set();
