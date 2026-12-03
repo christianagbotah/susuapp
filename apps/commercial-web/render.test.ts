@@ -35,9 +35,9 @@ test('demo page links only to permanent synthetic demo',()=>{
 
 test('all package previews communicate planned full software trial and paid conversion',()=>{
   const html=renderStorefront();
-  assert.equal((html.match(/7 days free · Full software access/g)||[]).length,plans.length);
+  assert.equal((html.match(/15 days free · Full software access/g)||[]).length,plans.length);
   for(const page of [html,...plans.map(p=>renderPackage(p.id))]){
-    assert.ok(page.includes('7-day free trial on every package'));
+    assert.ok(page.includes('15-day free trial on every package'));
     assert.ok(page.includes('No upfront subscription payment'));
     assert.ok(page.includes('regardless of your chosen package'));
     assert.ok(page.includes('normal portal access requires a paid subscription'));
