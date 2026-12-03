@@ -1,4 +1,5 @@
 import type {Boundary} from './institution-boundary';
+import {verifiedSoftwareModules} from './subscription-features';
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const slugPattern=/^[a-z][a-z0-9-]{1,21}[a-z0-9]$/;
@@ -54,11 +55,10 @@ export function evaluateSubscriptionRow(rows:unknown,identity:Pick<BoundReaderCo
  if(r.product!=='isusupro'||r.tenant!==identity.tenant||r.hostname!==identity.hostname||
     typeof rev!=='number'||!Number.isSafeInteger(rev)||rev<identity.minimumRevision||rev>1000000)return {status:403};
  if(r.state==='revoked'||r.state==='suspended')return {status:403,revision:rev};
- if(!['trial','paid'].includes(String(r.state))||typeof r.package!=='string'||!code.test(r.package)||
+ if((r.state!=='trial'&&r.state!=='paid')||typeof r.package!=='string'||!code.test(r.package)||
     !validTime(r.startsAt)||!validTime(r.paidUntil)||!validTime(r.graceUntil)||
     !(+r.startsAt<+r.paidUntil&&+r.paidUntil<=+r.graceUntil&&+r.graceUntil-+r.paidUntil<=7*day)||
-    now<+r.startsAt||!Array.isArray(r.modules)||r.modules.length<1||r.modules.length>100||
-    new Set(r.modules).size!==r.modules.length||r.modules.some(m=>typeof m!=='string'||!code.test(m))||
+    now<+r.startsAt||!verifiedSoftwareModules(r.modules,r.state)||
     ![r.users,r.branches].every(v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=1&&v<=1000000))return {status:403};
  if(r.state==='trial'&&(+r.paidUntil-+r.startsAt!==duration||+r.graceUntil!==+r.paidUntil))return {status:403};
  if(r.state==='paid'&&+r.paidUntil-+r.startsAt>367*day)return {status:403};

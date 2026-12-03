@@ -6,6 +6,7 @@ test('actual database identity and least-privilege role proof must match; cross-
 test('schema proof requires exact migrated domain tables, runtime DML and no migration metadata access',()=>{const yes={canRead:true,canInsert:true,canUpdate:true,canDelete:true},no={canRead:false,canInsert:false,canUpdate:false,canDelete:false};const rows=[{name:'User',...yes},{name:'Wallet',...yes},{name:'_prisma_migrations',...no}];assert.doesNotThrow(()=>verifySchemaBoundary(['User','Wallet'],rows));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.slice(1)));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],[...rows,{name:'Unexpected',...yes}]));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.map(r=>r.name==='Wallet'?{...r,canUpdate:false}:r)));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.map(r=>r.name==='_prisma_migrations'?{...r,canRead:true}:r)));});
 
 import {subscriptionRehearsalConfig,evaluateSubscriptionRow} from './subscription-rehearsal';
+import {trialFeatures,verifiedSoftwareModules,moduleAllows,capacityReview} from './subscription-features';
 const tenant='12345678-1234-4234-8234-123456789abc',hostname='qa-one-isusu.lightworldtech.com';
 const trialEnv={...env,ISUSU_SUBSCRIPTION_MODE:'bound_trial_rehearsal',ISUSU_SAAS_TENANT_ID:tenant,ISUSU_SAAS_HOSTNAME:hostname,
  ISUSU_SAAS_MIN_REVISION:'1',ISUSU_SAAS_READER_URL:'postgresql://lwsaas_product_'+tenant.replaceAll('-','')+':synthetic@127.0.0.1:5432/lightworld_saas?schema=saas'};
@@ -25,7 +26,7 @@ test('subscription rehearsal only accepts an independently configured matching d
 });
 const begin=Date.UTC(2026,11,3),end=begin+15*86400000;
 const row={product:'isusupro',tenant,hostname,package:'starter',revision:1n,state:'trial',startsAt:new Date(begin),
- paidUntil:new Date(end),graceUntil:new Date(end),modules:['core_savings','loans','payroll'],users:100,branches:30};
+ paidUntil:new Date(end),graceUntil:new Date(end),modules:[...trialFeatures],users:100,branches:30};
 test('server-authoritative exact expiry and paid conversion gate',()=>{
  const identity={tenant,hostname,minimumRevision:1};
  for(const at of [begin,begin+7*86400000,end-1])assert.equal(evaluateSubscriptionRow([row],identity,at,at).status,200);
@@ -58,4 +59,28 @@ test('route coverage rejects incomplete inventories and changed public exception
  [login,health,{...protectedRoute,path:['journal','other']}]]){
   assert.throws(()=>assertRouteCoverage(rows));
  }
+});
+
+test('full-feature trial and paid package features are enforced without client tier claims',()=>{
+ const starter=['core_savings','rotating_susu','basic_reports','audit_security','data_export','offline_capture','loans','field_agents'];
+ assert.equal(verifiedSoftwareModules([...trialFeatures],'trial'),true);
+ assert.equal(verifiedSoftwareModules(starter,'trial'),false);
+ assert.equal(verifiedSoftwareModules([...trialFeatures,'custom_domain'],'trial'),false);
+ assert.equal(verifiedSoftwareModules(starter,'paid'),true);
+ assert.equal(verifiedSoftwareModules(['core_savings'],'paid'),false);
+ assert.equal(moduleAllows(starter,'paid','payroll/runs',0),false);
+ assert.equal(moduleAllows(starter,'paid','journal',0),true);
+ assert.equal(moduleAllows(starter,'paid','journal',1),false);
+ assert.equal(moduleAllows(starter,'paid','loans',1),true);
+ assert.equal(moduleAllows([...trialFeatures],'trial','payroll/runs',1),true);
+ assert.equal(moduleAllows([...trialFeatures],'trial','unknown',0),false);
+ assert.equal(moduleAllows([...trialFeatures],'trial','toString',0),false);
+ assert.equal(moduleAllows([...trialFeatures],'trial','payroll','1'),false);
+});
+test('downgrade capacity review preserves existing users and branches',()=>{
+ assert.deepEqual(capacityReview(20,3,1),{verified:true,allowAddition:false,retainExisting:true,overLimit:17});
+ assert.equal(capacityReview(3,3,1).allowAddition,false);
+ assert.equal(capacityReview(2,3,1).allowAddition,true);
+ assert.equal(capacityReview('2',3,1).verified,false);
+ assert.equal(capacityReview(2,3,-1).verified,false);
 });

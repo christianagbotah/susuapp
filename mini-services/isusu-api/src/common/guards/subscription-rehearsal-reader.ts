@@ -1,5 +1,7 @@
 import {ExecutionContext,ForbiddenException,HttpException,ServiceUnavailableException} from '@nestjs/common';
 import {PrismaClient} from '@prisma/client';
+import {METHOD_METADATA,PATH_METADATA} from '@nestjs/common/constants';
+import {moduleAllows} from '../../config/subscription-features';
 import type {Boundary} from '../../config/institution-boundary';
 import {subscriptionRehearsalConfig,evaluateSubscriptionRow,type BoundReaderConfig,type EntitlementRow} from '../../config/subscription-rehearsal';
 
@@ -40,4 +42,8 @@ export async function assertBoundSubscription(context:ExecutionContext):Promise<
  if(result.status===402)throw new HttpException('Institution subscription required',402);
  if(result.status===503)throw new ServiceUnavailableException('Institution subscription could not be verified');
  if(result.status!==200)throw new ForbiddenException('Institution subscription not authorized');
+ const root=Reflect.getMetadata(PATH_METADATA,context.getClass());
+ const method=Reflect.getMetadata(METHOD_METADATA,context.getHandler());
+ if(!moduleAllows(rows[0].modules,rows[0].state,root,method))
+   throw new ForbiddenException('Feature is not included in the current subscription');
 }
