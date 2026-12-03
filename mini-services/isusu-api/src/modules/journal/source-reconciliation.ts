@@ -20,6 +20,18 @@ export function reconcileSources(e:Evidence){
  const issue=(kind:string,reference:string,code:string)=>{issueCount++;if(issues.length<200)issues.push({kind,reference,code});};
  const journals=new Map(e.journals.map(j=>[j.entryNo,j])),transactions=new Map(e.transactions.map(t=>[t.reference,t]));
  if(journals.size!==e.journals.length||transactions.size!==e.transactions.length)throw Error('Duplicate evidence identity');
+ // A duplicate receipt identity can otherwise be counted twice (especially
+ // unposted cash, whose journal/transaction may intentionally be absent).
+ const receiptRefs=new Set<string>();
+ for(const rows of [e.savings,e.transfers,e.cash,e.repayments]){
+  for(const r of rows){
+   if(typeof r.reference!=='string'||!r.reference.trim()||r.reference.length>200||receiptRefs.has(r.reference))
+    throw Error('Duplicate or invalid receipt identity');
+   receiptRefs.add(r.reference);
+  }
+ }
+ for(const j of e.journals)if(typeof j.entryNo!=='string'||!j.entryNo.trim()||j.entryNo.length>200)throw Error('Invalid journal identity');
+ for(const t of e.transactions)if(typeof t.reference!=='string'||!t.reference.trim()||t.reference.length>200)throw Error('Invalid transaction identity');
  const usedJ=new Set<string>(),usedT=new Set<string>();
  const counts={savings:{records:0,matched:0},transfers:{records:0,matched:0},cash:{records:0,matched:0},repayments:{records:0,matched:0}};
  let unpostedCash=0;
@@ -37,7 +49,7 @@ export function reconcileSources(e:Evidence){
  }
  for(const r of e.savings){const save=r.direction==='save',source=save?'individual_savings_save':'individual_savings_release';verify('savings',r,source,r.userId,[debit(save?W:S,r.amountP),credit(save?S:W,r.amountP)],[{reference:r.reference,userId:r.userId,type:source,balanceAfterP:r.mainAfterP}],['save','release'].includes(r.direction)&&[r.mainBeforeP,r.mainAfterP,r.savingsBeforeP,r.savingsAfterP].every(p)&&r.mainAfterP-r.mainBeforeP===(save?-r.amountP:r.amountP)&&r.savingsAfterP-r.savingsBeforeP===(save?r.amountP:-r.amountP));}
  for(const r of e.transfers)verify('transfers',r,'internal_wallet_transfer',r.senderId,[debit(W,r.amountP),credit(W,r.amountP)],[{reference:r.reference,userId:r.senderId,type:'transfer',balanceAfterP:r.senderAfterP},{reference:r.reference+'-C',userId:r.recipientId,type:'internal_transfer_received',balanceAfterP:r.recipientAfterP}],r.senderId!==r.recipientId&&[r.senderBeforeP,r.senderAfterP,r.recipientBeforeP,r.recipientAfterP].every(p)&&r.senderBeforeP-r.senderAfterP===r.amountP&&r.recipientAfterP-r.recipientBeforeP===r.amountP);
- for(const r of e.cash){if(r.state!=='accepted'){unpostedCash++;if(!['pending','exception'].includes(r.state)||r.journalEntryNo||transactions.has(r.reference))issue('cash',r.reference,'unexpected_unaccepted_posting');continue;}verify('cash',r,'cash_collection_accepted',r.reviewedBy,[debit(C,r.amountP),credit(W,r.amountP)],[{reference:r.reference,userId:r.customerId,type:'deposit'}],!!r.reviewedBy&&r.reviewedBy!==r.agentId&&r.countedP===r.amountP);}
+ for(const r of e.cash){if(r.state!=='accepted'){unpostedCash++;if(!['pending','exception'].includes(r.state)||!p(r.amountP)||r.amountP<=0||r.journalEntryNo||transactions.has(r.reference))issue('cash',r.reference,'unexpected_unaccepted_posting');continue;}verify('cash',r,'cash_collection_accepted',r.reviewedBy,[debit(C,r.amountP),credit(W,r.amountP)],[{reference:r.reference,userId:r.customerId,type:'deposit'}],!!r.reviewedBy&&r.reviewedBy!==r.agentId&&r.countedP===r.amountP);}
  for(const r of e.repayments)verify('repayments',r,'loan_repayment',r.loan.applicantId,[debit(W,r.amountP),...(r.principalP?[credit(L,r.principalP)]:[]),...(r.interestP?[credit(I,r.interestP)]:[])],[{reference:r.reference,userId:r.loan.applicantId,type:'loan_repayment',balanceAfterP:r.balanceAfterP}],p(r.principalP)&&p(r.interestP)&&p(r.remainingP)&&r.principalP+r.interestP===r.amountP);
  for(const j of e.journals)if(!usedJ.has(j.entryNo))issue('journal',j.entryNo,'unlinked_journal');
  for(const t of e.transactions)if(!usedT.has(t.reference))issue('transaction',t.reference,'unlinked_transaction');
