@@ -12,6 +12,7 @@ import { accountMappingCoverage } from './account-mapping';
 import { classBreakdown } from './class-breakdown';
 import { accountLedger, type LedgerEvidence } from './account-ledger';
 import { MAX_REPORT_ENTRIES, REPORT_BATCH_SIZE } from './trial-balance';
+import {walletLiabilityComparison} from './wallet-liability';
 import { PostJournalDto } from './dto/journal.dto';
 import {syntheticDirectJournalAllowed} from './manual-posting-policy';
 
@@ -52,6 +53,21 @@ export class JournalController {
         return {...report,mapping:accountMappingCoverage(report.accounts),classBreakdown:classBreakdown(report.accounts)};
       },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:6000});
     } catch { throw new BadRequestException('Complete journal evidence could not be verified for this report'); }
+  }
+
+  @Get('wallet-liability')
+  @Header('Cache-Control','no-store')
+  @Roles('accountant','admin','compliance_officer')
+  async walletLiability(){
+    try{return await prisma.$transaction(async tx=>{
+      const wallets=await tx.wallet.findMany({take:10001,orderBy:{id:'asc'},select:{id:true,userId:true,type:true,currency:true,status:true,balanceP:true,user:{select:{role:true}}}});
+      if(wallets.length>10000)throw Error('Wallet evidence limit');
+      const asOf=new Date(),end=new Date(+asOf+1),where={date:{lt:end}};
+      if(await tx.journalEntry.count({where:{date:{gte:end}}}))throw Error('Future journal evidence requires investigation');
+      const count=await tx.journalEntry.count({where});
+      const report=await scanJournalTrialBalance(count,(after,take)=>tx.journalEntry.findMany({where,orderBy:{id:'asc'},...(after?{cursor:{id:after},skip:1}:{}),take,select:{id:true,date:true,lines:{take:101,select:{account:true,debitP:true,creditP:true}}}}),new Date('1970-01-01T00:00:00Z'),end);
+      return {...walletLiabilityComparison(wallets,report.accounts),asOf:asOf.toISOString(),journalEntryCount:report.entryCount};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:10000});}catch{throw new BadRequestException('Complete current wallet and journal evidence unavailable');}
   }
 
   @Get('account-ledger')

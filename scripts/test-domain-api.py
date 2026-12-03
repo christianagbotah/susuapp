@@ -1077,6 +1077,11 @@ check('56 SOURCE-RECONCILIATION',s==200 and r['status']=='scoped_source_reconcil
 s,_=call('GET','/journal/source-reconciliation',ama_token)
 check('56b SOURCE-RECONCILIATION-CUSTOMER-DENIED',s==403)
 
+s,r=call('GET','/journal/wallet-liability',kwesi_token)
+check('57 WALLET-LIABILITY-COMPARISON',s==200 and r['status']=='wallet_liability_comparison_only' and r['authorization']=='not_authorized' and r['main']['balanceP']==main_balance_for(ama_token)+main_balance_for(kt) and r['main']['differenceP']==r['main']['balanceP']-r['main']['recordedLiabilityP'] and r['savings']['comparable']==False)
+s,_=call('GET','/journal/wallet-liability',ama_token)
+check('57b WALLET-LIABILITY-CUSTOMER-DENIED',s==403)
+
 # Opening balances: supplied evidence only; no accounting mutation.
 ob='/accounting/opening-balances';s,c=call('GET','/accounting/catalog',kwesi_token)
 rows=[{'code':a['code'],'debitP':100 if a['code']=='1010' else 0,'creditP':100 if a['code']=='2030' else 0,'reference':'Synthetic source '+a['code']} for a in c['accounts']]

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {JournalTrialBalance} from './journal-trial-balance';
 import {SourceReconciliation} from './source-reconciliation';
+import {WalletLiability} from './wallet-liability';
 import { useAccountantStore } from '@/store/staff-stores';
 import { formatGHS, formatDate } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -51,6 +52,7 @@ export function AccountantLedger() {
     <div className="space-y-5">
       <JournalTrialBalance />
       <SourceReconciliation />
+      <WalletLiability />
       <p role="note" className="rounded-lg border bg-muted/40 p-3 text-sm">Direct manual posting and reversals are unavailable until independently authorized, source-linked accounting corrections are implemented. Recorded journal history is read-only.</p>
       {/* Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
