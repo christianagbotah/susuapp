@@ -778,3 +778,8 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Contractual loan snapshot validation
 - [x] Version-1 stored quotes revalidated before repayment allocation and schedules: bounded principal/interest/fee/net/total, original exact installment split and final residual, valid duration and maturity inputs. Prevents balanced-but-reallocated installments from being treated as the original contractual schedule. Existing provisional pricing/approval policy unchanged; historical mismatches require reconciliation, never automatic rewriting. Focused tests passed; exact hosted verification pending.
+
+### Mandatory durable VPS retention — 2026-12-03
+- [x] Recorded owner-directed storage thresholds, project isolation, exact current/rollback retention, protected data and GitHub-first durable release requirement in docs/VPS_STORAGE_POLICY.md. Implemented and unit-tested permanent release receipt/tag/asset verification helper. Actions-only availability is insufficient for future historical runtime cleanup.
+- [ ] Install the new guard into the existing project retention service under the shared lock; publish exact verified code-only runtime assets and verify permanent downloads; preserve both old pilot runtimes pending commercial security review. Verify and clean disposable generated files, not unfinished drafts or protected backups. Keep detailed operational evidence private.
+- [ ] Latest source 26ce862 passed all five hosted workflows; continue core release acceptance and native completion sequence after storage safeguards. No live finance or tenant activation.
