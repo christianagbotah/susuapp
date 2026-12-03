@@ -933,6 +933,35 @@ check('51 PORTFOLIO-MONITORING-EXCLUSIONS',s==200 and r.get('status')=='contract
 s,_=call('GET','/loans/portfolio-monitoring',ama_token)
 check('51b PORTFOLIO-CUSTOMER-DENIED',s==403)
 
+# Source-bound synthetic payroll accrual: independent approval, exact journal,
+# no salary settlement or customer wallet mutation. Must precede period closure.
+ap='/payroll/runs/'+run_id+'/accrual-postings'
+s,r=call('GET',ap,kwesi_token)
+check('51c ACCRUAL-EMPTY-HISTORY',s==200 and r['enabled'] is True and r['records']==[])
+s,_=call('GET',ap,ama_token)
+check('51d ACCRUAL-CUSTOMER-DENIED',s==403)
+before_payroll=main_balance_for(ama_token)
+note={'note':'Synthetic payroll posting proposal'}
+s,_=call('POST',ap,kwesi_token,note)
+check('51e ACCRUAL-MAKER-ROLE',s==403)
+s,r=call('POST',ap,daniel_token,note)
+check('51f ACCRUAL-PREPARED',s==201 and r['record']['status']=='pending' and r['record']['totalP']==628500 and r['record']['journalEntryNo'] is None)
+posting_id=r['record']['id']
+s,r=call('POST',ap,daniel_token,note)
+check('51g ACCRUAL-PREPARE-REPLAY',s==201 and r['replayed'] and r['record']['id']==posting_id)
+decision={'decision':'post','note':'Synthetic independent accrual approval'}
+s,_=call('POST',ap+'/'+posting_id+'/decision',daniel_token,decision)
+check('51h ACCRUAL-SELF-APPROVAL-DENIED',s==403)
+s,r=call('POST',ap+'/'+posting_id+'/decision',kwesi_token,decision)
+check('51i ACCRUAL-POSTED',s==200 and r['record']['status']=='posted' and r['settlement']=='not_authorized' and main_balance_for(ama_token)==before_payroll)
+entry_no=r['record']['journalEntryNo']
+s,r=call('POST',ap+'/'+posting_id+'/decision',kwesi_token,decision)
+check('51j ACCRUAL-POST-REPLAY',s==200 and r['replayed'] and r['record']['journalEntryNo']==entry_no)
+s,_=call('POST',ap+'/'+posting_id+'/decision',kwesi_token,{'decision':'reject','note':'Synthetic invalid change'})
+check('51k ACCRUAL-FINAL-IMMUTABLE',s==409)
+s,r=call('GET','/journal?limit=200',kwesi_token)
+entries=[j for j in r if j.get('source')=='payroll_accrual:'+run_id]
+check('51l ACCRUAL-EXACT-JOURNAL',s==200 and len(entries)==1 and entries[0]['entryNo']==entry_no and entries[0]['date'].startswith('2026-11-30') and round(sum(l['debit'] for l in entries[0]['lines'])*100)==628500 and round(sum(l['credit'] for l in entries[0]['lines'])*100)==628500)
 # Completed-month journal cutoff: independent review, no reopening or official certification.
 from datetime import timedelta
 closed_month=(datetime.now(timezone.utc).date().replace(day=1)-timedelta(days=1)).strftime('%Y-%m')

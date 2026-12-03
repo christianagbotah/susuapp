@@ -3,6 +3,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { prisma, toGhs, Tx } from './persistence';
 import {postingPermitted} from '../modules/journal/period-close';
 import {normalizeJournalPosting} from '../modules/journal/journal-posting';
+import {syntheticPayrollAccrualAllowed} from '../modules/payroll/accrual-posting';
 import { JournalEntryDto, JournalLineDto } from '../data/types';
 
 /**
@@ -19,6 +20,7 @@ export class JournalService {
     lines: JournalLineDto[],
     postedByUserId: string | undefined,
     tx: Tx,
+    accrualDate?: Date,
   ): Promise<JournalEntryDto> {
     let normalized:ReturnType<typeof normalizeJournalPosting>["lines"];
     try { normalized=normalizeJournalPosting(postedBy,memo,source,lines).lines; }
@@ -26,7 +28,11 @@ export class JournalService {
     // UUID references avoid count-based collisions across simultaneous posts.
     // Reversals share a deterministic unique entry number; the DB enforces once-only posting.
     const entryNo = source.startsWith('reversal:') ? `JV-R-${source.slice(9)}` : `JV-${randomUUID()}`;
-    const date=new Date();
+    const now=new Date();
+    if(accrualDate!==undefined&&(!syntheticPayrollAccrualAllowed(process.env)||!source.startsWith('payroll_accrual:')||
+       !(accrualDate instanceof Date)||!Number.isFinite(+accrualDate)||accrualDate>now))
+      throw new BadRequestException('Historical posting is not authorized');
+    const date=accrualDate??now;
     const closure=await tx.accountingPeriodClose.findFirst({where:{status:'closed'},orderBy:{cutoff:'desc'},select:{cutoff:true}});
     if(!postingPermitted(date,closure?.cutoff??null))throw new BadRequestException('Accounting period is closed');
     const entry = await tx.journalEntry.create({

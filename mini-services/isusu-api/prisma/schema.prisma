@@ -757,6 +757,27 @@ model CashIntakeReconciliation {
   @@index([branch,day,status])
 }
 
+// Separate source-bound payroll accrual authorization; never a salary settlement.
+model PayrollAccrualPosting {
+  id String @id @default(cuid())
+  period String
+  revision Int
+  runId String
+  catalogReviewId String
+  snapshotHash String
+  totalP Int
+  preparedBy String
+  note String
+  status String @default("pending")
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  journalEntryNo String? @unique
+  createdAt DateTime @default(now())
+  @@unique([period,revision])
+  @@index([runId])
+}
+
 // Supplied opening trial balance evidence, never an opening journal or external certification.
 model OpeningBalanceReview {
   id String @id @default(cuid())
