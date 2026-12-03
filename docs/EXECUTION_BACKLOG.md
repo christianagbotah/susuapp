@@ -796,3 +796,6 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Source-bound payroll accrual acceptance
 - [x] Completed existing payroll accrual draft: registered guarded API, source/catalog fingerprint, completed service-month end date, independent preparer/reviewer, statutory identity presence, exact double-entry journal, once-only posting/replay and closed-period rejection. Only existing disposable CI database identities are eligible; production and demo writes remain disabled. Added focused tests and HTTP regression checks for role denial, exact accrual, replay, ledger date and no wallet mutation. New PostgreSQL migration and additive preview schema allowlist retained; full hosted schema/HTTP/restore acceptance pending. No salary or statutory payment authorized. Existing unrelated PIN drafts untouched.
+
+### Payroll accrual user-facing history
+- [x] Added read-only posting history to admin/accountant payroll run detail. Exact API history validation rejects foreign runs, duplicate revisions, conflicting active records, self-review and missing journal references; clear synthetic posting restrictions and settlement distinction. Eight focused payroll/history tests passed. No production posting controls or payment buttons introduced; full hosted and real financial acceptance pending.
