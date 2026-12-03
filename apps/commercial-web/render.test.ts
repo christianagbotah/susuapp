@@ -32,3 +32,16 @@ test('only the downloads page links to the official distribution landing, not an
 test('demo page links only to permanent synthetic demo',()=>{
   assert.deepEqual(renderInfo('demo').match(/https?:\/\/[^"\s]+/g),['https://isusu-demo.lightworldtech.com/']);
 });
+
+test('all package previews communicate planned full software trial and paid conversion',()=>{
+  const html=renderStorefront();
+  assert.equal((html.match(/7 days free · Full software access/g)||[]).length,plans.length);
+  for(const page of [html,...plans.map(p=>renderPackage(p.id))]){
+    assert.ok(page.includes('7-day free trial on every package'));
+    assert.ok(page.includes('No upfront subscription payment'));
+    assert.ok(page.includes('regardless of your chosen package'));
+    assert.ok(page.includes('normal portal access requires a paid subscription'));
+    assert.ok(page.includes('Your records remain in the same workspace'));
+    assert.ok(page.includes('Trial registration is not yet open'));
+  }
+});
