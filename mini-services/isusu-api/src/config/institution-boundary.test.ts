@@ -42,3 +42,20 @@ test('missing, foreign, stale, malformed and downgraded responses fail closed',(
  assert.equal(evaluateSubscriptionRow([row],{...identity,minimumRevision:2},begin,begin).status,403);
  assert.equal(evaluateSubscriptionRow([row],identity,begin,begin+5001).status,503);
 });
+
+import {assertRouteCoverage,type RouteEvidence} from './route-coverage';
+const login:RouteEvidence={controller:'AuthController',handler:'login',path:'auth/login',method:1,publicKind:'login',hasJwtGuard:false};
+const health:RouteEvidence={controller:'HealthController',handler:'check',path:'health',method:0,publicKind:'health',hasJwtGuard:false};
+const protectedRoute:RouteEvidence={controller:'JournalController',handler:'list',path:'journal',method:0,publicKind:null,hasJwtGuard:true};
+test('route coverage requires JWT guard for every business handler',()=>{
+ assert.deepEqual(assertRouteCoverage([login,health,protectedRoute]),{total:3,guarded:1,publicRoutes:2});
+ assert.throws(()=>assertRouteCoverage([login,health,{...protectedRoute,hasJwtGuard:false}]),/missing subscription-aware/);
+ assert.throws(()=>assertRouteCoverage([login,health,protectedRoute,{...protectedRoute,handler:'newFinancialAction',hasJwtGuard:false,method:1}]),/missing subscription-aware/);
+});
+test('route coverage rejects incomplete inventories and changed public exceptions',()=>{
+ for(const rows of [[],[login,health],[health,protectedRoute],[login,protectedRoute],[login,health,protectedRoute,protectedRoute],
+ [{...login,path:'auth/admin-login'},health,protectedRoute],[login,{...health,method:1},protectedRoute],
+ [login,health,{...protectedRoute,path:['journal','other']}]]){
+  assert.throws(()=>assertRouteCoverage(rows));
+ }
+});

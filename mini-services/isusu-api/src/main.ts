@@ -9,6 +9,7 @@ import {Prisma} from '@prisma/client';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import {initializeSubscriptionRehearsal} from './common/guards/subscription-rehearsal-reader';
+import {auditRouteCoverage} from './common/guards/route-coverage-audit';
 
 async function bootstrap() {
   const boundary=deploymentBoundary(process.env);
@@ -23,6 +24,8 @@ async function bootstrap() {
   initializeSubscriptionRehearsal(boundary,process.env);
   const app = await NestFactory.create(AppModule, { cors: process.env.NODE_ENV !== 'production' });
 
+  const coverage=auditRouteCoverage(app);
+  new Logger('Bootstrap').log(`Verified route coverage: ${coverage.guarded} protected, ${coverage.publicRoutes} public`);
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
     new ValidationPipe({
