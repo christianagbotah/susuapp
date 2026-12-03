@@ -579,6 +579,7 @@ function PageTransition({ children, pageKey }: { children: React.ReactNode; page
 export function AppLayout() {
   const { currentPortal, sidebarOpen, toggleSidebar, setSidebarOpen, logout } = useNavigationStore();
   const { theme, setTheme } = useTheme();
+  const pageScrollRef = React.useRef<HTMLDivElement>(null);
 
   // Get store data (all hooks must be called unconditionally)
   const customerStore = useCustomerStore();
@@ -760,6 +761,10 @@ export function AppLayout() {
       window.open('/manual', '_blank');
       setSidebarOpen(false);
       return;
+    }
+    // Selecting the current menu item should also return to its beginning.
+    if (page === activePage) {
+      pageScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }
     store.setActivePage(page);
     setSidebarOpen(false);
@@ -1046,7 +1051,9 @@ export function AppLayout() {
         <div role="note" className="shrink-0 border-b border-amber-200 bg-amber-50 px-3 py-1 text-center text-[11px] font-medium leading-tight text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">QA preview · Sample data only · Financial operations disabled</div>
 
         {/* ---- Page Content ---- */}
-        <div data-testid="portal-scroll" className={`flex-1 min-w-0 w-full max-w-full overflow-y-auto overflow-x-hidden no-pull-refresh ${
+        {/* A fresh scroll viewport for every portal/page identity prevents stale
+            offsets and outgoing page animations from shifting incoming content. */}
+        <div key={`${currentPortal}:${activePage}`} ref={pageScrollRef} data-testid="portal-scroll" className={`flex-1 min-w-0 w-full max-w-full overflow-y-auto overflow-x-hidden scroll-auto [overflow-anchor:none] no-pull-refresh ${
           hasBottomNav ? 'pb-20 lg:pb-0' : ''
         }`}>
           <div data-testid="portal-page" data-page={activePage} className="isusu-page-content min-w-0 px-3 py-4 md:px-6 md:py-6 lg:px-8 lg:py-6 xl:px-10 max-w-7xl mx-auto w-full">

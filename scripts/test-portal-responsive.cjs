@@ -145,13 +145,40 @@ const roles = [
 
     if(role==='compliance_officer'){await page.getByRole('button',{name:'Load control review evidence',exact:true}).click();await page.getByText('Physical cash custody',{exact:true}).waitFor();await page.getByText('Regulatory workflow readiness',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Run triage',exact:true}).count(),0);await check('recorded compliance review counts');const review=page.getByText('Recorded operational review evidence',{exact:true}).locator('../..');await page.evaluate(()=>{window.print=()=>{window.__reviewPrint=document.querySelector('.isusu-print-document')?.textContent;window.dispatchEvent(new Event('afterprint'));};});await review.getByRole('button',{name:'Print',exact:true}).click();const reviewPrint=await page.evaluate(()=>window.__reviewPrint);assert.match(reviewPrint,/RECORDED EVIDENCE COPY/);assert.match(reviewPrint,/not an AML case queue/);const [reviewCopy]=await Promise.all([page.waitForEvent('download'),review.getByRole('button',{name:'Download PDF',exact:true}).click()]);assert.equal(reviewCopy.suggestedFilename(),'isusupro-recorded-operational-review-history-evidence.pdf');assert.equal(require('node:fs').readFileSync(await reviewCopy.path()).subarray(0,5).toString(),'%PDF-');await page.getByRole('button',{name:'Refresh audit records',exact:true}).click();await check('bounded recent audit records');}
     if(role==='admin') {await page.getByRole('button',{name:'View Tema Community branch details'}).click(); await dialog('Branch Details');}
+    if(role==='admin'&&width===360){
+      await page.setViewportSize({width:1280,height:800});
+      const desktop=page.locator('aside').filter({visible:true}).first();
+      const desktopScroll=page.getByTestId('portal-scroll');
+      const forceScroll=()=>desktopScroll.evaluate(el=>{const spacer=document.createElement('div');spacer.dataset.navigationScrollFixture='true';spacer.style.height='1200px';el.appendChild(spacer);el.scrollTop=600;return el.scrollTop;});
+      assert.ok(await forceScroll()>0);
+      await desktop.getByRole('button',{name:'Dashboard',exact:true}).click();
+      assert.equal(await desktopScroll.evaluate(el=>el.scrollTop),0,'Desktop same-page menu click must reset scroll');
+      await desktopScroll.evaluate(el=>el.querySelector('[data-navigation-scroll-fixture]')?.remove());
+      await page.setViewportSize({width,height:800});
+    }
+
     const menu=page.getByRole('navigation',{name:'Mobile portal navigation'});
     await page.getByRole('button',{name:'Open menu'}).click();
     const labels=(await menu.getByRole('button').allTextContents()).map(t=>t.trim()).filter(t=>t!=='Help & Manual');
     // Navigate every menu item through the actual mobile drawer.
     for(let i=0;i<labels.length;i++){
       if(i>0) await page.getByRole('button',{name:'Open menu'}).click();
+      // Start from a nonzero offset even for short pages: a temporary
+      // fixture spacer guarantees scrollable content without changing app data.
+      const scrollBefore=page.getByTestId('portal-scroll');
+      await scrollBefore.evaluate(el=>{
+        const spacer=document.createElement('div');
+        spacer.dataset.navigationScrollFixture='true';
+        spacer.style.height='1200px';
+        el.appendChild(spacer);
+        el.scrollTop=600;
+      });
+      assert.ok(await scrollBefore.evaluate(el=>el.scrollTop)>0,'Navigation regression requires a scrolled page');
       await menu.getByRole('button',{name:labels[i],exact:true}).click(); await menu.waitFor({state:'hidden'});
+      const scrollAfter=page.getByTestId('portal-scroll');
+      await page.waitForTimeout(300);
+      assert.equal(await scrollAfter.evaluate(el=>el.scrollTop),0,`${width}px ${role}: ${labels[i]} must open at the top`);
+      await scrollAfter.evaluate(el=>el.querySelector('[data-navigation-scroll-fixture]')?.remove());
       await check(labels[i]);await newReviewDialogs();
       if(['branch_manager','teller'].includes(role)&&await page.getByRole('button',{name:'Load custody evidence',exact:true}).count()){await page.getByRole('button',{name:'Load custody evidence',exact:true}).click();await page.getByText('No custody observations recorded for this day.',{exact:true}).waitFor();if(role==='teller'){await page.getByRole('button',{name:'Load drawer comparison',exact:true}).click();await page.getByText('unique matched opening required',{exact:true}).waitFor();await check('drawer comparison evidence');const comparison=page.getByText('Recorded daily drawer comparison',{exact:true}).locator('..');await page.evaluate(()=>{window.print=()=>{const doc=document.querySelector('.isusu-print-document');window.__drawerPrint=doc?.textContent;window.dispatchEvent(new Event('afterprint'));};});await comparison.getByRole('button',{name:'Print',exact:true}).click();const printed=await page.evaluate(()=>window.__drawerPrint);assert.match(printed,/RECORDED EVIDENCE COPY/);assert.match(printed,/Withheld — incomplete evidence/);assert.doesNotMatch(printed,/Candidate closing/);const [copy]=await Promise.all([page.waitForEvent('download'),comparison.getByRole('button',{name:'Download PDF',exact:true}).click()]);assert.equal(copy.suggestedFilename(),'isusupro-recorded-drawer-comparison-evidence.pdf');assert.equal(require('node:fs').readFileSync(await copy.path()).subarray(0,5).toString(),'%PDF-');}assert.equal(await page.getByRole('button',{name:'Request Transfer',exact:true}).count(),0);await check('custody evidence only');}
       if(['branch_manager','teller'].includes(role)&&await page.getByRole('button',{name:'Load intake reconciliation',exact:true}).count()){await page.getByRole('button',{name:'Load intake reconciliation',exact:true}).click();await page.getByText('Synthetic counted intake',{exact:true}).waitFor();await check('intake reconciliation evidence');const intake=page.getByText('Daily cash intake reconciliation',{exact:true}).locator('..');await page.evaluate(()=>{window.print=()=>{window.__intakePrint=document.querySelector('.isusu-print-document')?.textContent;window.dispatchEvent(new Event('afterprint'));};});await intake.getByRole('button',{name:'Print',exact:true}).click();const intakePrint=await page.evaluate(()=>window.__intakePrint);assert.match(intakePrint,/RECORDED EVIDENCE COPY/);assert.match(intakePrint,/Variance-₵0.01/);assert.match(intakePrint,/Independent reviewer IDui-branch_manager/);const [intakeCopy]=await Promise.all([page.waitForEvent('download'),intake.getByRole('button',{name:'Download PDF',exact:true}).click()]);assert.equal(intakeCopy.suggestedFilename(),'isusupro-recorded-cash-intake-review-evidence.pdf');assert.equal(require('node:fs').readFileSync(await intakeCopy.path()).subarray(0,5).toString(),'%PDF-');}
