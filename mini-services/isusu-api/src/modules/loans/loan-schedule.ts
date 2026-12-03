@@ -1,14 +1,11 @@
-import {dueDate, LoanQuote} from './loan-quote';
+import {dueDate,validateLoanQuote, LoanQuote} from './loan-quote';
 
 /** Current contractual schedule, with no invented grace periods, fees or penalties.
  * An installment is overdue on the day after its UTC due date (Ghana local time). */
 export function loanSchedule(quote:LoanQuote, start:Date, paidP:number, asOf:Date) {
-  if(quote.version!==1 || quote.rateBasis!=='flat_total_term' || !['days','weeks','months'].includes(quote.unit) || !Number.isInteger(quote.term) || quote.term<1 || quote.term>366 || quote.installments.length!==quote.term) throw new RangeError('Invalid stored quote');
-  if(!Number.isFinite(start.getTime()) || !Number.isFinite(asOf.getTime()) || asOf<start) throw new RangeError('Invalid schedule date');
-  const valid=(n:number)=>Number.isSafeInteger(n)&&n>=0;
-  if(!valid(paidP)||!valid(quote.totalDueP)||paidP>quote.totalDueP) throw new RangeError('Invalid amount paid');
-  if(quote.installments.some(r=>!valid(r.principalP)||!valid(r.interestP)||!valid(r.amountP)||r.amountP===0||r.principalP+r.interestP!==r.amountP)) throw new RangeError('Invalid installment');
-  if(quote.installments.reduce((s,r)=>s+r.principalP,0)!==quote.principalP||quote.installments.reduce((s,r)=>s+r.interestP,0)!==quote.interestP||quote.principalP+quote.interestP!==quote.totalDueP) throw new RangeError('Quote totals do not reconcile');
+  validateLoanQuote(quote);
+  if(!(start instanceof Date)||!(asOf instanceof Date)||!Number.isFinite(+start)||!Number.isFinite(+asOf)||asOf<start)throw new RangeError('Invalid schedule date');
+  if(!Number.isSafeInteger(paidP)||paidP<0||paidP>quote.totalDueP)throw new RangeError('Invalid amount paid');
   const today=asOf.toISOString().slice(0,10);let available=paidP;
   const installments=quote.installments.map((row,index)=>{
     const principalPaidP=Math.min(available,row.principalP);available-=principalPaidP;
