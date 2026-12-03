@@ -4,3 +4,41 @@ test('only known SQLite preview or explicitly dedicated local PostgreSQL allowed
 test('actual database identity and least-privilege role proof must match; cross-instance connect rejected',()=>{const b={kind:'postgres_preview',database:'isusupro_qa_one',role:'isusupro_qa_one_app'} as const;const row={database:b.database,role:b.role,superuser:false,createRole:false,createDb:false,replication:false,bypassRls:false,otherInstanceConnect:false,roleMembership:false,databaseCreate:false,schemaCreate:false,ownsRelations:false};assert.doesNotThrow(()=>verifyPostgresBoundary(b,[row]));for(const patch of [{database:'isusupro_qa_two'},{role:'postgres'},{superuser:true},{createRole:true},{createDb:true},{replication:true},{bypassRls:true},{otherInstanceConnect:true},{roleMembership:true},{databaseCreate:true},{schemaCreate:true},{ownsRelations:true}])assert.throws(()=>verifyPostgresBoundary(b,[{...row,...patch}]));assert.throws(()=>verifyPostgresBoundary(b,[]));});
 
 test('schema proof requires exact migrated domain tables, runtime DML and no migration metadata access',()=>{const yes={canRead:true,canInsert:true,canUpdate:true,canDelete:true},no={canRead:false,canInsert:false,canUpdate:false,canDelete:false};const rows=[{name:'User',...yes},{name:'Wallet',...yes},{name:'_prisma_migrations',...no}];assert.doesNotThrow(()=>verifySchemaBoundary(['User','Wallet'],rows));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.slice(1)));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],[...rows,{name:'Unexpected',...yes}]));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.map(r=>r.name==='Wallet'?{...r,canUpdate:false}:r)));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.map(r=>r.name==='_prisma_migrations'?{...r,canRead:true}:r)));});
+
+import {subscriptionRehearsalConfig,evaluateSubscriptionRow} from './subscription-rehearsal';
+const tenant='12345678-1234-4234-8234-123456789abc',hostname='qa-one-isusu.lightworldtech.com';
+const trialEnv={...env,ISUSU_SUBSCRIPTION_MODE:'bound_trial_rehearsal',ISUSU_SAAS_TENANT_ID:tenant,ISUSU_SAAS_HOSTNAME:hostname,
+ ISUSU_SAAS_MIN_REVISION:'1',ISUSU_SAAS_READER_URL:'postgresql://lwsaas_product_'+tenant.replaceAll('-','')+':synthetic@127.0.0.1:5432/lightworld_saas?schema=saas'};
+test('subscription rehearsal only accepts an independently configured matching dedicated workspace',()=>{
+ const boundary=deploymentBoundary(env);
+ assert.equal(subscriptionRehearsalConfig(boundary,env),null);
+ const config=subscriptionRehearsalConfig(boundary,trialEnv)!;
+ assert.equal(config.tenant,tenant);assert.equal(new URL(config.url).searchParams.get('connection_limit'),'2');
+ for(const patch of [{ISUSU_SUBSCRIPTION_MODE:'commercial'},{ISUSU_SAAS_HOSTNAME:'other-isusu.lightworldtech.com'},
+ {ISUSU_SAAS_READER_URL:trialEnv.ISUSU_SAAS_READER_URL.replace('lightworld_saas','isusupro_qa_one')},
+ {ISUSU_SAAS_READER_URL:trialEnv.ISUSU_SAAS_READER_URL.replace('127.0.0.1','example.invalid')},
+ {ISUSU_SAAS_READER_URL:trialEnv.ISUSU_SAAS_READER_URL+'&options=foo'},{ISUSU_SAAS_MIN_REVISION:'0'}]){
+  assert.throws(()=>subscriptionRehearsalConfig(boundary,{...trialEnv,...patch}),/not verified/);
+ }
+ assert.throws(()=>subscriptionRehearsalConfig({kind:'sqlite_preview'},trialEnv),/not verified/);
+ assert.throws(()=>subscriptionRehearsalConfig(boundary,{...env,ISUSU_SAAS_TENANT_ID:tenant}),/not verified/);
+});
+const begin=Date.UTC(2026,11,3),end=begin+15*86400000;
+const row={product:'isusupro',tenant,hostname,package:'starter',revision:1n,state:'trial',startsAt:new Date(begin),
+ paidUntil:new Date(end),graceUntil:new Date(end),modules:['core_savings','loans','payroll'],users:100,branches:30};
+test('server-authoritative exact expiry and paid conversion gate',()=>{
+ const identity={tenant,hostname,minimumRevision:1};
+ for(const at of [begin,begin+7*86400000,end-1])assert.equal(evaluateSubscriptionRow([row],identity,at,at).status,200);
+ assert.equal(evaluateSubscriptionRow([row],identity,end,end).status,402);
+ const paid={...row,state:'paid',revision:2n,startsAt:new Date(end),paidUntil:new Date(end+30*86400000),graceUntil:new Date(end+30*86400000)};
+ assert.equal(evaluateSubscriptionRow([paid],identity,end,end).status,200);
+ assert.equal(evaluateSubscriptionRow([{...paid,state:'revoked'}],identity,end,end).status,403);
+});
+test('missing, foreign, stale, malformed and downgraded responses fail closed',()=>{
+ const identity={tenant,hostname,minimumRevision:1};
+ for(const rows of [[],[row,row],[{...row,tenant:'other'}],[{...row,hostname:'other-isusu.lightworldtech.com'}],
+ [{...row,product:'iedupro'}],[{...row,modules:[]}],[{...row,paidUntil:new Date(begin+7*86400000)}],
+ [{...row,state:'suspended'}]])assert.equal(evaluateSubscriptionRow(rows,identity,begin,begin).status,403);
+ assert.equal(evaluateSubscriptionRow([row],{...identity,minimumRevision:2},begin,begin).status,403);
+ assert.equal(evaluateSubscriptionRow([row],identity,begin,begin+5001).status,503);
+});

@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { JwtService } from '@nestjs/jwt';
 import { prisma } from '../../data/persistence';
 import { JwtPayload } from '../../data/types';
+import {assertBoundSubscription} from './subscription-rehearsal-reader';
 
 /**
  * Custom JWT guard (no passport dependency).
@@ -28,6 +29,7 @@ export class JwtAuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
+    await assertBoundSubscription(context);
     return true;
   }
 }
