@@ -1,253 +1,308 @@
 /**
- * iSusuPro — Hubtel Provider Adapter
- * -----------------------------------
- * Implements the documented Hubtel Unified Payments API v2:
- *
- *   Collections (Receive Money):
- *     POST https://api.hubtel.com/v2/collect-money/rs/initiate
- *     Auth: HTTP Basic (API clientId:clientSecret)
- *
- *   Disbursements (Send Money — MoMo push out / bank):
- *     POST https://api.hubtel.com/v2/send-money/rs/initiate
- *
- *   Transaction status (polling):
- *     GET  https://api.hubtel.com/v2/{collect-money|send-money}/rs/status?clientReference=…
- *
- * Network channel codes (Ghana):
- *   MTN → 'mtn-gh' · Telecel → 'telecel-gh' (legacy 'vodafone-gh') ·
- *   AT → 'at-gh' (legacy 'airteltigo-gh')
- *
- * NOTE: exact paths/field names follow Hubtel's published developer
- * docs (developers.hubtel.com). They are isolated in the constants
- * below so any drift on their side is a one-line fix here.
+ * iSusuPro Hubtel v1 adapter.
+ * Contracts revalidated against Hubtel's 27 Nov 2026 v1 OpenAPI specification.
+ * Callbacks are notifications only: gateway.ts must re-query authenticated status
+ * before any payment state can become terminal.
  */
-
 import type {
-  BankDisbursementDetails,
-  DisbursementRequest,
-  MomoChargeRequest,
-  MomoNetwork,
-  PaymentIntent,
-  PaymentStatus,
-  ProviderResult,
+  BankDisbursementDetails, DisbursementRequest, MomoChargeRequest,
+  MomoNetwork, PaymentStatus, ProviderResult,
 } from '../types';
-
-const BASE = 'https://api.hubtel.com/v2';
-const COLLECT_PATH = '/collect-money/rs/initiate';
-const SEND_PATH = '/send-money/rs/initiate';
-const STATUS_PATH = '/rs/status';
-const REQUEST_TIMEOUT_MS = 12_000;
-
-const CHANNELS: Record<MomoNetwork, string> = {
-  MTN: 'mtn-gh',
-  TELECEL: 'telecel-gh', // Hubtel still accepts legacy 'vodafone-gh'
-  AT: 'at-gh', // legacy 'airteltigo-gh'
-};
+import { normalizeGhanaPhone } from '../types';
 
 export interface HubtelCredentials {
-  clientId: string;
-  clientSecret: string;
-  apiKey?: string;
+  apiId: string;
+  apiKey: string;
+  collectionAccount: string;
+  disbursementAccount: string;
+  mode: 'live' | 'sandbox';
 }
+
+type Service = 'rmp' | 'smp' | 'api-txnstatus' | 'smrsc';
+type RequestResult = { ok: boolean; status: number; json: any };
+
+const SANDBOX_ROOT = 'https://developers.hubtel.com/sandbox/v1';
+const LIVE_HOSTS: Record<Service, string> = {
+  rmp: 'https://rmp.hubtel.com',
+  smp: 'https://smp.hubtel.com',
+  'api-txnstatus': 'https://api-txnstatus.hubtel.com',
+  smrsc: 'https://smrsc.hubtel.com',
+};
+const REQUEST_TIMEOUT_MS = 12_000;
+const CHANNELS: Record<MomoNetwork, string> = {
+  MTN: 'mtn-gh',
+  TELECEL: 'vodafone-gh',
+  AT: 'tigo-gh',
+};
+const HUBTEL_BANK_CODES: Record<string, string> = {
+  'STANDARD CHARTERED BANK': '300302',
+  'ABSA BANK GHANA LIMITED': '300303',
+  'GCB BANK LIMITED': '300304',
+  'NATIONAL INVESTMENT BANK': '300305',
+  'ARB APEX BANK LIMITED': '300306',
+  'AGRICULTURAL DEVELOPMENT BANK': '300307',
+  'UNIVERSAL MERCHANT BANK': '300309',
+  'REPUBLIC BANK LIMITED': '300310',
+  'ZENITH BANK GHANA LTD': '300311',
+  'ECOBANK GHANA LTD': '300312',
+  'CAL BANK LIMITED': '300313',
+  'FIRST ATLANTIC BANK': '300316',
+  'PRUDENTIAL BANK LTD': '300317',
+  'STANBIC BANK': '300318',
+  'FIRST BANK OF NIGERIA': '300319',
+  'BANK OF AFRICA': '300320',
+  'GUARANTY TRUST BANK': '300322',
+  'FIDELITY BANK LIMITED': '300323',
+  'SAHEL SAHARA BANK BSIC': '300324',
+  'UNITED BANK OF AFRICA': '300325',
+  'ACCESS BANK LTD': '300329',
+  'CONSOLIDATED BANK GHANA': '300331',
+  'FIRST NATIONAL BANK': '300334',
+  'GHL BANK': '300362',
+};
 
 function basicAuth(creds: HubtelCredentials): string {
-  return `Basic ${Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString('base64')}`;
+  return 'Basic ' + Buffer.from(creds.apiId + ':' + creds.apiKey).toString('base64');
 }
 
-function toPesewas(amountGhs: number): number {
-  return Math.round(amountGhs * 100);
+function endpoint(service: Service, path: string, creds: HubtelCredentials): string {
+  if (creds.mode === 'sandbox') return SANDBOX_ROOT + '/' + service + path;
+  return LIVE_HOSTS[service] + path;
 }
 
-async function hubtelFetch(
+async function request(
+  service: Service,
   path: string,
   creds: HubtelCredentials,
-  body: Record<string, unknown>,
-): Promise<{ ok: boolean; status: number; json: any }> {
+  options: { method?: 'GET' | 'POST'; body?: Record<string, unknown>; query?: Record<string, string> } = {},
+): Promise<RequestResult> {
+  const url = new URL(endpoint(service, path, creds));
+  for (const [key, value] of Object.entries(options.query ?? {})) url.searchParams.set(key, value);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(`${BASE}${path}`, {
-      method: 'POST',
+    const response = await fetch(url.toString(), {
+      method: options.method ?? 'GET',
       headers: {
-        'Content-Type': 'application/json',
         Authorization: basicAuth(creds),
         Accept: 'application/json',
+        'Content-Type': 'application/json',
       },
-      body: JSON.stringify(body),
+      body: options.body ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
     });
     let json: any = null;
-    try { json = await res.json(); } catch { json = null; }
-    return { ok: res.ok, status: res.status, json };
+    try { json = await response.json(); } catch { json = null; }
+    return { ok: response.ok, status: response.status, json };
+  } catch (error) {
+    return { ok: false, status: 0, json: { message: error instanceof Error ? error.message : 'Network error' } };
   } finally {
     clearTimeout(timer);
   }
 }
 
-function mapHubtelStatus(raw: unknown): PaymentStatus {
-  const s = String(raw ?? '').toLowerCase();
-  if (['success', 'completed', 'paid', 'delivered'].includes(s)) return 'success';
-  if (['failed', 'error', 'rejected', 'declined'].includes(s)) return 'failed';
-  if (['cancelled', 'canceled', 'expired', 'timeout'].includes(s)) return 'cancelled';
-  return 'processing'; // 'inprogress' | 'queued' | unknown → keep polling
+function clientReferenceIsValid(reference: string): boolean {
+  return /^[A-Za-z0-9]{1,36}$/.test(reference);
+}
+
+function callbackIsHttps(callbackUrl: string): boolean {
+  try { return new URL(callbackUrl).protocol === 'https:'; } catch { return false; }
+}
+
+function internationalPhone(input: string): string | null {
+  const local = normalizeGhanaPhone(input);
+  return local ? '233' + local.slice(1) : null;
+}
+
+function validAmount(amount: number): number | null {
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const rounded = Math.round(amount * 100) / 100;
+  return Math.abs(rounded - amount) < 0.000001 ? rounded : null;
+}
+
+function mapStatus(value: unknown, responseCode?: unknown): PaymentStatus {
+  const status = String(value ?? '').toLowerCase();
+  const code = String(responseCode ?? '').toUpperCase();
+  if (status === 'refunded') return 'refunded';
+  if (['success', 'successful', 'paid', 'completed', 'delivered'].includes(status) || code === '0000' || code === 'SUCCESS') return 'success';
+  if (['failed', 'declined', 'rejected', 'error', 'unpaid'].includes(status) || ['2001', '3050', '4000', '4070', '4075', '4101', '4103', '5000'].includes(code)) {
+    return status === 'unpaid' ? 'processing' : 'failed';
+  }
+  if (['cancelled', 'canceled', 'expired', 'timeout'].includes(status)) return 'cancelled';
+  return 'processing';
+}
+
+function responseAccepted(result: RequestResult): boolean {
+  if (!result.ok) return false;
+  const code = String(result.json?.ResponseCode ?? result.json?.responseCode ?? '').toUpperCase();
+  return code === '0000' || code === '0001' || code === 'SUCCESS';
+}
+
+function failure(providerReference: string, message: string, raw?: unknown): ProviderResult {
+  return { provider: 'hubtel', ok: false, status: 'failed', providerReference, message, raw };
+}
+
+function transactionId(data: any, fallback: string): string {
+  return String(data?.TransactionId ?? data?.transactionId ?? data?.id ?? fallback);
+}
+
+function bankCode(bank: BankDisbursementDetails): string | null {
+  const supplied = String(bank.bankCode ?? '').trim();
+  if (/^300\d{3}$/.test(supplied) && Object.values(HUBTEL_BANK_CODES).includes(supplied)) return supplied;
+  const name = bank.bankName.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const exact = HUBTEL_BANK_CODES[name];
+  if (exact) return exact;
+  const match = Object.entries(HUBTEL_BANK_CODES).find(([label]) => name.includes(label) || label.includes(name));
+  return match?.[1] ?? null;
 }
 
 export const hubtelAdapter = {
-  /** MoMo collection — customer approves a push on their handset. */
-  async chargeMomo(req: MomoChargeRequest, creds: HubtelCredentials, callbackUrl: string): Promise<ProviderResult> {
-    const body = {
-      amount: toPesewas(req.amount),
-      customerNumber: req.phone.replace(/^0/, ''), // Hubtel expects 24XXXXXXXX
-      customerName: req.customerName,
-      customerEmail: req.customerEmail ?? '',
-      channel: CHANNELS[req.network],
-      description: req.description.slice(0, 100),
-      primaryCallbackUrl: callbackUrl,
-      secondaryCallbackUrl: '',
-      reference: `${Date.now()}-${req.purpose}`,
+  async chargeMomo(
+    req: MomoChargeRequest, creds: HubtelCredentials, callbackUrl: string, clientReference: string,
+  ): Promise<ProviderResult> {
+    const phone = internationalPhone(req.phone);
+    const amount = validAmount(req.amount);
+    if (!phone) return failure('', 'A valid Ghana mobile number is required');
+    if (amount === null) return failure('', 'Amount must be positive and have at most two decimal places');
+    if (!clientReferenceIsValid(clientReference)) return failure('', 'ClientReference must be unique, alphanumeric and at most 36 characters');
+    if (!callbackIsHttps(callbackUrl)) return failure('', 'Hubtel callback URL must use HTTPS');
+    const path = '/merchantaccount/merchants/' + encodeURIComponent(creds.collectionAccount) + '/receive/mobilemoney';
+    const body: Record<string, unknown> = {
+      CustomerName: req.customerName,
+      CustomerMsisdn: phone,
+      Channel: CHANNELS[req.network],
+      Amount: amount,
+      PrimaryCallbackUrl: callbackUrl,
+      Description: req.description.slice(0, 100),
+      ClientReference: clientReference,
     };
-    const res = await hubtelFetch(COLLECT_PATH, creds, body);
-    const data = res.json?.data ?? {};
-    if (!res.ok) {
-      return {
-        provider: 'hubtel',
-        ok: false,
-        status: 'failed',
-        providerReference: '',
-        message: res.json?.message || `Hubtel rejected the collection (HTTP ${res.status})`,
-        raw: res.json,
-      };
+    if (req.customerEmail) body.CustomerEmail = req.customerEmail;
+    const result = await request('rmp', path, creds, { method: 'POST', body });
+    const data = result.json?.Data ?? result.json?.data ?? {};
+    if (!responseAccepted(result)) {
+      return failure(transactionId(data, ''), result.json?.Message ?? result.json?.message ?? 'Hubtel rejected the collection (HTTP ' + result.status + ')', result.json);
     }
+    const status = mapStatus(data.Status ?? data.status, result.json?.ResponseCode ?? result.json?.responseCode);
     return {
-      provider: 'hubtel',
-      ok: true,
-      status: mapHubtelStatus(data.status ?? 'inprogress'),
-      providerReference: String(data.transactionId ?? data.id ?? ''),
-      message: 'Hubtel accepted the charge — awaiting handset approval',
-      raw: res.json,
+      provider: 'hubtel', ok: true, status,
+      providerReference: transactionId(data, clientReference),
+      message: result.json?.Message ?? result.json?.message ?? 'Hubtel accepted the collection request',
+      raw: result.json,
     };
   },
 
-  /** Money OUT via MoMo (loan disbursement, susu payout, commission). */
-  async disburseMomo(req: DisbursementRequest, creds: HubtelCredentials, callbackUrl: string): Promise<ProviderResult> {
-    if (!req.phone || !req.network) {
-      return { provider: 'hubtel', ok: false, status: 'failed', providerReference: '', message: 'MoMo disbursement requires phone + network' };
-    }
-    const body = {
-      amount: toPesewas(req.amount),
-      customerNumber: req.phone.replace(/^0/, ''),
-      customerName: req.recipientName,
-      channel: CHANNELS[req.network],
-      description: req.description.slice(0, 100),
-      primaryCallbackUrl: callbackUrl,
-      reference: `${Date.now()}-${req.purpose}`,
+  async disburseMomo(
+    req: DisbursementRequest, creds: HubtelCredentials, callbackUrl: string, clientReference: string,
+  ): Promise<ProviderResult> {
+    const phone = internationalPhone(req.phone ?? '');
+    const amount = validAmount(req.amount);
+    if (!phone || !req.network) return failure('', 'MoMo disbursement requires a valid Ghana phone number and network');
+    if (amount === null) return failure('', 'Amount must be positive and have at most two decimal places');
+    if (!clientReferenceIsValid(clientReference)) return failure('', 'ClientReference must be unique, alphanumeric and at most 36 characters');
+    if (!callbackIsHttps(callbackUrl)) return failure('', 'Hubtel callback URL must use HTTPS');
+    const path = '/api/merchants/' + encodeURIComponent(creds.disbursementAccount) + '/send/mobilemoney';
+    const body: Record<string, unknown> = {
+      RecipientName: req.recipientName,
+      RecipientMsisdn: phone,
+      Channel: CHANNELS[req.network],
+      Amount: amount,
+      PrimaryCallbackURL: callbackUrl,
+      Description: req.description.slice(0, 100),
+      ClientReference: clientReference,
     };
-    const res = await hubtelFetch(SEND_PATH, creds, body);
-    const data = res.json?.data ?? {};
-    if (!res.ok) {
-      return {
-        provider: 'hubtel',
-        ok: false,
-        status: 'failed',
-        providerReference: '',
-        message: res.json?.message || `Hubtel rejected the send-money (HTTP ${res.status})`,
-        raw: res.json,
-      };
+    const result = await request('smp', path, creds, { method: 'POST', body });
+    const data = result.json?.Data ?? result.json?.data ?? {};
+    if (!responseAccepted(result)) {
+      return failure(transactionId(data, ''), result.json?.Message ?? result.json?.message ?? 'Hubtel rejected the MoMo payout (HTTP ' + result.status + ')', result.json);
     }
     return {
-      provider: 'hubtel',
-      ok: true,
-      status: mapHubtelStatus(data.status ?? 'queued'),
-      providerReference: String(data.transactionId ?? data.id ?? ''),
-      message: 'Hubtel queued the transfer',
-      raw: res.json,
+      provider: 'hubtel', ok: true,
+      status: mapStatus(data.transactionStatus ?? data.status, result.json?.ResponseCode ?? result.json?.responseCode),
+      providerReference: transactionId(data, clientReference),
+      message: result.json?.Message ?? result.json?.message ?? 'Hubtel accepted the MoMo payout',
+      raw: result.json,
     };
   },
 
-  /** Money OUT to a Ghana bank account. */
-  async disburseBank(req: DisbursementRequest, bank: BankDisbursementDetails, creds: HubtelCredentials, callbackUrl: string): Promise<ProviderResult> {
-    const body = {
-      amount: toPesewas(req.amount),
-      customerName: bank.accountName || req.recipientName,
-      channel: 'bank-gh',
-      description: `${req.description.slice(0, 80)} — ${bank.bankName} ${bank.accountNumber}`.slice(0, 100),
-      primaryCallbackUrl: callbackUrl,
-      // Hubtel bank payouts take the beneficiary account in additionalFields
-      additionalFields: {
-        accountName: bank.accountName,
-        accountNumber: bank.accountNumber,
-        bankName: bank.bankName,
-      },
-      reference: `${Date.now()}-${req.purpose}`,
+  async disburseBank(
+    req: DisbursementRequest, bank: BankDisbursementDetails, creds: HubtelCredentials,
+    callbackUrl: string, clientReference: string,
+  ): Promise<ProviderResult> {
+    const amount = validAmount(req.amount);
+    const code = bankCode(bank);
+    if (!code) return failure('', 'A supported Hubtel GhIPSS bank code is required; verify the bank before payout');
+    if (amount === null) return failure('', 'Amount must be positive and have at most two decimal places');
+    if (!clientReferenceIsValid(clientReference)) return failure('', 'ClientReference must be unique, alphanumeric and at most 36 characters');
+    if (!callbackIsHttps(callbackUrl)) return failure('', 'Hubtel callback URL must use HTTPS');
+    const path = '/api/merchants/' + encodeURIComponent(creds.disbursementAccount) + '/send/bank/gh/' + code;
+    const body: Record<string, unknown> = {
+      Amount: amount,
+      BankName: bank.bankName,
+      BankAccountNumber: bank.accountNumber,
+      BankAccountName: bank.accountName || req.recipientName,
+      ClientReference: clientReference,
+      PrimaryCallbackUrl: callbackUrl,
+      Description: req.description.slice(0, 100),
     };
-    const res = await hubtelFetch(SEND_PATH, creds, body);
-    const data = res.json?.data ?? {};
-    if (!res.ok) {
-      return {
-        provider: 'hubtel',
-        ok: false,
-        status: 'failed',
-        providerReference: '',
-        message: res.json?.message || `Hubtel rejected the bank payout (HTTP ${res.status})`,
-        raw: res.json,
-      };
+    const result = await request('smp', path, creds, { method: 'POST', body });
+    const data = result.json?.Data ?? result.json?.data ?? {};
+    if (!responseAccepted(result)) {
+      return failure(transactionId(data, ''), result.json?.Message ?? result.json?.message ?? 'Hubtel rejected the bank payout (HTTP ' + result.status + ')', result.json);
     }
     return {
-      provider: 'hubtel',
-      ok: true,
-      status: mapHubtelStatus(data.status ?? 'queued'),
-      providerReference: String(data.transactionId ?? data.id ?? ''),
-      message: 'Hubtel queued the bank transfer',
-      raw: res.json,
+      provider: 'hubtel', ok: true,
+      status: mapStatus(data.transactionStatus ?? data.status, result.json?.ResponseCode ?? result.json?.responseCode),
+      providerReference: transactionId(data, clientReference),
+      message: result.json?.Message ?? result.json?.message ?? 'Hubtel accepted the bank payout',
+      raw: result.json,
     };
   },
 
-  /** Poll Hubtel for the current status of a transaction. */
-  async verify(kind: 'collection' | 'disbursement', providerReference: string, creds: HubtelCredentials): Promise<ProviderResult> {
-    const family = kind === 'collection' ? 'collect-money' : 'send-money';
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    try {
-      const res = await fetch(
-        `${BASE}/${family}${STATUS_PATH}?clientReference=${encodeURIComponent(providerReference)}`,
-        { headers: { Authorization: basicAuth(creds), Accept: 'application/json' }, signal: controller.signal },
-      );
-      let json: any = null;
-      try { json = await res.json(); } catch { json = null; }
-      const data = json?.data ?? {};
-      if (!res.ok) {
-        // Unreachable/unknown status must never fail a payment — keep polling
-        return { provider: 'hubtel', ok: false, status: 'processing', providerReference, message: 'Hubtel status unavailable — keep polling', raw: json };
-      }
+  async verify(
+    kind: 'collection' | 'disbursement', clientReference: string, creds: HubtelCredentials,
+  ): Promise<ProviderResult> {
+    if (!clientReferenceIsValid(clientReference)) return failure('', 'A valid client reference is required for Hubtel status verification');
+    const service: Service = kind === 'collection' ? 'api-txnstatus' : 'smrsc';
+    const path = kind === 'collection'
+      ? '/transactions/' + encodeURIComponent(creds.collectionAccount) + '/status'
+      : '/api/merchants/' + encodeURIComponent(creds.disbursementAccount) + '/transactions/status';
+    const result = await request(service, path, creds, { query: { clientReference } });
+    const data = result.json?.Data ?? result.json?.data ?? {};
+    if (!responseAccepted(result)) {
       return {
-        provider: 'hubtel',
-        ok: true,
-        status: mapHubtelStatus(data.status),
-        providerReference,
-        message: 'Hubtel status fetched',
-        raw: json,
+        provider: 'hubtel', ok: false, status: 'processing',
+        providerReference: transactionId(data, clientReference),
+        message: 'Hubtel status is not yet verifiable; keep the payment pending',
+        raw: result.json,
       };
-    } catch {
-      return { provider: 'hubtel', ok: false, status: 'processing', providerReference, message: 'Hubtel status request failed — keep polling' };
-    } finally {
-      clearTimeout(timer);
     }
+    const rawStatus = kind === 'collection'
+      ? (data.status ?? data.Status)
+      : (data.transactionStatus ?? data.TransactionStatus ?? data.status);
+    return {
+      provider: 'hubtel', ok: true,
+      status: mapStatus(rawStatus, result.json?.ResponseCode ?? result.json?.responseCode),
+      providerReference: transactionId(data, clientReference),
+      message: 'Hubtel provider status verified',
+      raw: result.json,
+    };
   },
 
   /**
-   * Hubtel posts transaction updates to primaryCallbackUrl. Their
-   * payloads carry the transaction object; we accept when the Basic
-   * header matches (when present) and the payload references an
-   * intent we issued.
+   * Hubtel v1 production callbacks do not define a verifiable signature.
+   * This performs syntax/reference validation only. gateway.ts must verify
+   * the authenticated provider status before updating an intent. Trusted
+   * ingress must also enforce Hubtel's documented source-IP allowlist.
    */
-  verifyWebhook(rawBody: string, headers: Headers, creds: HubtelCredentials): { valid: boolean; reason?: string } {
-    const auth = headers.get('authorization') ?? headers.get('Authorization');
-    if (auth && auth !== basicAuth(creds)) return { valid: false, reason: 'bad credentials' };
+  verifyWebhook(rawBody: string, _headers: Headers, _creds: HubtelCredentials): { valid: boolean; reason?: string } {
     try {
       const body = JSON.parse(rawBody);
-      const ref = body?.data?.clientReference ?? body?.clientReference ?? body?.data?.reference ?? body?.reference;
-      if (typeof ref !== 'string') return { valid: false, reason: 'no reference in payload' };
-      return { valid: true };
+      const data = body?.Data ?? body?.data ?? {};
+      const reference = data.ClientReference ?? data.clientReference ?? body.ClientReference ?? body.clientReference;
+      if (typeof reference !== 'string' || !clientReferenceIsValid(reference)) {
+        return { valid: false, reason: 'missing or invalid Hubtel ClientReference' };
+      }
+      return { valid: true, reason: 'payload parsed; authenticated status re-check required' };
     } catch {
       return { valid: false, reason: 'malformed JSON' };
     }
