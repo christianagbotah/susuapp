@@ -1,0 +1,93 @@
+# Hubtel integration contract (iSusuPro)
+
+Last reviewed: 2026-12-04  
+Provider documentation revision: 27 Nov 2026  
+Status: adapter contract updated; sandbox/live acceptance and NestJS financial integration remain incomplete.
+
+## Credentials and account identifiers
+
+Use the Hubtel payment credentials, not the older SMS Client ID / Client Secret pair:
+
+- `HUBTEL_API_ID`
+- `HUBTEL_API_KEY`
+- `HUBTEL_COLLECTION_ACCOUNT` — collection account used for Receive Money and collection status.
+- `HUBTEL_DISBURSEMENT_ACCOUNT` — prepaid account used for Send Money, bank payouts and payout status.
+- `HUBTEL_MODE=sandbox` or `HUBTEL_MODE=live`
+
+Sandbox API ID and key are available in Workbench → Test keys. Production credentials and account identifiers must be provisioned by Hubtel. Do not place them in source control, local JSON settings, browser storage, or support logs. Use an approved server-side secret store. The application deliberately refuses to activate Hubtel unless the mode and all required values are explicitly configured.
+
+## v1 endpoints
+
+| Operation | Production host/path | Sandbox service path |
+|---|---|---|
+| Receive MoMo | `https://rmp.hubtel.com/merchantaccount/merchants/{collectionAccount}/receive/mobilemoney` | `https://developers.hubtel.com/sandbox/v1/rmp/merchantaccount/merchants/{collectionAccount}/receive/mobilemoney` |
+| Send MoMo | `https://smp.hubtel.com/api/merchants/{disbursementAccount}/send/mobilemoney` | `https://developers.hubtel.com/sandbox/v1/smp/api/merchants/{disbursementAccount}/send/mobilemoney` |
+| Send to bank | `https://smp.hubtel.com/api/merchants/{disbursementAccount}/send/bank/gh/{bankCode}` | `https://developers.hubtel.com/sandbox/v1/smp/api/merchants/{disbursementAccount}/send/bank/gh/{bankCode}` |
+| Collection status | `https://api-txnstatus.hubtel.com/transactions/{collectionAccount}/status?clientReference=...` | `https://developers.hubtel.com/sandbox/v1/api-txnstatus/transactions/{collectionAccount}/status?clientReference=...` |
+| Payout status | `https://smrsc.hubtel.com/api/merchants/{disbursementAccount}/transactions/status?clientReference=...` | `https://developers.hubtel.com/sandbox/v1/smrsc/api/merchants/{disbursementAccount}/transactions/status?clientReference=...` |
+
+All calls use HTTP Basic authentication with API ID as username and API Key as password.
+
+## Request and reconciliation rules
+
+- Amounts are GHS decimal values with at most two decimal places, not pesewas.
+- Phone numbers are sent in international format (for Ghana, `233XXXXXXXXX`).
+- Channel values are `mtn-gh`, `vodafone-gh` (Telecel), and `tigo-gh` (AT Money).
+- Every request must use a unique alphanumeric `ClientReference` of at most 36 characters. Never reuse a reference, including after a timeout.
+- A `0001` response means pending. Do not credit a wallet or post a journal from the initiation response.
+- If the initiation call times out or returns an inconclusive server response, retain a pending/unknown intent and reconcile by the same ClientReference. Never retry with a new reference until the original outcome is resolved.
+- A collection status of `Unpaid` is still pending; `Paid` is success; `Refunded` is a separate terminal refund state.
+- A payout response can remain pending; query the payout status service by ClientReference when the final callback is absent.
+- Compare the provider-confirmed amount and currency with the original intent before settlement.
+
+## Callback security
+
+Hubtel v1 production callbacks do not define a verifiable signature contract. A callback is a notification, not proof of payment:
+
+1. Validate the callback structure and ClientReference.
+2. Match it to a previously persisted intent.
+3. Query the authenticated Hubtel status endpoint using that ClientReference.
+4. Compare provider-confirmed amount, currency and transaction identity.
+5. Apply the settlement exactly once in a database transaction with an immutable audit record.
+6. Enforce Hubtel's documented source-IP allowlist at trusted ingress. Do not trust an arbitrary forwarded-IP header in application code.
+
+Sandbox normal callbacks include `Hubtel-Signature`, but integration-check callbacks do not. Do not treat that sandbox header as a production authentication mechanism.
+
+Hubtel requires production server public IPv4 addresses to be allowlisted for payment, payout and status services. Up to four IPv4 addresses can be registered per service; domain names are not accepted. Confirm the actual static outbound address from the same runtime that makes the requests.
+
+## Sandbox acceptance numbers
+
+Use only against the Hubtel sandbox:
+
+| Number | Expected outcome |
+|---|---|
+| `233240000001` | Customer approves; success callback |
+| `233240000002` | Insufficient funds; failed |
+| `233240000003` | Customer declines; failed |
+| `233240000004` | No response; expires |
+| `233240000005` | Payment succeeds but callback is lost; status reconciliation must find success |
+| `233240000006` | Duplicate callback; settlement must occur once |
+| `233240000007` | Out-of-order late pending callback; success must remain terminal |
+| `233240000008` | Not a mobile-money wallet; request rejected |
+
+## iSusuPro release gates
+
+The updated adapter is not permission to process real funds. Production payment routes remain fail-closed until all of the following exist:
+
+- PostgreSQL-backed payment intents and provider event records (not process-memory maps).
+- Database uniqueness for ClientReference/idempotency and durable webhook deduplication.
+- Authenticated NestJS collection/disbursement endpoints with role and institution checks.
+- Transactional wallet, loan, cash-clearing and general-ledger settlement.
+- Maker-checker approval for disbursements and verified bank-account ownership.
+- Refund/reversal handling and daily provider-to-ledger reconciliation.
+- Sandbox integration checks for success, failure, duplicate callback, late pending callback and lost callback.
+- Approved secret storage, Hubtel production credentials and static IPv4 allowlisting.
+- Physical-device UAT and controlled pilot approval.
+
+Until these gates pass, `src/proxy.ts` must continue to block live payment, KYC and AI routes in production. The legacy Next.js in-memory payment ledger must not be used for production settlement.
+
+## Official references
+
+- https://developers.hubtel.com/docs/testing
+- https://developers.hubtel.com/docs/networking
+- https://developers.hubtel.com/openapi/sandbox-v1.json
