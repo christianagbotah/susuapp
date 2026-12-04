@@ -15,7 +15,7 @@ export interface GatewayStatusClient {
   hubtel: { mode: 'live' | 'simulation'; configured: boolean; masked: string | null; fees: { percent: number; flat: number } };
   paystack: { mode: 'live' | 'simulation'; configured: boolean; masked: string | null; fees: { percent: number; flat: number } };
   activeProvider: PaymentProvider | null;
-  activeMode: 'live' | 'simulation';
+  activeMode: PaymentMode;
   updatedAt?: string;
 }
 
