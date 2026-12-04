@@ -1,0 +1,8 @@
+# Narrow, fingerprint-specific suppression for a prose false positive.
+# The referenced line describes Hubtel authentication/account identifiers and
+# contains no credential value. Do not broaden this allowlist.
+[allowlist]
+description = "Hubtel integration prose false positive in execution backlog"
+fingerprints = [
+  "0e8fc2a17f88791ebd45853498870349bb93fe81:docs/EXECUTION_BACKLOG.md:generic-api-key:845",
+]
