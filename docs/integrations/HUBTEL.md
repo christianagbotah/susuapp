@@ -12,9 +12,9 @@ Use the Hubtel payment credentials, not the older SMS Client ID / Client Secret 
 - `HUBTEL_API_KEY`
 - `HUBTEL_COLLECTION_ACCOUNT` — collection account used for Receive Money and collection status.
 - `HUBTEL_DISBURSEMENT_ACCOUNT` — prepaid account used for Send Money, bank payouts and payout status.
-- `HUBTEL_MODE=sandbox` or `HUBTEL_MODE=live`
+- `HUBTEL_MODE=sandbox` (current supported test mode) or `HUBTEL_MODE=live` (legacy route only under an additional production-only opt-in)
 
-Sandbox API ID and key are available in Workbench → Test keys. Production credentials and account identifiers must be provisioned by Hubtel. Do not place them in source control, local JSON settings, browser storage, or support logs. Use an approved server-side secret store. The application deliberately refuses to activate Hubtel unless the mode and all required values are explicitly configured.
+Sandbox API ID and key are available in Workbench → Test keys. Production credentials and account identifiers must be provisioned by Hubtel. Do not place them in source control, local JSON settings, browser storage, or support logs. Use an approved server-side secret store. The legacy Next.js adapter enables sandbox only when all required values and the mode are explicit. A legacy live mode additionally requires NODE_ENV=production and ISUSU_ENABLE_LEGACY_LIVE_PAYMENTS=1; do not set that flag. The production proxy still blocks all payment routes. Real-money processing must move to the durable, authenticated NestJS payment API before any live enablement.
 
 ## v1 endpoints
 
