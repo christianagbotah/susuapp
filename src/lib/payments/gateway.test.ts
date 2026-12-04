@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { chargeMomo, handleWebhook, verifyIntent } from './gateway';
+import { resolveProvider } from './server-config';
 import { updateIntent } from './ledger';
 
 const originalFetch = globalThis.fetch;
-const envKeys = ['HUBTEL_MODE', 'HUBTEL_API_ID', 'HUBTEL_API_KEY', 'HUBTEL_COLLECTION_ACCOUNT', 'HUBTEL_DISBURSEMENT_ACCOUNT'];
+const envKeys = ['HUBTEL_MODE', 'HUBTEL_API_ID', 'HUBTEL_API_KEY', 'HUBTEL_COLLECTION_ACCOUNT', 'HUBTEL_DISBURSEMENT_ACCOUNT', 'PAYSTACK_MODE', 'PAYSTACK_SECRET_KEY', 'NODE_ENV', 'ISUSU_ENABLE_LEGACY_LIVE_PAYMENTS'];
 const originalEnv = new Map(envKeys.map(key => [key, process.env[key]]));
 let calls: Array<{ url: string; init: RequestInit }> = [];
 let responses: Array<{ body: unknown; status?: number }> = [];
@@ -98,6 +99,24 @@ describe('payment gateway provider reconciliation', () => {
     const repeatedCheck = await verifyIntent(intent.reference);
     expect(repeatedCheck?.status).toBe('processing');
     expect(calls).toHaveLength(2);
+  });
+
+  it('never activates legacy live rails in development or without the explicit production gate', async () => {
+    process.env.NODE_ENV = 'development';
+    process.env.HUBTEL_MODE = 'live';
+    process.env.HUBTEL_API_ID = 'live-id';
+    process.env.HUBTEL_API_KEY = 'live-key';
+    process.env.HUBTEL_COLLECTION_ACCOUNT = '2000000001';
+    process.env.HUBTEL_DISBURSEMENT_ACCOUNT = '2000000002';
+    expect((await resolveProvider('hubtel')).mode).toBe('simulation');
+
+    process.env.PAYSTACK_MODE = 'live';
+    process.env.PAYSTACK_SECRET_KEY = 'sk_live_synthetic';
+    expect((await resolveProvider('paystack')).mode).toBe('simulation');
+
+    process.env.NODE_ENV = 'production';
+    expect((await resolveProvider('hubtel')).mode).toBe('simulation');
+    expect((await resolveProvider('paystack')).mode).toBe('simulation');
   });
 
   it('withholds settlement when the authenticated provider amount differs from the intent', async () => {
