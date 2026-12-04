@@ -293,7 +293,8 @@ export async function handleWebhook(
   if (!verification.ok || verification.status === 'processing' || verification.status === 'pending') {
     return { received: true, matched: true, reason: 'authenticated provider status is not final' };
   }
-  if (!providerAmountMatches(intent, provider, verification.raw)) {
+  if ((verification.status === 'success' || verification.status === 'refunded') &&
+      !providerAmountMatches(intent, provider, verification.raw)) {
     return { received: true, matched: true, reason: 'provider amount did not match the payment intent' };
   }
 
