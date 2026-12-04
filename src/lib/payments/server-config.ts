@@ -89,10 +89,8 @@ function hubtelMode(value: string | undefined): PaymentMode {
   return value === 'live' ? 'live' : value === 'sandbox' ? 'sandbox' : 'simulation';
 }
 function paystackMode(value: string | undefined, secretKey: string): PaymentMode {
-  if (value === 'live') return 'live';
-  if (value === 'sandbox') return 'sandbox';
-  if (secretKey.startsWith('sk_live_')) return 'live';
-  if (secretKey.startsWith('sk_test_')) return 'sandbox';
+  if (value === 'live' && secretKey.startsWith('sk_live_')) return 'live';
+  if (value === 'sandbox' && secretKey.startsWith('sk_test_')) return 'sandbox';
   return 'simulation';
 }
 
