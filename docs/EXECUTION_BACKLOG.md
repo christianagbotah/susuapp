@@ -848,3 +848,9 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Added `docs/integrations/HUBTEL.md` with credentials, endpoint, callback, allowlisting and sandbox acceptance requirements.
 - VPS source checkout at `/opt/isusupro-staging/source` is clean at commit `a641c3e30ecb04ea43d72c538a769d45c91e4b7e`. Exact verification command `bun test src/lib/payments/providers/hubtel.test.ts src/lib/saas/catalog.test.ts` passed: 13 tests, 0 failures. `bun build src/lib/payments/gateway.ts --target=bun` also passed. GitHub Actions release/security/mobile/native/desktop runs for this head are queued, not yet passed.
 - No Hubtel/Paystack credentials were loaded, no provider request was sent to a live or sandbox service, no money moved, and production payment routes remain fail-closed. The in-memory ledger is still not production-ready; durable NestJS payment persistence and sandbox credential acceptance remain mandatory.
+
+
+### 2026-12-04 gateway integration regression extension
+- Added gateway-level synthetic tests for Hubtel collection initiation, five-minute lost-callback status fallback, 30-second provider-check throttling, authenticated callback status re-check, duplicate/out-of-order callback terminal-state protection, and amount mismatch settlement withholding.
+- Exact local CI test command now includes Hubtel adapter, gateway integration and SaaS catalog tests. On VPS source checkout at `4ce9cd0542a8c15055a3ab64736057a262ba3239`: 16 tests passed, 0 failed, 53 assertions; gateway Bun bundle passed.
+- Current GitHub Actions run set for this source head remains queued: release verification 47248848073, commercial security 47248848128, mobile QA 47248848105, native client QA 47248848082, desktop QA 47248847974. Treat these as pending, not passed.
