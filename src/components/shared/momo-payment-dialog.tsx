@@ -66,7 +66,7 @@ const SUCCESS_HEADLINE: Record<MomoPurpose, string> = {
 };
 
 const POLL_INTERVAL_MS = 2000;
-const MAX_POLLS = 30;
+const MAX_POLLS = 150;
 
 export function MomoPaymentDialog({
   open, onOpenChange, purpose, title, subtitle,
@@ -180,6 +180,14 @@ export function MomoPaymentDialog({
       const created = data.intent as PaymentIntent;
       setIntent(created);
       upsertIntent(created);
+      if (created.status === 'success') {
+        if (!settledRef.current) {
+          settledRef.current = true;
+          onSettled(created);
+        }
+        setPhase('success');
+        return;
+      }
       if (created.status === 'failed' || created.status === 'cancelled') {
         setPhase('failed');
         return;
