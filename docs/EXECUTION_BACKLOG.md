@@ -854,3 +854,9 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Added gateway-level synthetic tests for Hubtel collection initiation, five-minute lost-callback status fallback, 30-second provider-check throttling, authenticated callback status re-check, duplicate/out-of-order callback terminal-state protection, and amount mismatch settlement withholding.
 - Exact local CI test command now includes Hubtel adapter, gateway integration and SaaS catalog tests. On VPS source checkout at `4ce9cd0542a8c15055a3ab64736057a262ba3239`: 16 tests passed, 0 failed, 53 assertions; gateway Bun bundle passed.
 - Current GitHub Actions run set for this source head remains queued: release verification 47248848073, commercial security 47248848128, mobile QA 47248848105, native client QA 47248848082, desktop QA 47248847974. Treat these as pending, not passed.
+
+
+### 2026-12-04 payment safety and test completion update
+- Added an additional production-only opt-in for legacy live provider mode. In development, even complete live credentials and a live mode setting resolve to simulation; Paystack mode must also match the key prefix. Production proxy continues to return 503 for payment routes, so the legacy adapter cannot process real funds.
+- Added provider configuration tests covering missing Hubtel environment, required account identifiers, Paystack mode/key mismatch, the production-only legacy live opt-in, and effective provider reporting.
+- Latest local verification on VPS source checkout `/opt/isusupro-staging/source` at commit `6f130d2`: 22 tests passed, 0 failed, 71 assertions across Hubtel adapter, gateway reconciliation, provider config and SaaS catalog suites. Bun gateway bundle build passed. No external provider requests were made.
