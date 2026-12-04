@@ -112,6 +112,7 @@ export interface PaymentIntent {
   metadata?: PaymentMetadata;
   createdAt: string;
   updatedAt: string;
+  lastProviderCheckAt?: string;
   settledAt?: string;
 }
 
