@@ -148,7 +148,9 @@ function mask(secret?: string): string | null {
 export async function getGatewayStatus(): Promise<GatewayStatusResponse> {
   const [hubtel, paystack] = await Promise.all([resolveProvider('hubtel'), resolveProvider('paystack')]);
   const active = await getActiveProvider();
-  const activeResolved = active ? await resolveProvider(active) : null;
+  const effectiveProvider: PaymentProvider = active ??
+    (hubtel.mode !== 'simulation' ? 'hubtel' : paystack.mode !== 'simulation' ? 'paystack' : 'hubtel');
+  const effectiveMode = effectiveProvider === 'hubtel' ? hubtel.mode : paystack.mode;
   return {
     hubtel: {
       mode: hubtel.mode,
@@ -162,8 +164,8 @@ export async function getGatewayStatus(): Promise<GatewayStatusResponse> {
       masked: mask(paystack.credentials.secretKey),
       fees: paystack.fees,
     },
-    activeProvider: active,
-    activeMode: activeResolved ? activeResolved.mode : 'simulation',
+    activeProvider: effectiveProvider,
+    activeMode: effectiveMode,
     updatedAt: new Date().toISOString(),
   };
 }
