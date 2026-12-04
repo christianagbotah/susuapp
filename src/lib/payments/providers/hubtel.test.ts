@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { expect } from '../test-expect';
 import { hubtelAdapter, type HubtelCredentials } from './hubtel';
 
 const credentials: HubtelCredentials = {

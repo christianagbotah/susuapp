@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { expect } from './test-expect';
 import { getGatewayStatus, resolveProvider } from './server-config';
 
 const keys = [
@@ -7,6 +8,7 @@ const keys = [
   'PAYSTACK_PUBLIC_KEY', 'ACTIVE_PAYMENT_PROVIDER', 'NODE_ENV', 'ISUSU_ENABLE_LEGACY_LIVE_PAYMENTS',
 ];
 const original = new Map(keys.map(key => [key, process.env[key]]));
+function setEnv(key: string, value: string) { (process.env as Record<string, string | undefined>)[key] = value; }
 
 beforeEach(() => {
   for (const key of keys) delete process.env[key];
@@ -60,7 +62,7 @@ describe('server-side payment provider mode gates', () => {
     expect((await resolveProvider('hubtel')).mode).toBe('simulation');
     expect((await resolveProvider('paystack')).mode).toBe('simulation');
 
-    process.env.NODE_ENV = 'production';
+    setEnv('NODE_ENV', 'production');
     process.env.ISUSU_ENABLE_LEGACY_LIVE_PAYMENTS = '1';
     expect((await resolveProvider('hubtel')).mode).toBe('live');
     expect((await resolveProvider('paystack')).mode).toBe('live');

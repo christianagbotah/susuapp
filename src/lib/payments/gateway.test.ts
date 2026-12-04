@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { expect } from './test-expect';
 import { chargeMomo, handleWebhook, verifyIntent } from './gateway';
 import { resolveProvider } from './server-config';
 import { updateIntent } from './ledger';
@@ -9,6 +10,7 @@ const originalEnv = new Map(envKeys.map(key => [key, process.env[key]]));
 let calls: Array<{ url: string; init: RequestInit }> = [];
 let responses: Array<{ body: unknown; status?: number }> = [];
 
+function setEnv(key: string, value: string) { (process.env as Record<string, string | undefined>)[key] = value; }
 function setupSandbox() {
   process.env.HUBTEL_MODE = 'sandbox';
   process.env.HUBTEL_API_ID = 'sandbox-api-id';
@@ -102,7 +104,7 @@ describe('payment gateway provider reconciliation', () => {
   });
 
   it('never activates legacy live rails in development or without the explicit production gate', async () => {
-    process.env.NODE_ENV = 'development';
+    setEnv('NODE_ENV', 'development');
     process.env.HUBTEL_MODE = 'live';
     process.env.HUBTEL_API_ID = 'live-id';
     process.env.HUBTEL_API_KEY = 'live-key';
@@ -114,7 +116,7 @@ describe('payment gateway provider reconciliation', () => {
     process.env.PAYSTACK_SECRET_KEY = 'sk_live_synthetic';
     expect((await resolveProvider('paystack')).mode).toBe('simulation');
 
-    process.env.NODE_ENV = 'production';
+    setEnv('NODE_ENV', 'production');
     expect((await resolveProvider('hubtel')).mode).toBe('simulation');
     expect((await resolveProvider('paystack')).mode).toBe('simulation');
   });
