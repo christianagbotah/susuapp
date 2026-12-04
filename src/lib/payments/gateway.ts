@@ -162,7 +162,7 @@ export async function disburse(
   createIntent(intent);
 
   let result: ProviderResult;
-  if (picked.mode === 'live') {
+  if (picked.mode !== 'simulation') {
     const cb = callbackUrl(options.origin, picked.provider);
     const resolved = await resolveProvider(picked.provider);
     if (picked.provider === 'hubtel') {
