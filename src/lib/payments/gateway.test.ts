@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { chargeMomo, handleWebhook, verifyIntent } from './gateway';
+import { updateIntent } from './ledger';
 
 const originalFetch = globalThis.fetch;
 const envKeys = ['HUBTEL_MODE', 'HUBTEL_API_ID', 'HUBTEL_API_KEY', 'HUBTEL_COLLECTION_ACCOUNT', 'HUBTEL_DISBURSEMENT_ACCOUNT'];
@@ -77,6 +78,25 @@ describe('payment gateway provider reconciliation', () => {
 
     const duplicate = await handleWebhook('hubtel', collectionCallback(intent.reference), new Headers());
     expect(duplicate.reason).toBe('intent already terminal');
+    const latePending = JSON.stringify({ ResponseCode: '0001', Data: { ClientReference: intent.reference, Status: 'Unpaid' } });
+    const outOfOrder = await handleWebhook('hubtel', latePending, new Headers());
+    expect(outOfOrder.reason).toBe('intent already terminal');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('uses the five-minute lost-callback status fallback and rate-limits repeated checks', async () => {
+    mockResponses(
+      { body: { ResponseCode: '0001', Data: { TransactionId: 'hubtel-tx-3' } } },
+      { body: { ResponseCode: '0000', Data: { Status: 'Unpaid', TransactionId: 'hubtel-tx-3', Amount: 10.25 } } },
+    );
+    const intent = await chargeMomo(request, { provider: 'hubtel', origin: 'https://staging.example.test' });
+    updateIntent(intent.reference, { createdAt: new Date(Date.now() - 6 * 60_000).toISOString() });
+    const firstCheck = await verifyIntent(intent.reference);
+    expect(firstCheck?.status).toBe('processing');
+    expect(firstCheck?.lastProviderCheckAt).toBeDefined();
+    expect(calls).toHaveLength(2);
+    const repeatedCheck = await verifyIntent(intent.reference);
+    expect(repeatedCheck?.status).toBe('processing');
     expect(calls).toHaveLength(2);
   });
 
