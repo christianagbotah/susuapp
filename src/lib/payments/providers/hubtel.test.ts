@@ -75,6 +75,21 @@ describe('Hubtel v1 adapter contract', () => {
     expect(result.status).toBe('processing');
   });
 
+  it('keeps a network timeout pending with the original ClientReference for reconciliation', async () => {
+    globalThis.fetch = (async () => { throw new Error('simulated network timeout'); }) as typeof fetch;
+    const result = await hubtelAdapter.chargeMomo(request, credentials, 'https://staging.example.test/callback', 'ISUABC123');
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe('processing');
+    expect(result.providerReference).toBe('ISUABC123');
+    expect(result.message).toContain('same ClientReference');
+  });
+
+  it('does not treat an initiation ResponseCode 0000 without a final status as paid', async () => {
+    mockResponse({ ResponseCode: '0000', Data: { TransactionId: 'hubtel-tx-1' } });
+    const result = await hubtelAdapter.chargeMomo(request, credentials, 'https://staging.example.test/callback', 'ISUABC123');
+    expect(result.status).toBe('processing');
+  });
+
   it('maps supported GhIPSS bank names to Hubtel bank codes', async () => {
     mockResponse({ ResponseCode: '0001', Data: { TransactionId: 'hubtel-bank-1' } });
     const payout = {
