@@ -802,3 +802,13 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 
 ### Database-level payroll journal evidence
 - [x] Additive PostgreSQL guard requires exact source journal reference, reviewer, end-of-service-month timestamp, bounded one-sided canonical expense/liability lines and reconciled amounts before an accrual becomes posted. Truncation is denied in addition to existing update/delete evidence protection. Existing closed-period controls remain independent. Disposable CI SQL regression now checks linked journal, mutation/delete/truncate denial and nonexistent journal rejection; web history tests included in hosted suite. Actual hosted migration/SQL acceptance pending. No live database modifications.
+
+
+### 2026-12-04 verified hardening checkpoint
+- Active implementation branch: `hardening/release-foundation-20261129`, head `3d1399d36ca7b5e4afbd03d65d919a161f41381e`. It contains the NestJS domain API, PostgreSQL migration set, payroll accrual history, control plane, and native client work. The default `main` branch was still at the earlier scaffold baseline when reconciled; do not deploy from `main` or assume branch changes are in production.
+- Draft PR #2 already exists: https://github.com/christianagbotah/susuapp/pull/2. It is not merged and GitHub reports merge conflicts because main has two newer documentation commits. Keep draft until documentation conflicts are resolved and complete diff is reviewed.
+- Pull-request verification run 47212929980 passed all jobs: SQLite API/domain, PostgreSQL 16 domain, versioned PostgreSQL migration application, SQL mutation-denial regression, PostgreSQL backup/restore, SQLite-to-PostgreSQL synthetic transfer, post-transfer domain regression, tenant boundary, control-plane registry, web build/typecheck/browser regression, and runtime packaging.
+- Commercial security run 47212929730 passed dependency audit and tracked-history secret scan.
+- Native mobile binaries run 47212929223 passed Android QA APK build/signature verification and unsigned iOS archive packaging. iOS output is explicitly unsigned and not installable without signing.
+- Independent native client QA run 47212929512 passed typecheck, tests and export. Desktop QA run 47212929022 passed Windows NSIS and macOS DMG builds and Rust tests.
+- These are CI/QA artifacts only. They do not constitute VPS deployment, production database cutover, live payment authorization, physical-device UAT, Apple signing, regulatory approval or pilot readiness.
