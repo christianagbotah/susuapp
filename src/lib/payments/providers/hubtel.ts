@@ -137,6 +137,20 @@ function responseAccepted(result: RequestResult): boolean {
   return code === '0000' || code === '0001' || code === 'SUCCESS';
 }
 
+function inconclusive(result: RequestResult): boolean {
+  const code = String(result.json?.ResponseCode ?? result.json?.responseCode ?? '').toUpperCase();
+  const known = ['0000', '0001', 'SUCCESS', '2001', '4000', '4070', '4075', '4101', '4103'];
+  return result.status === 0 || result.status === 408 || result.status === 429 || result.status >= 500 ||
+    (result.ok && !known.includes(code));
+}
+function pendingUnknown(reference: string, result: RequestResult): ProviderResult {
+  return {
+    provider: 'hubtel', ok: false, status: 'processing', providerReference: reference,
+    message: 'Hubtel response was inconclusive; reconcile by the same ClientReference before retrying',
+    raw: result.json,
+  };
+}
+
 function failure(providerReference: string, message: string, raw?: unknown): ProviderResult {
   return { provider: 'hubtel', ok: false, status: 'failed', providerReference, message, raw };
 }
@@ -179,9 +193,12 @@ export const hubtelAdapter = {
     const result = await request('rmp', path, creds, { method: 'POST', body });
     const data = result.json?.Data ?? result.json?.data ?? {};
     if (!responseAccepted(result)) {
+      if (inconclusive(result)) return pendingUnknown(clientReference, result);
       return failure(transactionId(data, ''), result.json?.Message ?? result.json?.message ?? 'Hubtel rejected the collection (HTTP ' + result.status + ')', result.json);
     }
-    const status = mapStatus(data.Status ?? data.status, result.json?.ResponseCode ?? result.json?.responseCode);
+    const rawStatus = data.Status ?? data.status;
+    const mapped = mapStatus(rawStatus, result.json?.ResponseCode ?? result.json?.responseCode);
+    const status = mapped === 'success' && !rawStatus ? 'processing' : mapped;
     return {
       provider: 'hubtel', ok: true, status,
       providerReference: transactionId(data, clientReference),
@@ -212,11 +229,14 @@ export const hubtelAdapter = {
     const result = await request('smp', path, creds, { method: 'POST', body });
     const data = result.json?.Data ?? result.json?.data ?? {};
     if (!responseAccepted(result)) {
+      if (inconclusive(result)) return pendingUnknown(clientReference, result);
       return failure(transactionId(data, ''), result.json?.Message ?? result.json?.message ?? 'Hubtel rejected the MoMo payout (HTTP ' + result.status + ')', result.json);
     }
+    const rawStatus = data.transactionStatus ?? data.status;
+    const mapped = mapStatus(rawStatus, result.json?.ResponseCode ?? result.json?.responseCode);
     return {
       provider: 'hubtel', ok: true,
-      status: mapStatus(data.transactionStatus ?? data.status, result.json?.ResponseCode ?? result.json?.responseCode),
+      status: mapped === 'success' && !rawStatus ? 'processing' : mapped,
       providerReference: transactionId(data, clientReference),
       message: result.json?.Message ?? result.json?.message ?? 'Hubtel accepted the MoMo payout',
       raw: result.json,
@@ -246,11 +266,14 @@ export const hubtelAdapter = {
     const result = await request('smp', path, creds, { method: 'POST', body });
     const data = result.json?.Data ?? result.json?.data ?? {};
     if (!responseAccepted(result)) {
+      if (inconclusive(result)) return pendingUnknown(clientReference, result);
       return failure(transactionId(data, ''), result.json?.Message ?? result.json?.message ?? 'Hubtel rejected the bank payout (HTTP ' + result.status + ')', result.json);
     }
+    const rawStatus = data.transactionStatus ?? data.status;
+    const mapped = mapStatus(rawStatus, result.json?.ResponseCode ?? result.json?.responseCode);
     return {
       provider: 'hubtel', ok: true,
-      status: mapStatus(data.transactionStatus ?? data.status, result.json?.ResponseCode ?? result.json?.responseCode),
+      status: mapped === 'success' && !rawStatus ? 'processing' : mapped,
       providerReference: transactionId(data, clientReference),
       message: result.json?.Message ?? result.json?.message ?? 'Hubtel accepted the bank payout',
       raw: result.json,
