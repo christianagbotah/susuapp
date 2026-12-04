@@ -812,3 +812,12 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Native mobile binaries run 47212929223 passed Android QA APK build/signature verification and unsigned iOS archive packaging. iOS output is explicitly unsigned and not installable without signing.
 - Independent native client QA run 47212929512 passed typecheck, tests and export. Desktop QA run 47212929022 passed Windows NSIS and macOS DMG builds and Rust tests.
 - These are CI/QA artifacts only. They do not constitute VPS deployment, production database cutover, live payment authorization, physical-device UAT, Apple signing, regulatory approval or pilot readiness.
+
+
+### 2026-12-04 VPS staging artifact and smoke-test checkpoint
+- Downloaded CI run 47212929980 artifacts to `/opt/isusupro-staging/artifacts/ci-47212929980`. Independently verified SHA-256 manifests for web and PostgreSQL API runtime archives; both matched.
+- Extracted immutable web runtime to `/opt/isusupro-staging/releases/ci-47212929980/web` and PostgreSQL API runtime to `/opt/isusupro-staging/releases/ci-47212929980/api`. No existing release directory was replaced.
+- Started web runtime on loopback only at `127.0.0.1:3339` with a temporary SQLite path and explicit preview mode. Local smoke checks: `/` HTTP 200 (14,438 bytes); `/manual` HTTP 200 (42,933 bytes). This is not public deployment and the API is not attached.
+- PostgreSQL API artifact is staged and manifest identifies PostgreSQL runtime. Runtime startup requires a dedicated database `isusupro_<instance>`, a separate migration owner, and a least-privilege app role; the production startup guard rejects shared/superuser connections. No credentials or DB were created and no shared database cluster was modified. An empty isolated PG18 test cluster was initialized for feasibility, then stopped before role/database provisioning.
+- Nginx investigation: current commercial preview vhost is explicitly pinned to `isusupro.lightworldtech.com` and rejects mismatched Host or TLS SNI with HTTP 421. No `isusu-origin.lightworldtech.com` server block exists in active Nginx config. This explains the 421; no Nginx/DNS changes were made.
+- Existing public demo remains separate from the loopback staging runtime. Do not switch traffic or expose port 3339 until API/database, TLS, access controls and rollback are accepted.
