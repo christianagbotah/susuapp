@@ -192,25 +192,48 @@ export async function disburse(
 /* VERIFICATION (polling)                                              */
 /* ------------------------------------------------------------------ */
 
+function providerAmountMatches(intent: PaymentIntent, provider: PaymentProvider, raw: unknown): boolean {
+  const data = (raw as any)?.Data ?? (raw as any)?.data ?? {};
+  const amount = provider === 'hubtel' ? (data.Amount ?? data.amount) : data.amount;
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return false;
+  const pesewas = provider === 'hubtel' ? Math.round(amount * 100) : Math.round(amount);
+  return pesewas === Math.round(intent.amount * 100);
+}
+
 export async function verifyIntent(reference: string): Promise<PaymentIntent | null> {
   const intent = getByReferenceSafe(reference);
   if (!intent) return null;
+  if (intent.mode === 'simulation' || !['pending', 'processing'].includes(intent.status)) return intent;
 
-  // Terminal states never change; pending/processing in live mode → ask the provider
-  if (intent.mode !== 'simulation' && (intent.status === 'pending' || intent.status === 'processing')) {
-    const resolved = await resolveProvider(intent.provider);
-    let result: ProviderResult | null = null;
-    if (intent.provider === 'hubtel') {
-      result = await hubtelAdapter.verify(intent.direction, intent.reference, resolved.credentials as unknown as HubtelCredentials);
-    } else {
-      if (!intent.providerReference) return intent;
-      result = await paystackAdapter.verify(intent.direction, intent.providerReference, resolved.credentials as unknown as PaystackCredentials);
-    }
-    if (result.status !== intent.status) {
-      return updateIntent(reference, { status: result.status, message: result.message });
-    }
+  const now = Date.now();
+  const createdAt = Date.parse(intent.createdAt);
+  const minAgeMs = intent.provider === 'hubtel' ? 5 * 60_000 : 30_000;
+  const minIntervalMs = 30_000;
+  const lastCheck = intent.lastProviderCheckAt ? Date.parse(intent.lastProviderCheckAt) : NaN;
+  if (Number.isFinite(createdAt) && now - createdAt < minAgeMs) return intent;
+  if (Number.isFinite(lastCheck) && now - lastCheck < minIntervalMs) return intent;
+
+  const resolved = await resolveProvider(intent.provider);
+  let result: ProviderResult;
+  if (intent.provider === 'hubtel') {
+    result = await hubtelAdapter.verify(intent.direction, intent.reference, resolved.credentials as unknown as HubtelCredentials);
+  } else {
+    if (!intent.providerReference) return updateIntent(reference, { lastProviderCheckAt: new Date(now).toISOString() }) ?? intent;
+    result = await paystackAdapter.verify(intent.direction, intent.providerReference, resolved.credentials as unknown as PaystackCredentials);
   }
-  return intent;
+
+  let status = result.ok ? result.status : 'processing';
+  let message = result.message;
+  if (result.ok && (status === 'success' || status === 'refunded') && !providerAmountMatches(intent, intent.provider, result.raw)) {
+    status = 'processing';
+    message = 'Provider status amount did not match the intent; settlement withheld';
+  }
+  return updateIntent(reference, {
+    providerReference: result.providerReference || intent.providerReference,
+    status,
+    message,
+    lastProviderCheckAt: new Date(now).toISOString(),
+  }) ?? intent;
 }
 
 function getByReferenceSafe(reference: string): PaymentIntent | null {
@@ -270,16 +293,8 @@ export async function handleWebhook(
   if (!verification.ok || verification.status === 'processing' || verification.status === 'pending') {
     return { received: true, matched: true, reason: 'authenticated provider status is not final' };
   }
-  const verifiedData = (verification.raw as any)?.Data ?? (verification.raw as any)?.data ?? {};
-  const rawAmount = provider === 'hubtel'
-    ? (verifiedData.Amount ?? verifiedData.amount)
-    : verifiedData.amount;
-  if (typeof rawAmount !== 'number' || !Number.isFinite(rawAmount)) {
-    return { received: true, matched: true, reason: 'provider status did not include a verifiable amount' };
-  }
-  const verifiedPesewas = provider === 'hubtel' ? Math.round(rawAmount * 100) : Math.round(rawAmount);
-  if (verifiedPesewas !== Math.round(intent.amount * 100)) {
-    return { received: true, matched: true, reason: 'provider amount does not match the payment intent' };
+  if (!providerAmountMatches(intent, provider, verification.raw)) {
+    return { received: true, matched: true, reason: 'provider amount did not match the payment intent' };
   }
 
   updateIntent(intent.reference, {
