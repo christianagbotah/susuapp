@@ -34,7 +34,7 @@ export function updateIntent(
   const current = intents.get(reference);
   if (!current) return null;
   const next: PaymentIntent = { ...current, ...patch, updatedAt: new Date().toISOString() };
-  if (patch.status === 'success' || patch.status === 'failed' || patch.status === 'cancelled') {
+  if (patch.status === 'success' || patch.status === 'failed' || patch.status === 'cancelled' || patch.status === 'refunded') {
     next.settledAt = next.settledAt ?? new Date().toISOString();
   }
   intents.set(reference, next);
