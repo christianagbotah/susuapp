@@ -1,4 +1,8 @@
 name: Independent mobile QA binaries
+
+concurrency:
+  group: isusupro-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 on:
   pull_request:
     paths: ['apps/mobile-native/**','.github/workflows/native-mobile-binaries.yml']

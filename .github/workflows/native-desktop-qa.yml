@@ -1,4 +1,8 @@
 name: Independent desktop client QA
+
+concurrency:
+  group: isusupro-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 on:
   pull_request:
     paths: ['apps/desktop-native/**','apps/mobile-native/src/api.ts','.github/workflows/native-desktop-qa.yml']
