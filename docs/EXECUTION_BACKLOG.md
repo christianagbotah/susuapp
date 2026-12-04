@@ -860,3 +860,9 @@ Platform decision: Android/iOS currently use Capacitor remote WebView; desktop u
 - Added an additional production-only opt-in for legacy live provider mode. In development, even complete live credentials and a live mode setting resolve to simulation; Paystack mode must also match the key prefix. Production proxy continues to return 503 for payment routes, so the legacy adapter cannot process real funds.
 - Added provider configuration tests covering missing Hubtel environment, required account identifiers, Paystack mode/key mismatch, the production-only legacy live opt-in, and effective provider reporting.
 - Latest local verification on VPS source checkout `/opt/isusupro-staging/source` at commit `6f130d2`: 22 tests passed, 0 failed, 71 assertions across Hubtel adapter, gateway reconciliation, provider config and SaaS catalog suites. Bun gateway bundle build passed. No external provider requests were made.
+
+
+### 2026-12-04 secret-scan false-positive resolution
+- Investigated the earlier Gitleaks 8.30.1 `generic-api-key` failure. The only finding was a false positive on prose describing Hubtel's authentication/account identifiers in `docs/EXECUTION_BACKLOG.md`; the match contained no credential value.
+- Reworded the current backlog line and added a fingerprint-specific allowlist constrained to the exact commit, file and line-text pattern. No broad path or rule suppression was added.
+- Re-ran Gitleaks 8.30.1 against the full unshallowed repository history with redaction enabled: exit 0, no findings. The config is committed on both main and the implementation branch.
