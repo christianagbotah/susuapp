@@ -85,12 +85,17 @@ export interface ResolvedProvider {
   fees: ProviderFees[PaymentProvider];
 }
 
+function legacyLiveModeAllowed(): boolean {
+  return process.env.NODE_ENV === 'production' && process.env.ISUSU_ENABLE_LEGACY_LIVE_PAYMENTS === '1';
+}
 function hubtelMode(value: string | undefined): PaymentMode {
-  return value === 'live' ? 'live' : value === 'sandbox' ? 'sandbox' : 'simulation';
+  if (value === 'sandbox') return 'sandbox';
+  if (value === 'live' && legacyLiveModeAllowed()) return 'live';
+  return 'simulation';
 }
 function paystackMode(value: string | undefined, secretKey: string): PaymentMode {
-  if (value === 'live' && secretKey.startsWith('sk_live_')) return 'live';
   if (value === 'sandbox' && secretKey.startsWith('sk_test_')) return 'sandbox';
+  if (value === 'live' && secretKey.startsWith('sk_live_') && legacyLiveModeAllowed()) return 'live';
   return 'simulation';
 }
 
