@@ -5,7 +5,7 @@ Repository: christianagbotah/susuapp
 Active implementation branch: hardening/release-foundation-20261129
 Application source commit covered by CI: 3d1399d36ca7b5e4afbd03d65d919a161f41381e
 Draft integration PR: https://github.com/christianagbotah/susuapp/pull/2
-Current PR status: open, draft, mergeable; 292 commits, 509 changed files. Keep draft for full diff review.
+PR #2: open, draft, mergeable; 292 commits and 509 changed files. Full review remains mandatory.
 
 ## Verified CI evidence
 - Release verification run 47212929980: all jobs passed.
@@ -19,27 +19,32 @@ Current PR status: open, draft, mergeable; 292 commits, 509 changed files. Keep 
 
 ## Source/branch integrity
 - Advanced implementation is on `hardening/release-foundation-20261129`; default branch main was the earlier scaffold baseline.
-- Draft PR #2 is now mergeable after synchronizing the backlog/checkpoint docs on main and implementation branch. It is still 292 commits / 509 files with a large diff; do not merge automatically. Full diff review and required reviewer acceptance remain.
-- Latest application source commit includes payroll accrual journal identity/amount/classification guard and truncate denial migration; PostgreSQL migration and SQL regression passed in CI.
+- PR #2 is mergeable after synchronizing docs but remains draft. Its 292 commits / 509 changed files require full diff review; no automatic merge.
+- Latest application source includes payroll accrual journal identity/amount/classification guard and truncate denial migration; PostgreSQL migration and SQL regression passed in CI.
 - Public repository: never commit credentials, customer data or sensitive VPS findings.
 
-## Verified VPS artifacts and local runtime
-- Web, PostgreSQL API, and SQLite API CI artifacts from run 47212929980 were downloaded to `/opt/isusupro-staging/artifacts/ci-47212929980`; all corresponding SHA-256 manifests verified.
-- Extracted immutable runtime copies under `/opt/isusupro-staging/releases/ci-47212929980`. The existing `/var/lib/isusupro-preview/preview.db` was not replaced; its checksum differs from the CI fixture.
+## VPS staging
+- Web, PostgreSQL API and SQLite API artifacts from CI run 47212929980 were downloaded and SHA-256 verified; extracted under immutable versioned paths in `/opt/isusupro-staging/releases/ci-47212929980`.
 - Web runtime: loopback-only `127.0.0.1:3339`, home and manual HTTP 200.
-- API runtime: loopback-only `127.0.0.1:4000`, development mode against a copied synthetic CI SQLite fixture. API health through the Next.js proxy returned HTTP 200 and database reachable; unauthenticated profile and susu-group endpoints returned HTTP 401.
-- AlmaLinux 9.9 / OpenSSL 3.5.9 initially caused Prisma to select an unavailable `rhel-openssl-1.0.x` engine. Setting `PRISMA_QUERY_ENGINE_LIBRARY` to the bundled `libquery_engine-rhel-openssl-3.0.x.so.node` fixed API startup. Both SQLite and PostgreSQL artifacts contain this RHEL OpenSSL 3 engine. Add the explicit path (through the immutable release's current symlink) to the future service environment.
-- PostgreSQL API artifact is staged but not activated. Production startup guard requires a dedicated per-instance database and least-privilege app role; no shared database cluster was modified. The isolated PG18 feasibility cluster was stopped before role/database provisioning.
-- Nginx commercial preview vhost pins `isusupro.lightworldtech.com` and deliberately returns 421 for mismatched Host/SNI. There is no active Nginx server block for `isusu-origin.lightworldtech.com`. No DNS or Nginx changes were made.
-- Existing public storefront/demo remains separate from loopback staging. Neither staging listener is publicly routed.
+- API runtime: loopback-only `127.0.0.1:4000`, development mode against a copied synthetic CI SQLite fixture. Next.js proxy health HTTP 200/database reachable; unauthenticated profile and susu-group endpoints HTTP 401.
+- AlmaLinux 9.9 / OpenSSL 3.5.9 requires explicit `PRISMA_QUERY_ENGINE_LIBRARY` pointing to the bundled `libquery_engine-rhel-openssl-3.0.x.so.node`; without it Prisma selected unavailable `rhel-openssl-1.0.x`.
+- Existing `/var/lib/isusupro-preview/preview.db` checksum differs from CI fixture and was preserved. PostgreSQL runtime is staged but not activated because a dedicated DB/migrator/app role provisioning path is not yet available. No shared database was modified.
+- Nginx commercial preview vhost pins `isusupro.lightworldtech.com`; `isusu-origin.lightworldtech.com` has no active server block and mismatched Host/SNI is rejected with 421. No DNS/Nginx changes made.
+- No public traffic points to either staging listener.
+
+## Payment / regulated-feature findings
+- Hubtel and Paystack adapters are currently in the Next.js layer. Payment intents and webhook events use process-memory maps, so records disappear on restart and there is no durable webhook dedupe.
+- Payment endpoints do not independently enforce NestJS role guards. Production `src/proxy.ts` blocks `/api/payments`, `/api/kyc` and `/api/ai` with 503; payment config endpoint also returns 503. Keep these gates until secure server-side replacements are implemented.
+- Legacy payment configuration can write credentials to a local JSON file; this is not approved production secret storage. No provider credentials were loaded or used.
+- Required payment work: durable PostgreSQL intents/events, idempotency, role-guarded NestJS endpoints, verified callbacks + provider re-check, transactional wallet/loan/GL settlement, audit, refunds/reversals, maker-checker disbursement, provider sandbox acceptance and web/native integration.
+- Local `GET /api/payments/config` returned HTTP 503 as designed. No payment request or real money movement occurred.
 
 ## Next actions
-1. Complete full PR #2 review (292 commits / 509 files), especially backend financial mutation controls, native app API wiring, and removed local/demo fallbacks. Preserve fail-closed money controls.
-2. Establish an authorized isolated PostgreSQL staging provisioning path; do not use another application's PostgreSQL cluster or credentials.
-3. Apply migrations with a dedicated migrator role; grant only table DML to the runtime role and prove the PostgreSQL startup boundary.
-4. Start the PostgreSQL API on loopback, run synthetic domain regressions, and connect the staged web runtime to it.
-5. Define the intended purpose and Host/SNI mapping for `isusu-origin.lightworldtech.com` before any Nginx or DNS changes.
-6. Complete physical Android pilot-device acceptance, Apple signing, provider contract validation, Ghana regulatory review, backup/restore operations and institution isolation before a limited real-customer pilot.
+1. Full review PR #2, including payment/KYC/AI fail-closed gates and all 509 changed files.
+2. Implement durable, authenticated NestJS payment intents and provider-event dedupe; keep legacy Next.js routes disabled until migrated.
+3. Obtain a safe isolated PostgreSQL staging DB/role provisioning path; run the PostgreSQL runtime under its least-privilege app role.
+4. Add provider sandbox credentials through an approved secret store, then complete Hubtel/Paystack callback, settlement, reconciliation, refund and maker-checker tests.
+5. Complete physical Android UAT, Apple signing, Ghana regulatory review, backup/restore and tenant isolation before limited pilot.
 
 ## Deployment status
-No production deployment, production database migration, live payment, real customer data import or external DNS/Nginx change was performed. The currently running API/web pair is loopback-only, development-mode, and backed by synthetic SQLite data. CI success is not production certification.
+No production deployment, production DB migration, live payment, customer data import or external DNS/Nginx change. Running API/web pair is loopback-only, development-mode and backed by synthetic SQLite data. CI success is not production certification.
