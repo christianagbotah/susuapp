@@ -57,7 +57,7 @@ interface MomoPaymentDialogProps {
   onSettled: (intent: PaymentIntent) => void;
 }
 
-type Phase = 'form' | 'processing' | 'success' | 'failed' | 'timeout';
+type Phase = 'form' | 'processing' | 'success' | 'failed' | 'refunded' | 'timeout';
 
 const SUCCESS_HEADLINE: Record<MomoPurpose, string> = {
   wallet_deposit: 'Wallet top-up confirmed',
@@ -180,8 +180,12 @@ export function MomoPaymentDialog({
       const created = data.intent as PaymentIntent;
       setIntent(created);
       upsertIntent(created);
-      if (created.status === 'failed') {
+      if (created.status === 'failed' || created.status === 'cancelled') {
         setPhase('failed');
+        return;
+      }
+      if (created.status === 'refunded') {
+        setPhase('refunded');
         return;
       }
       setPhase('processing');
@@ -226,6 +230,11 @@ export function MomoPaymentDialog({
             onSettled(current);
           }
           setPhase('success');
+        } else if (current.status === 'refunded') {
+          if (pollRef.current) clearInterval(pollRef.current);
+          if (tickRef.current) clearInterval(tickRef.current);
+          upsertIntent(current);
+          setPhase('refunded');
         } else if (current.status === 'failed' || current.status === 'cancelled') {
           if (pollRef.current) clearInterval(pollRef.current);
           if (tickRef.current) clearInterval(tickRef.current);
@@ -465,6 +474,20 @@ export function MomoPaymentDialog({
           )}
 
           {/* ══════════════ FAILED / TIMEOUT ══════════════ */}
+          {phase === 'refunded' && intent && (
+            <motion.div key="refunded" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-4 py-2 text-center">
+              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                <RefreshCw className="h-10 w-10" />
+              </div>
+              <p className="text-lg font-bold">Payment refunded</p>
+              <p className="text-sm text-muted-foreground">The payment provider confirms this transaction was refunded. It has not been counted as a successful contribution.</p>
+              <div className="rounded-xl border bg-muted/40 p-3 text-left text-xs space-y-1">
+                <div className="flex justify-between"><span className="text-muted-foreground">Reference</span><span className="font-mono">{intent.reference}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Amount</span><span className="font-semibold">{formatGHS(intent.total)}</span></div>
+              </div>
+              <Button className="w-full h-11 font-semibold" onClick={() => onOpenChange(false)}>Close</Button>
+            </motion.div>
+          )}
           {(phase === 'failed' || phase === 'timeout') && intent && (
             <motion.div key="failed" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-4 py-2 text-center">
               <div className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full ${phase === 'failed' ? 'bg-red-100 dark:bg-red-900/40' : 'bg-amber-100 dark:bg-amber-900/40'}`}>
