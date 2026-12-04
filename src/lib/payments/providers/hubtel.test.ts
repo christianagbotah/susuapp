@@ -102,6 +102,13 @@ describe('Hubtel v1 adapter contract', () => {
     expect(result.status).toBe('refunded');
   });
 
+  it('keeps an Unpaid collection pending even when the status endpoint response code is 0000', async () => {
+    mockResponse({ responseCode: '0000', data: { status: 'Unpaid', transactionId: 'hubtel-tx-1', amount: 10.25 } });
+    const result = await hubtelAdapter.verify('collection', 'ISUABC123', credentials);
+    expect(result.ok).toBe(true);
+    expect(result.status).toBe('processing');
+  });
+
   it('reconciles payouts through the separate send-money status service', async () => {
     mockResponse({ ResponseCode: 'success', Data: { transactionStatus: 'success', TransactionId: 'hubtel-payout-1', Amount: 75 } });
     const result = await hubtelAdapter.verify('disbursement', 'ISUPAY123', credentials);
