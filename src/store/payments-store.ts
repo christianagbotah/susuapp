@@ -12,7 +12,7 @@ import { persist } from 'zustand/middleware';
 import type { PaymentIntent, PaymentProvider } from '@/lib/payments/types';
 
 export interface GatewayStatusClient {
-  hubtel: { mode: 'live' | 'simulation'; configured: boolean; masked: string | null; fees: { percent: number; flat: number } };
+  hubtel: { mode: PaymentMode; configured: boolean; masked: string | null; fees: { percent: number; flat: number } };
   paystack: { mode: 'live' | 'simulation'; configured: boolean; masked: string | null; fees: { percent: number; flat: number } };
   activeProvider: PaymentProvider | null;
   activeMode: PaymentMode;
