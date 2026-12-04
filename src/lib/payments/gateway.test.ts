@@ -1,0 +1,96 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { chargeMomo, handleWebhook, verifyIntent } from './gateway';
+
+const originalFetch = globalThis.fetch;
+const envKeys = ['HUBTEL_MODE', 'HUBTEL_API_ID', 'HUBTEL_API_KEY', 'HUBTEL_COLLECTION_ACCOUNT', 'HUBTEL_DISBURSEMENT_ACCOUNT'];
+const originalEnv = new Map(envKeys.map(key => [key, process.env[key]]));
+let calls: Array<{ url: string; init: RequestInit }> = [];
+let responses: Array<{ body: unknown; status?: number }> = [];
+
+function setupSandbox() {
+  process.env.HUBTEL_MODE = 'sandbox';
+  process.env.HUBTEL_API_ID = 'sandbox-api-id';
+  process.env.HUBTEL_API_KEY = 'sandbox-api-key';
+  process.env.HUBTEL_COLLECTION_ACCOUNT = '1000000001';
+  process.env.HUBTEL_DISBURSEMENT_ACCOUNT = '1000000002';
+}
+function mockResponses(...items: Array<{ body: unknown; status?: number }>) {
+  responses = [...items];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), init: init ?? {} });
+    const next = responses.shift();
+    if (!next) throw new Error('Unexpected provider request');
+    return new Response(JSON.stringify(next.body), {
+      status: next.status ?? 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+}
+function collectionCallback(reference: string) {
+  return JSON.stringify({ ResponseCode: '0000', Data: { ClientReference: reference, Status: 'Paid' } });
+}
+const request = {
+  purpose: 'wallet_deposit' as const,
+  amount: 10.25,
+  network: 'MTN' as const,
+  phone: '0241234567',
+  customerName: 'Synthetic Test Member',
+  description: 'Synthetic gateway integration test',
+};
+
+beforeEach(() => {
+  calls = [];
+  responses = [];
+  setupSandbox();
+});
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  for (const [key, value] of originalEnv) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
+describe('payment gateway provider reconciliation', () => {
+  it('keeps Hubtel pending until authenticated status is rechecked, then settles once', async () => {
+    mockResponses(
+      { body: { ResponseCode: '0001', Data: { TransactionId: 'hubtel-tx-1' } } },
+      { body: { ResponseCode: '0000', Data: { Status: 'Paid', TransactionId: 'hubtel-tx-1', Amount: 10.25 } } },
+    );
+    const intent = await chargeMomo(request, { provider: 'hubtel', origin: 'https://staging.example.test' });
+    expect(intent.mode).toBe('sandbox');
+    expect(intent.status).toBe('processing');
+    expect(calls).toHaveLength(1);
+
+    const earlyPoll = await verifyIntent(intent.reference);
+    expect(earlyPoll?.status).toBe('processing');
+    expect(calls).toHaveLength(1);
+
+    const callback = await handleWebhook('hubtel', collectionCallback(intent.reference), new Headers());
+    expect(callback.matched).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].url).toContain('clientReference=' + intent.reference);
+
+    const settled = await verifyIntent(intent.reference);
+    expect(settled?.status).toBe('success');
+    expect(calls).toHaveLength(2);
+
+    const duplicate = await handleWebhook('hubtel', collectionCallback(intent.reference), new Headers());
+    expect(duplicate.reason).toBe('intent already terminal');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('withholds settlement when the authenticated provider amount differs from the intent', async () => {
+    mockResponses(
+      { body: { ResponseCode: '0001', Data: { TransactionId: 'hubtel-tx-2' } } },
+      { body: { ResponseCode: '0000', Data: { Status: 'Paid', TransactionId: 'hubtel-tx-2', Amount: 99 } } },
+    );
+    const intent = await chargeMomo(request, { provider: 'hubtel', origin: 'https://staging.example.test' });
+    const callback = await handleWebhook('hubtel', collectionCallback(intent.reference), new Headers());
+    expect(callback.matched).toBe(true);
+    expect(callback.reason).toContain('amount');
+    const unchanged = await verifyIntent(intent.reference);
+    expect(unchanged?.status).toBe('processing');
+    expect(calls).toHaveLength(2);
+  });
+});
