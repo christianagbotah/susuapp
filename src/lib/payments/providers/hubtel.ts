@@ -125,7 +125,7 @@ function mapStatus(value: unknown, responseCode?: unknown): PaymentStatus {
   const code = String(responseCode ?? '').toUpperCase();
   if (status === 'refunded') return 'refunded';
   if (status === 'unpaid' || ['pending', 'processing', 'queued'].includes(status)) return 'processing';
-  if (['success', 'successful', 'paid', 'completed', 'delivered'].includes(status) || code === '0000' || code === 'SUCCESS') return 'success';
+  if (['success', 'successful', 'paid', 'completed', 'delivered'].includes(status)) return 'success';
   if (['failed', 'declined', 'rejected', 'error'].includes(status) || ['2001', '3050', '4000', '4070', '4075', '4101', '4103', '5000'].includes(code)) return 'failed';
   if (['cancelled', 'canceled', 'expired', 'timeout'].includes(status)) return 'cancelled';
   return 'processing';
@@ -198,7 +198,7 @@ export const hubtelAdapter = {
     }
     const rawStatus = data.Status ?? data.status;
     const mapped = mapStatus(rawStatus, result.json?.ResponseCode ?? result.json?.responseCode);
-    const status = mapped === 'success' && !rawStatus ? 'processing' : mapped;
+    const status = mapped === 'success' ? 'processing' : mapped;
     return {
       provider: 'hubtel', ok: true, status,
       providerReference: transactionId(data, clientReference),
@@ -236,7 +236,7 @@ export const hubtelAdapter = {
     const mapped = mapStatus(rawStatus, result.json?.ResponseCode ?? result.json?.responseCode);
     return {
       provider: 'hubtel', ok: true,
-      status: mapped === 'success' && !rawStatus ? 'processing' : mapped,
+      status: mapped === 'success' ? 'processing' : mapped,
       providerReference: transactionId(data, clientReference),
       message: result.json?.Message ?? result.json?.message ?? 'Hubtel accepted the MoMo payout',
       raw: result.json,
@@ -273,7 +273,7 @@ export const hubtelAdapter = {
     const mapped = mapStatus(rawStatus, result.json?.ResponseCode ?? result.json?.responseCode);
     return {
       provider: 'hubtel', ok: true,
-      status: mapped === 'success' && !rawStatus ? 'processing' : mapped,
+      status: mapped === 'success' ? 'processing' : mapped,
       providerReference: transactionId(data, clientReference),
       message: result.json?.Message ?? result.json?.message ?? 'Hubtel accepted the bank payout',
       raw: result.json,
@@ -303,8 +303,8 @@ export const hubtelAdapter = {
       : (data.transactionStatus ?? data.TransactionStatus ?? data.status);
     return {
       provider: 'hubtel', ok: true,
-      status: mapStatus(rawStatus, result.json?.ResponseCode ?? result.json?.responseCode),
-      providerReference: transactionId(data, clientReference),
+      status: mapStatus(rawStatus),
+      providerReference: transactionId(data, ''),
       message: 'Hubtel provider status verified',
       raw: result.json,
     };

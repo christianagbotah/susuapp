@@ -70,6 +70,8 @@ describe('payment gateway provider reconciliation', () => {
     expect(earlyPoll?.status).toBe('processing');
     expect(calls).toHaveLength(1);
 
+    // Explicitly use the fee-free synthetic fixture; legacy default fee quotes are not collected by the adapter.
+    updateIntent(intent.reference,{fee:0,total:intent.amount});
     const callback = await handleWebhook('hubtel', collectionCallback(intent.reference), new Headers());
     expect(callback.matched).toBe(true);
     expect(calls).toHaveLength(2);
@@ -121,12 +123,52 @@ describe('payment gateway provider reconciliation', () => {
     expect((await resolveProvider('paystack')).mode).toBe('simulation');
   });
 
+  it('withholds success for ambiguous status, foreign transaction, and fractional pesewas', async () => {
+    for(const data of [
+      {Status:'Unrecognized',TransactionId:'strict-qa-tx',Amount:10.25},
+      {Status:'Paid',TransactionId:'foreign-qa-tx',Amount:10.25},
+      {Status:'Paid',TransactionId:'strict-qa-tx',Amount:10.251},
+      {Status:'Paid',TransactionId:'strict-qa-tx',Amount:10.25,Currency:'USD'},
+      {Status:'Paid',Amount:10.25},
+    ]){
+      mockResponses({body:{ResponseCode:'0001',Data:{TransactionId:'strict-qa-tx'}}},{body:{ResponseCode:'0000',Data:data}});
+      const intent=await chargeMomo(request,{provider:'hubtel',origin:'https://staging.example.test'});
+      updateIntent(intent.reference,{fee:0,total:intent.amount});
+      await handleWebhook('hubtel',collectionCallback(intent.reference),new Headers());
+      expect((await verifyIntent(intent.reference))?.status).toBe('processing');
+    }
+  });
+
+  it('rejects a callback that merely contains an existing reference', async()=>{
+    mockResponses({body:{ResponseCode:'0001',Data:{TransactionId:'strict-callback-tx'}}});
+    const intent=await chargeMomo(request,{provider:'hubtel',origin:'https://staging.example.test'});
+    const r=await handleWebhook('hubtel',collectionCallback(intent.reference+'FOREIGN'),new Headers());
+    expect(r.matched).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('never treats a provider initiation success as verified settlement',async()=>{
+    mockResponses({body:{ResponseCode:'0000',Data:{Status:'Paid',TransactionId:'strict-init-tx',Amount:10.25}}});
+    const intent=await chargeMomo(request,{provider:'hubtel',origin:'https://staging.example.test'});
+    expect(intent.status).toBe('processing');
+  });
+
+  it('withholds settlement when a legacy fee quote was not collected',async()=>{
+    mockResponses({body:{ResponseCode:'0001',Data:{TransactionId:'strict-fee-tx'}}},{body:{ResponseCode:'0000',Data:{Status:'Paid',TransactionId:'strict-fee-tx',Amount:10.25}}});
+    const intent=await chargeMomo(request,{provider:'hubtel',origin:'https://staging.example.test'});
+    updateIntent(intent.reference,{fee:0.50,total:10.75});
+    const r=await handleWebhook('hubtel',collectionCallback(intent.reference),new Headers());
+    expect(r.reason).toContain('amount');
+    expect((await verifyIntent(intent.reference))?.status).toBe('processing');
+  });
+
   it('withholds settlement when the authenticated provider amount differs from the intent', async () => {
     mockResponses(
       { body: { ResponseCode: '0001', Data: { TransactionId: 'hubtel-tx-2' } } },
       { body: { ResponseCode: '0000', Data: { Status: 'Paid', TransactionId: 'hubtel-tx-2', Amount: 99 } } },
     );
     const intent = await chargeMomo(request, { provider: 'hubtel', origin: 'https://staging.example.test' });
+    updateIntent(intent.reference,{fee:0,total:intent.amount});
     const callback = await handleWebhook('hubtel', collectionCallback(intent.reference), new Headers());
     expect(callback.matched).toBe(true);
     expect(callback.reason).toContain('amount');

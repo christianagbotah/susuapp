@@ -118,7 +118,7 @@ export async function chargeMomo(
 
   return updateIntent(reference, {
     providerReference: result.providerReference || null,
-    status: result.status,
+    status: picked.mode!=='simulation'&&result.status==='success'?'processing':result.status,
     message: result.message,
   }) ?? intent;
 }
@@ -195,9 +195,26 @@ export async function disburse(
 function providerAmountMatches(intent: PaymentIntent, provider: PaymentProvider, raw: unknown): boolean {
   const data = (raw as any)?.Data ?? (raw as any)?.data ?? {};
   const amount = provider === 'hubtel' ? (data.Amount ?? data.amount) : data.amount;
-  if (typeof amount !== 'number' || !Number.isFinite(amount)) return false;
-  const pesewas = provider === 'hubtel' ? Math.round(amount * 100) : Math.round(amount);
-  return pesewas === Math.round(intent.amount * 100);
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return false;
+  const scaled = provider === 'hubtel' ? amount * 100 : amount;
+  const pesewas = Math.round(scaled);
+  const tolerance = provider === 'hubtel' ? Math.min(0.000001, Math.max(1,Math.abs(scaled))*Number.EPSILON*2) : 0;
+  const currency = data.Currency ?? data.currency;
+  if (currency !== undefined && currency !== 'GHS' || provider === 'paystack' && currency !== 'GHS') return false;
+  // The legacy adapter submits principal only. Fee-bearing collections cannot be certified.
+  return Number.isSafeInteger(pesewas) && pesewas<=2147483647 && Math.abs(scaled-pesewas)<=tolerance && intent.fee===0 && pesewas===Math.round(intent.amount*100);
+}
+function providerIdentityMatches(intent: PaymentIntent, result: ProviderResult): boolean {
+  if(result.provider!==intent.provider || !result.providerReference || result.providerReference===intent.reference) return false;
+  const data=(result.raw as any)?.Data ?? (result.raw as any)?.data ?? {};
+  if(intent.provider==='hubtel'){
+    const client=data.ClientReference??data.clientReference;
+    if(client!==undefined && client!==intent.reference)return false;
+    if(intent.providerReference && intent.providerReference!==intent.reference && result.providerReference!==intent.providerReference)return false;
+    // An unbound transaction requires an explicit matching client reference.
+    return Boolean(intent.providerReference && intent.providerReference!==intent.reference) || client===intent.reference;
+  }
+  return typeof data.reference==='string' && data.reference===intent.providerReference && result.providerReference===intent.providerReference;
 }
 
 export async function verifyIntent(reference: string): Promise<PaymentIntent | null> {
@@ -214,6 +231,7 @@ export async function verifyIntent(reference: string): Promise<PaymentIntent | n
   if (Number.isFinite(lastCheck) && now - lastCheck < minIntervalMs) return intent;
 
   const resolved = await resolveProvider(intent.provider);
+  if(resolved.mode!==intent.mode)return intent;
   let result: ProviderResult;
   if (intent.provider === 'hubtel') {
     result = await hubtelAdapter.verify(intent.direction, intent.reference, resolved.credentials as unknown as HubtelCredentials);
@@ -222,7 +240,8 @@ export async function verifyIntent(reference: string): Promise<PaymentIntent | n
     result = await paystackAdapter.verify(intent.direction, intent.providerReference, resolved.credentials as unknown as PaystackCredentials);
   }
 
-  let status = result.ok ? result.status : 'processing';
+  if(!result.ok || !providerIdentityMatches(intent,result))return updateIntent(intent.reference,{lastProviderCheckAt:new Date(now).toISOString(),message:'Provider identity or status unconfirmed; settlement withheld'}) ?? intent;
+  let status = result.status;
   let message = result.message;
   if (result.ok && (status === 'success' || status === 'refunded') && !providerAmountMatches(intent, intent.provider, result.raw)) {
     status = 'processing';
@@ -274,7 +293,7 @@ export async function handleWebhook(
     payloadPreview: JSON.stringify({ event, reference: typeof ref === 'string' ? ref : null }).slice(0, 500),
     receivedAt: new Date().toISOString(),
   });
-  if (!intent) return { received: true, matched: false, reason: 'no matching intent' };
+  if (!intent || intent.provider!==provider || intent.mode!==resolved.mode) return { received: true, matched: false, reason: 'no matching provider intent' };
   if (['success', 'failed', 'cancelled', 'refunded'].includes(intent.status)) {
     return { received: true, matched: true, reason: 'intent already terminal' };
   }
@@ -293,6 +312,7 @@ export async function handleWebhook(
   if (!verification.ok || verification.status === 'processing' || verification.status === 'pending') {
     return { received: true, matched: true, reason: 'authenticated provider status is not final' };
   }
+  if(!providerIdentityMatches(intent,verification))return {received:true,matched:true,reason:'provider transaction identity did not match the payment intent'};
   if ((verification.status === 'success' || verification.status === 'refunded') &&
       !providerAmountMatches(intent, provider, verification.raw)) {
     return { received: true, matched: true, reason: 'provider amount did not match the payment intent' };
