@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {collectionDecision,creditedBalance} from './cash-collection';
+test('accept requires exact independently counted amount; mismatches remain exception evidence',()=>{assert.equal(collectionDecision(100,100,true),'accepted');assert.equal(collectionDecision(100,99,false),'exception');assert.throws(()=>collectionDecision(100,99,true));assert.throws(()=>collectionDecision(100,100.5,true));assert.throws(()=>collectionDecision(0,0,true));});
+test('wallet credit bounded in integer pesewas',()=>{assert.equal(creditedBalance(500,125),625);assert.throws(()=>creditedBalance(2147483647,1));assert.throws(()=>creditedBalance(-1,100));});

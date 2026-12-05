@@ -1,7 +1,7 @@
 // ============================================================
 // iSusuPro Ghana API — Domain Schema
-// Dev: SQLite (file DB). Production: swap provider to postgresql
-// and point DATABASE_URL at the cluster — no model changes needed.
+// SQLite synthetic preview; PostgreSQL compatibility is tested in isolated CI.
+// Production migration requires a separately verified data transfer and acceptance.
 //
 // Money rule: every monetary column is an INTEGER in pesewas
 // (GHS 1.00 = 100p). Conversion to GHS happens only at the API
@@ -10,6 +10,7 @@
 
 generator client {
   provider = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -30,11 +31,16 @@ model User {
   passwordHash String
   createdAt    DateTime @default(now())
 
+  authSessions AuthSession[]
+  susuMemberships SusuMembership[]
   wallets    Wallet[]
   txns       Txn[]
   loans      Loan[]
   auditLogs  AuditLog[]
   journalIn  JournalEntry[] @relation("JournalPoster")
+  paymentIntents PaymentIntent[] @relation("PaymentIntentBeneficiary")
+  requestedPaymentIntents PaymentIntent[] @relation("PaymentIntentRequester")
+  paymentSettlements PaymentSettlement[]
 }
 
 model Wallet {
@@ -49,6 +55,8 @@ model Wallet {
   accountRef String?
 
   user User @relation(fields: [userId], references: [id])
+  paymentIntents PaymentIntent[]
+  paymentSettlements PaymentSettlement[]
 
   @@index([userId])
 }
@@ -68,6 +76,7 @@ model Txn {
   counterpartName String?
 
   user User @relation(fields: [userId], references: [id])
+  paymentSettlement PaymentSettlement?
 
   @@index([userId, date])
 }
@@ -84,6 +93,24 @@ model SusuGroup {
   nextPayoutDate        String?
   myRole                String  @default("member")
   status                String  @default("active")
+  memberships           SusuMembership[]
+  cycleDrafts           SusuCycleDraft[]
+  cycleAuthorization    SusuCycleAuthorization?
+  payoutDrafts          SusuPayoutDraft[]
+  payoutReceipts        SusuPayoutReceipt[]
+}
+
+model SusuMembership {
+  id String @id @default(cuid())
+  groupId String
+  userId String
+  role String @default("member")
+  status String @default("active")
+  joinedAt DateTime @default(now())
+  group SusuGroup @relation(fields: [groupId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+  @@unique([groupId,userId])
+  @@index([userId,status])
 }
 
 model Contribution {
@@ -97,6 +124,12 @@ model Contribution {
   status          String   @default("paid")
   collectedByName String
   round           Int
+  requestId String?
+  periodKey String?
+  transactionRef String? @unique
+  journalEntryNo String? @unique
+  @@unique([groupId,memberId,requestId])
+  @@unique([groupId,memberId,round,periodKey])
 
   @@index([memberId])
   @@index([groupId])
@@ -126,10 +159,14 @@ model Loan {
   rejectionReason String?
   reviewedBy      String?
   reviewDate      String?
+  quoteJson       String? // immutable quote snapshot; legacy loans require review
   disbursedAt     DateTime?
   createdAt       DateTime @default(now())
 
   user User @relation(fields: [applicantId], references: [id])
+
+  repayments LoanRepayment[]
+  paymentIntents PaymentIntent[]
 
   @@index([applicantId])
   @@index([status])
@@ -218,6 +255,7 @@ model JournalEntry {
   lines JournalLine[]
   user  User?         @relation("JournalPoster", fields: [postedByUserId], references: [id])
   postedByUserId String?
+  paymentSettlement PaymentSettlement?
 
   @@index([date])
 }
@@ -283,4 +321,609 @@ model ApiNotification {
   category  String
 
   @@index([userId])
+}
+
+model LoanRepayment {
+  id String @id @default(cuid())
+  loanId String
+  requestId String
+  amountP Int
+  principalP Int
+  interestP Int
+  remainingP Int
+  balanceAfterP Int
+  reference String @unique
+  journalEntryNo String @unique
+  createdAt DateTime @default(now())
+  loan Loan @relation(fields: [loanId], references: [id])
+  @@unique([loanId, requestId])
+}
+
+model AuthSession {
+  id String @id
+  userId String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+// Canonical payroll roster, independent of whether an employee has a login.
+model PayrollStaff {
+  id String @id @default(cuid())
+  staffCode String @unique
+  name String
+  createdAt DateTime @default(now())
+  memberships Tier2Membership[]
+  salaries PayrollSalaryVersion[]
+  eligibility PayrollEligibilityVersion[]
+  statutoryIdentities PayrollStatutoryIdentityVersion[]
+  tier3Elections Tier3Election[]
+}
+
+model Tier2Provider {
+  id String @id @default(cuid())
+  name String
+  schemeName String
+  schemeReference String @unique
+  createdAt DateTime @default(now())
+  memberships Tier2Membership[]
+}
+
+model Tier2Membership {
+  id String @id @default(cuid())
+  staffId String
+  providerId String
+  memberId String
+  effectiveMonth String
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  provider Tier2Provider @relation(fields:[providerId],references:[id])
+  @@unique([staffId,effectiveMonth])
+  @@unique([providerId,memberId])
+  @@index([staffId,effectiveMonth])
+}
+
+// Effective-dated regular monthly salary inputs; never an approved pay run.
+model PayrollSalaryVersion {
+  id String @id @default(cuid())
+  staffId String
+  effectiveMonth String
+  basicP Int
+  housingP Int @default(0)
+  transportP Int @default(0)
+  otherCashP Int @default(0)
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  @@unique([staffId,effectiveMonth])
+  amendments PayrollSalaryAmendment[]
+}
+
+// Immutable calculation snapshot. Review is not authority to pay or post.
+model PayrollDraftRun {
+  id String @id @default(cuid())
+  period String @unique
+  status String @default("draft")
+  policyId String
+  preparedBy String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  snapshotJson String
+  createdAt DateTime @default(now())
+  corrections PayrollDraftCorrection[]
+}
+
+// Explicit whole-month regular payroll eligibility; exceptional cases require review.
+model PayrollEligibilityVersion {
+  id String @id @default(cuid())
+  staffId String
+  effectiveMonth String
+  status String
+  reason String
+  recordedBy String
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  @@unique([staffId,effectiveMonth])
+}
+
+// References recorded by authorized payroll staff, not verified against agencies.
+model PayrollStatutoryIdentityVersion {
+  id String @id @default(cuid())
+  staffId String
+  effectiveMonth String
+  ssnitNumber String
+  taxpayerReference String
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  @@unique([staffId,effectiveMonth])
+  @@index([ssnitNumber])
+  @@index([taxpayerReference])
+}
+
+// Immutable successor to a rejected draft; the original record is retained.
+model PayrollDraftCorrection {
+  id String @id @default(cuid())
+  rootId String
+  supersedesId String @unique
+  period String
+  revision Int
+  status String @default("draft")
+  policyId String
+  preparedBy String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  correctionReason String
+  snapshotJson String
+  createdAt DateTime @default(now())
+  root PayrollDraftRun @relation(fields:[rootId],references:[id])
+  @@unique([rootId,revision])
+}
+
+// Append-only correction of an existing salary structure, not a pay run.
+model PayrollSalaryAmendment {
+  id String @id @default(cuid())
+  salaryVersionId String
+  revision Int
+  basicP Int
+  housingP Int
+  transportP Int
+  otherCashP Int
+  reason String
+  recordedBy String
+  createdAt DateTime @default(now())
+  salary PayrollSalaryVersion @relation(fields:[salaryVersionId],references:[id])
+  @@unique([salaryVersionId,revision])
+}
+
+// Immutable proposal versions; review is not authority to collect or release funds.
+model SusuCycleDraft {
+  id String @id @default(cuid())
+  groupId String
+  revision Int
+  supersedesId String? @unique
+  status String @default("draft")
+  preparedBy String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  correctionReason String?
+  snapshotJson String
+  createdAt DateTime @default(now())
+  group SusuGroup @relation(fields:[groupId],references:[id])
+  scheduleAuthorization SusuCycleAuthorization?
+  @@unique([groupId,revision])
+}
+
+// Schedule authority only. Not authority to pay out, fund, or settle externally.
+model SusuCycleAuthorization {
+  id String @id @default(cuid())
+  groupId String @unique
+  draftId String @unique
+  authorizedBy String
+  note String
+  authorizedAt DateTime @default(now())
+  group SusuGroup @relation(fields:[groupId],references:[id])
+  draft SusuCycleDraft @relation(fields:[draftId],references:[id])
+  payoutDrafts SusuPayoutDraft[]
+}
+
+// Recorded voluntary scheme details, not proof of licensing or tax eligibility.
+model Tier3Scheme {
+  id String @id @default(cuid())
+  trusteeName String
+  schemeName String
+  schemeReference String @unique
+  createdAt DateTime @default(now())
+  elections Tier3Election[]
+  recordedBy String?
+  review Tier3SchemeReview?
+}
+
+// Effective-dated employee election proposal. No automatic payroll deduction.
+model Tier3Election {
+  id String @id @default(cuid())
+  staffId String
+  schemeId String?
+  memberReference String?
+  effectiveMonth String
+  employeeP Int
+  employerP Int
+  reason String
+  recordedBy String
+  createdAt DateTime @default(now())
+  staff PayrollStaff @relation(fields:[staffId],references:[id])
+  scheme Tier3Scheme? @relation(fields:[schemeId],references:[id])
+  review Tier3ElectionReview?
+  periodReviews Tier3PeriodReview[]
+  @@unique([staffId,effectiveMonth])
+  @@index([schemeId,memberReference])
+}
+
+// Independent manual review; neither record constitutes external confirmation.
+model Tier3SchemeReview {
+  id String @id @default(cuid())
+  schemeId String @unique
+  decision String
+  evidenceReference String
+  note String
+  reviewedBy String
+  reviewedAt DateTime @default(now())
+  scheme Tier3Scheme @relation(fields:[schemeId],references:[id])
+}
+model Tier3ElectionReview {
+  id String @id @default(cuid())
+  electionId String @unique
+  decision String
+  evidenceReference String
+  note String
+  reviewedBy String
+  reviewedAt DateTime @default(now())
+  basicP Int?
+  capP Int?
+  election Tier3Election @relation(fields:[electionId],references:[id])
+}
+
+// Month-specific reaffirmation of a previously reviewed election. Original evidence retained.
+model Tier3PeriodReview {
+  id String @id @default(cuid())
+  electionId String
+  period String
+  decision String
+  evidenceReference String
+  note String
+  reviewedBy String
+  reviewedAt DateTime @default(now())
+  basicP Int
+  capP Int
+  election Tier3Election @relation(fields:[electionId],references:[id])
+  @@unique([electionId,period])
+}
+
+// Versioned accounting catalog proposal; review alone does not authorize posting.
+model AccountCatalogReview {
+  id String @id @default(cuid())
+  version String
+  revision Int
+  supersedesId String? @unique
+  snapshotJson String
+  snapshotHash String
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@unique([version,revision])
+}
+
+// Evidence-bound payout proposal; review never releases money.
+model SusuPayoutDraft {
+  id String @id @default(cuid())
+  groupId String
+  scheduleId String
+  round Int
+  revision Int
+  supersedesId String? @unique
+  beneficiaryId String
+  amountP Int
+  evidenceJson String
+  evidenceHash String
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  group SusuGroup @relation(fields:[groupId],references:[id])
+  schedule SusuCycleAuthorization @relation(fields:[scheduleId],references:[id])
+  settlement SusuPayoutReceipt?
+  @@unique([groupId,round,revision])
+}
+
+// Once-only internal wallet settlement receipt; no external provider claim.
+model SusuPayoutReceipt {
+  id String @id @default(cuid())
+  draftId String @unique
+  groupId String
+  round Int
+  beneficiaryId String
+  amountP Int
+  transactionRef String @unique
+  journalEntryNo String @unique
+  authorizedBy String
+  authorizationNote String
+  settledAt DateTime @default(now())
+  draft SusuPayoutDraft @relation(fields:[draftId],references:[id])
+  group SusuGroup @relation(fields:[groupId],references:[id])
+  @@unique([groupId,round])
+}
+
+// Supplied comparison evidence only; never an authenticated statement or ledger adjustment.
+model StatementComparisonReview {
+  id String @id @default(cuid())
+  requestId String @unique
+  sourceLabel String
+  period String
+  evidenceJson String
+  evidenceHash String
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@index([period,createdAt])
+}
+
+// Reviewed cutoff freezes recorded historical journal evidence, not certified statements.
+model AccountingPeriodClose {
+  id String @id @default(cuid())
+  period String
+  revision Int
+  cutoff DateTime
+  snapshotHash String
+  entryCount Int
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@unique([period,revision])
+  @@index([status,cutoff])
+}
+
+// Internal savings reclassification; immutable receipt for each request.
+model IndividualSavingsReceipt {
+  id String @id @default(cuid())
+  userId String
+  requestId String
+  direction String
+  amountP Int
+  mainBeforeP Int
+  savingsBeforeP Int
+  mainAfterP Int
+  savingsAfterP Int
+  reference String @unique
+  journalEntryNo String @unique
+  createdAt DateTime @default(now())
+  @@unique([userId,requestId])
+  @@index([userId,createdAt])
+}
+
+// Registered-member internal transfer; no external payment provider settlement.
+model InternalTransferReceipt {
+  id String @id @default(cuid())
+  senderId String
+  recipientId String
+  recipientName String
+  recipientPhone String
+  requestId String
+  amountP Int
+  note String
+  senderBeforeP Int
+  senderAfterP Int
+  recipientBeforeP Int
+  recipientAfterP Int
+  reference String @unique
+  journalEntryNo String @unique
+  createdAt DateTime @default(now())
+  @@unique([senderId,requestId])
+  @@index([senderId,createdAt])
+  @@index([recipientId,createdAt])
+}
+
+// Agent cash declaration, independently counted by a branch teller.
+model CashCollection {
+  id String @id @default(cuid())
+  requestId String
+  reference String @unique
+  branch String
+  agentId String
+  customerId String
+  customerName String
+  amountP Int
+  state String @default("pending")
+  reviewedBy String?
+  reviewedAt DateTime?
+  countedP Int?
+  reviewNote String?
+  journalEntryNo String? @unique
+  createdAt DateTime @default(now())
+  @@unique([agentId,requestId])
+  @@index([branch,state,createdAt])
+  @@index([customerId,createdAt])
+}
+
+// Reviewed intake snapshot only; no full drawer or vault balance certification.
+model CashIntakeReconciliation {
+  id String @id @default(cuid())
+  tellerId String
+  branch String
+  day String
+  snapshotHash String
+  revision Int
+  receiptCount Int
+  expectedP Int
+  countedP Int
+  varianceP Int
+  note String
+  status String @default("pending")
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@unique([tellerId,day,snapshotHash,revision])
+  @@index([branch,day,status])
+}
+
+// Separate source-bound payroll accrual authorization; never a salary settlement.
+model PayrollAccrualPosting {
+  id String @id @default(cuid())
+  period String
+  revision Int
+  runId String
+  catalogReviewId String
+  snapshotHash String
+  totalP Int
+  preparedBy String
+  note String
+  status String @default("pending")
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  journalEntryNo String? @unique
+  createdAt DateTime @default(now())
+  @@unique([period,revision])
+  @@index([runId])
+}
+
+// Supplied opening trial balance evidence, never an opening journal or external certification.
+model OpeningBalanceReview {
+  id String @id @default(cuid())
+  requestId String @unique
+  day String
+  evidenceJson String
+  evidenceHash String
+  status String @default("draft")
+  preparedBy String
+  preparationNote String
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@index([day,status])
+}
+
+// Independent observed cash custody evidence; not a transfer authorization or GL posting.
+model CashCustodyEvidence {
+  id String @id @default(cuid())
+  requestId String
+  tellerId String
+  branch String
+  day String
+  kind String
+  sourceReference String
+  observedP Int
+  note String
+  status String @default("pending")
+  countedP Int?
+  varianceP Int?
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  createdAt DateTime @default(now())
+  @@unique([tellerId,requestId])
+  @@unique([branch,sourceReference])
+  @@index([branch,day,status])
+}
+
+// Short-lived keyed login attempt counters, shared across processes; no phone or PIN stored.
+model LoginAttemptBucket {
+  key String @id
+  attempts Int
+  expiresAt DateTime
+  reservation String
+  @@index([expiresAt])
+}
+
+// Durable provider intents and evidence. Raw callback bodies and full account numbers are never stored.
+model PaymentIntent {
+  id                   String   @id @default(cuid())
+  reference            String   @unique
+  clientReference      String   @unique
+  provider             String   // hubtel | paystack
+  mode                 String   // sandbox | live
+  direction            String   // collection | disbursement
+  purpose              String   // wallet_deposit | loan_repayment | susu_contribution | loan_disbursement | susu_payout
+  userId               String
+  walletId             String?
+  loanId               String?
+  requestedByUserId    String?
+  amountP              Int      // pesewas, principal amount
+  feeP                 Int      @default(0)
+  totalP               Int      // provider charge amount in pesewas
+  currency             String   @default("GHS")
+  status               String   @default("pending") // pending | processing | success | failed | cancelled | expired | review
+  network              String?
+  phoneLast4           String?
+  providerReference    String?
+  providerMessage      String?
+  idempotencyKey       String
+  requestHash          String   // SHA-256 of canonical request, never the raw request
+  lastProviderCheckAt  DateTime?
+  expiresAt            DateTime?
+  settledAt            DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user        User   @relation("PaymentIntentBeneficiary", fields: [userId], references: [id])
+  requestedBy User?  @relation("PaymentIntentRequester", fields: [requestedByUserId], references: [id])
+  wallet      Wallet? @relation(fields: [walletId], references: [id])
+  loan        Loan?  @relation(fields: [loanId], references: [id])
+  events      PaymentProviderEvent[]
+  settlement  PaymentSettlement?
+
+  @@unique([userId, idempotencyKey])
+  @@unique([provider, providerReference])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([walletId])
+  @@index([loanId])
+}
+
+model PaymentProviderEvent {
+  id                 String   @id @default(cuid())
+  paymentIntentId    String
+  provider           String
+  dedupeKey          String   @unique // SHA-256(provider + reference + event/status identity)
+  eventType          String
+  clientReference    String
+  providerReference  String?
+  providerStatus     String?
+  providerAmountP    Int?     // authenticated provider amount in pesewas
+  providerCurrency   String?
+  payloadHash        String   // SHA-256 only; raw provider payload is deliberately discarded
+  signatureStatus    String   @default("not_supported")
+  statusCheckStatus  String   @default("pending")
+  receivedAt         DateTime @default(now())
+  processedAt        DateTime?
+  attempts           Int      @default(0)
+  failureCode        String?
+  failureMessage     String?
+
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id])
+
+  @@index([paymentIntentId, receivedAt])
+  @@index([provider, clientReference])
+}
+
+model PaymentSettlement {
+  id              String   @id @default(cuid())
+  paymentIntentId String   @unique
+  userId          String
+  walletId        String
+  amountP         Int
+  feeP            Int      @default(0)
+  totalP          Int
+  txnReference    String   @unique
+  journalEntryNo  String   @unique
+  settledAt       DateTime @default(now())
+
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id])
+  user          User          @relation(fields: [userId], references: [id])
+  wallet        Wallet        @relation(fields: [walletId], references: [id])
+  txn           Txn           @relation(fields: [txnReference], references: [reference])
+  journalEntry  JournalEntry  @relation(fields: [journalEntryNo], references: [entryNo])
+
+  @@index([userId, settledAt])
+  @@index([walletId, settledAt])
 }

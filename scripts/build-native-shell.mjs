@@ -15,7 +15,7 @@
  *   • Tauri `frontendDist` (window loads dist/index.html which redirects)
  *
  * Usage:
- *   APP_SERVER_URL=https://isusupro.com bun run shell:build
+ *   APP_SERVER_URL=https://isusu-demo.lightworldtech.com bun run shell:build
  *
  * Env precedence:
  *   APP_SERVER_URL > CAP_SERVER_URL > TAURI_SERVER_URL > default
@@ -32,19 +32,20 @@ const PUBLIC = join(ROOT, 'public');
 
 // ---- Resolve target server URL -------------------------------------------------
 
-const DEFAULT_SERVER_URL = 'https://isusupro.com';
+const DEFAULT_SERVER_URL = 'https://isusu-demo.lightworldtech.com';
 const serverUrl =
   process.env.APP_SERVER_URL ||
   process.env.CAP_SERVER_URL ||
   process.env.TAURI_SERVER_URL ||
   DEFAULT_SERVER_URL;
 
-// Basic validation
+// Release URLs must be credential-free HTTPS origins. Local emulator development is explicit.
 try {
   const parsed = new URL(serverUrl);
-  if (!/^https?:$/.test(parsed.protocol)) throw new Error('must be http(s)');
+  const localDev = process.env.ISUSU_NATIVE_DEV === '1' && ['localhost','127.0.0.1','10.0.2.2'].includes(parsed.hostname) && parsed.protocol === 'http:';
+  if ((!localDev && parsed.protocol !== 'https:') || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw new Error('invalid origin');
 } catch {
-  console.error(`✗ Invalid APP_SERVER_URL: "${serverUrl}" — must be a full http(s) URL`);
+  console.error('Invalid native server origin. Use HTTPS without credentials, path, query or fragment.');
   process.exit(1);
 }
 
@@ -118,63 +119,63 @@ const splashHtml = `<!DOCTYPE html>
       <h1>iSusuPro</h1>
       <p class="sub">Ghana's Susu &amp; Microfinance Platform</p>
       <div class="spinner"></div>
-      <p class="status" id="status">Connecting…</p>
+      <p class="status" id="status" role="status" aria-live="polite">Connecting…</p>
     </div>
 
     <!-- Offline state -->
     <div class="offline" id="offline">
       <div class="card2">
-        <h1 style="font-size:20px">You're offline</h1>
-        <p>iSusuPro can't reach the internet right now. Pending collections are saved on this device and will sync when you reconnect.</p>
-        <button onclick="location.reload()">Try Again</button>
-        <p class="err" id="err"></p>
+        <h1 style="font-size:20px">Connection unavailable</h1>
+        <p>iSusuPro cannot confirm a connection to the configured service. No financial operation is confirmed while disconnected. Reconnect and verify your receipts before retrying.</p>
+        <button id="retry">Try Again</button>
+        <p class="err" id="err" role="alert"></p>
       </div>
     </div>
   </div>
 
-  <script>
-    (function () {
-      var TARGET = ${JSON.stringify(serverUrl)};
-      var statusEl = document.getElementById('status');
-      var connectingEl = document.getElementById('connecting');
-      var offlineEl = document.getElementById('offline');
-      var errEl = document.getElementById('err');
-
-      function showOffline(msg) {
-        if (msg && errEl) errEl.textContent = msg;
-        connectingEl.style.display = 'none';
-        offlineEl.style.display = 'block';
-      }
-
-      if (!navigator.onLine) { showOffline(); return; }
-
-      // Probe the server, then navigate the WebView to it.
-      // A fetch probe lets us show the branded offline screen instead of the
-      // WebView's raw connection-error page.
-      var timer = setTimeout(function () { go(); }, 4000); // probe timeout → just try navigating
-
-      function go() {
-        clearTimeout(timer);
-        try { window.location.replace(TARGET); } catch (e) { showOffline(String(e)); }
-      }
-
-      fetch(TARGET, { method: 'GET', mode: 'no-cors', cache: 'no-store' })
-        .then(function () { go(); })
-        .catch(function () {
-          // Probe failed — could be CORS opacity or a real outage; retry once, then navigate.
-          if (statusEl) statusEl.textContent = 'Still connecting…';
-          setTimeout(go, 1500);
-        });
-    })();
-  </script>
+  <script src="bootstrap.js" defer></script>
 </body>
 </html>
 `;
+
+const bootstrap = `(() => {
+  'use strict';
+  const target = ${JSON.stringify(new URL(serverUrl).origin)};
+  const connecting = document.getElementById('connecting');
+  const offline = document.getElementById('offline');
+  const error = document.getElementById('err');
+  let inFlight = false;
+  async function connect() {
+    if (inFlight) return;
+    inFlight = true;
+    connecting.style.display = 'block';
+    offline.style.display = 'none';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      if (!navigator.onLine) throw new Error('Device offline');
+      // Opaque response establishes network reachability only, not API health.
+      await fetch(target, {method:'GET',mode:'no-cors',cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+      window.location.replace(target);
+    } catch {
+      connecting.style.display = 'none';
+      offline.style.display = 'block';
+      error.textContent = 'Check your connection and try again.';
+      document.getElementById('retry').focus();
+    } finally {
+      clearTimeout(timer);
+      inFlight = false;
+    }
+  }
+  document.getElementById('retry').addEventListener('click', connect);
+  connect();
+})();`;
 
 // ---- Write dist/ ---------------------------------------------------------------
 
 mkdirSync(DIST, { recursive: true });
 writeFileSync(join(DIST, 'index.html'), splashHtml);
+writeFileSync(join(DIST, 'bootstrap.js'), bootstrap);
 
 // Copy shared PWA assets (icons + manifest) so the shell is self-contained
 const assets = ['manifest.json', 'logo.svg', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'apple-touch-icon.png'];

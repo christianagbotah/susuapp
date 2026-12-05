@@ -176,7 +176,7 @@ export function AgentDashboard() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Today's Routes */}
         <div className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between">
             <h2 className="text-base lg:text-lg font-semibold flex items-center gap-2">
               <Route className="h-5 w-5" />
               Today&apos;s Routes
@@ -249,7 +249,7 @@ export function AgentDashboard() {
 
                           {/* Progress */}
                           <div className="space-y-2">
-                            <div className="flex items-center justify-between text-sm">
+                            <div className="flex flex-wrap items-center justify-between text-sm">
                               <span className="text-muted-foreground">
                                 {formatGHS(route.totalCollected)} of {formatGHS(route.totalExpected)}
                               </span>
@@ -259,7 +259,7 @@ export function AgentDashboard() {
                           </div>
 
                           {/* Customer count */}
-                          <div className="flex items-center justify-between">
+                          <div className="flex flex-wrap items-center justify-between">
                             <span className="text-sm text-muted-foreground">
                               <Users className="mr-1 inline h-4 w-4" />
                               {collectedCount}/{route.customerCount} customers collected
@@ -318,19 +318,19 @@ export function AgentDashboard() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between">
                   <span className="text-sm text-muted-foreground">Paid</span>
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                     {formatGHS(paidCommissions)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between">
                   <span className="text-sm text-muted-foreground">Pending</span>
                   <span className="font-semibold text-amber-600 dark:text-amber-400">
                     {formatGHS(pendingCommissions)}
                   </span>
                 </div>
-                <div className="border-t pt-3 flex items-center justify-between">
+                <div className="border-t pt-3 flex flex-wrap items-center justify-between">
                   <span className="font-medium">Total</span>
                   <span className="text-lg font-bold">{formatGHS(paidCommissions + pendingCommissions)}</span>
                 </div>
@@ -352,7 +352,7 @@ export function AgentDashboard() {
                         }
                       }}
                       aria-label={`Open commission details: ${c.description}`}
-                      className="mobile-list-item flex items-center justify-between rounded-lg border p-2.5 text-sm cursor-pointer hover:bg-muted/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="mobile-list-item flex flex-wrap items-center justify-between rounded-lg border p-2.5 text-sm cursor-pointer hover:bg-muted/30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium">{c.description}</p>
@@ -387,7 +387,7 @@ export function AgentDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 gap-4 items-stretch">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-stretch">
               {/* Collection Rate */}
               <div className="flex flex-col gap-2 rounded-lg border p-3 h-full">
                 <div className="flex items-center gap-2">
@@ -450,7 +450,7 @@ export function AgentDashboard() {
 
       {/* Commission Detail Dialog */}
       <Dialog open={!!detailCommission} onOpenChange={() => setDetailCommission(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Commission Details</DialogTitle>
             <DialogDescription>Full details of this commission earning</DialogDescription>
@@ -517,7 +517,7 @@ export function AgentDashboard() {
 
       {/* Route Detail Dialog */}
       <Dialog open={!!detailRoute} onOpenChange={() => setDetailRoute(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Route Details</DialogTitle>
             <DialogDescription>Collection route summary and progress</DialogDescription>
@@ -553,7 +553,7 @@ export function AgentDashboard() {
 
                 {/* Progress */}
                 <div className="rounded-lg bg-muted p-4 space-y-2">
-                  <div className="flex items-center justify-between text-sm">
+                  <div className="flex flex-wrap items-center justify-between text-sm">
                     <span className="font-medium">Collection Progress</span>
                     <span className="font-bold">{routeProgress}%</span>
                   </div>
@@ -666,7 +666,7 @@ export function AgentDashboard() {
             {completedRoutes.map((route) => (
               <Card key={route.id} className="mobile-card touch-manipulation">
                 <CardContent className="p-3 lg:p-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between">
                     <div>
                       <p className="font-medium">{route.name}</p>
                       <p className="text-sm text-muted-foreground">{route.area}</p>

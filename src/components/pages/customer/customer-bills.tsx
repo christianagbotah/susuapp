@@ -1,5 +1,7 @@
 'use client';
 
+import { DocumentActions } from '@/components/shared/document-actions';
+
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -752,7 +754,7 @@ export function CustomerBills() {
           6. Payment Receipt Dialog
           ============================== */}
       <Dialog open={!!receiptPayment} onOpenChange={() => setReceiptPayment(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Payment Receipt</DialogTitle>
             <DialogDescription>
@@ -828,6 +830,20 @@ export function CustomerBills() {
                 <div className="flex justify-between gap-2"><span className="text-muted-foreground">Status</span><span className="capitalize">{receiptPayment.status}</span></div>
                 <div className="flex justify-between gap-2 sm:col-span-2"><span className="text-muted-foreground">Wallet Balance After</span><span>{formatCurrency(receiptPayment.balanceAfter)}</span></div>
               </div>
+              <DocumentActions title="Bill Payment Receipt" rows={[
+                  ['Biller', receiptPayment.billerName],
+                  ['Category', categoryConfig[receiptPayment.billerCategory].name],
+                  ['Account', receiptPayment.accountNumber],
+                  ['Customer', receiptPayment.customerName],
+                  ['Amount', formatCurrency(receiptPayment.amount)],
+                  ['Fee', formatCurrency(receiptPayment.fee)],
+                  ['Total', formatCurrency(receiptPayment.totalAmount)],
+                  ['Date', formatDate(receiptPayment.date)],
+                  ['Reference', receiptPayment.reference],
+                  ['Status', receiptPayment.status],
+                  ['Balance after', formatCurrency(receiptPayment.balanceAfter)],
+                  ['Token', receiptPayment.token]
+                ]} />
             </div>
           )}
         </DialogContent>

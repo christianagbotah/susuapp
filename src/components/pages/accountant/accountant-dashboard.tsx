@@ -1,4 +1,13 @@
 'use client';
+import {LoanPortfolioMonitor} from '@/components/pages/shared/loan-portfolio-monitor';
+import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
+import {SusuCycleReview} from './susu-cycle-review';
+import {Tier3Registry} from '@/components/pages/shared/tier3-registry';
+import {Tier3Estimate} from '@/components/pages/shared/tier3-estimate';
+import {AccountCatalogReview} from '@/components/pages/shared/account-catalog-review';
+import {AccountingPeriodClose} from '@/components/pages/shared/accounting-period-close';
+import {OpeningBalanceReview} from '@/components/pages/shared/opening-balance-review';
+import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState } from 'react';
 import { useAccountantStore } from '@/store/staff-stores';
@@ -41,6 +50,15 @@ export function AccountantDashboard() {
 
   return (
     <div className="space-y-6">
+      <LoanPortfolioMonitor allowScenario/>
+      <PayrollRunReview role="accountant"/>
+      <AccountCatalogReview role="accountant"/>
+      <AccountingPeriodClose role="accountant"/>
+      <OpeningBalanceReview role="accountant"/>
+      <Tier3Estimate/>
+      <Tier3Registry role="accountant"/>
+      <SusuPayoutReview role="accountant"/>
+      <SusuCycleReview/>
       {/* Welcome */}
       <motion.div {...fadeUp}>
         <Card className="overflow-hidden border-0 bg-gradient-to-r from-slate-700 via-slate-800 to-zinc-800 text-white">
@@ -199,7 +217,7 @@ export function AccountantDashboard() {
 
       {/* Account detail dialog */}
       <Dialog open={!!accountDetail} onOpenChange={() => setAccountDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Account Details</DialogTitle>
             <DialogDescription>Chart of accounts — ledger snapshot, October 2026</DialogDescription>
@@ -249,7 +267,7 @@ export function AccountantDashboard() {
 
       {/* Reconciliation detail dialog */}
       <Dialog open={!!recDetail} onOpenChange={() => setRecDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Reconciliation Detail</DialogTitle>
             <DialogDescription>{recDetail?.source} — {recDetail?.period}</DialogDescription>

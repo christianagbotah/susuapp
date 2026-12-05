@@ -21,6 +21,7 @@
 #
 # Idempotent: safe to run anytime. Usage: bash scripts/restart-dev.sh
 set -u
+if [ "${NODE_ENV:-}" = production ]; then echo "Development script is not a production launcher" >&2; exit 1; fi
 
 ROOT="/home/z/my-project"
 API_DIR="$ROOT/mini-services/isusu-api"
@@ -66,11 +67,14 @@ db_is_seeded() { # true iff the isusu schema exists AND has users
 
 if [ ! -f "$DB_FILE" ] || ! db_is_seeded; then
   echo "[db] $DB_FILE missing or unseeded — creating schema + seed..."
-  rm -f "$DB_FILE"
+  if [ -f "$DB_FILE" ]; then
+    red "Existing database could not be verified. Refusing automatic deletion."
+    exit 1
+  fi
   mkdir -p "$ROOT/db"
   ( cd "$API_DIR" \
       && npx prisma db push --skip-generate \
-      && npx ts-node --transpile-only src/data/seed-db.ts ) \
+      && ISUSU_ALLOW_DEMO_SEED=1 npx ts-node --transpile-only src/data/seed-db.ts ) \
     || red "[db] rebuild FAILED — run prisma db push manually"
 else
   green "[db] seeded ($DB_FILE)"

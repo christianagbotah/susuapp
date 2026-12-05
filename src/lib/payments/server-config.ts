@@ -1,51 +1,26 @@
 /**
- * iSusuPro — Server-side Payment Gateway Configuration
- * ----------------------------------------------------
- * Resolves provider credentials in this priority order:
- *
- *   1. Environment variables (production-grade)
- *        HUBTEL_CLIENT_ID, HUBTEL_CLIENT_SECRET, HUBTEL_API_KEY
- *        PAYSTACK_SECRET_KEY, PAYSTACK_PUBLIC_KEY
- *        ACTIVE_PAYMENT_PROVIDER  ('hubtel' | 'paystack')
- *
- *   2. Credentials saved from the Admin → Settings → Payments tab
- *      (persisted to .data/payment-gateways.json). This makes the
- *      settings screen functional end-to-end. NOTE: a local JSON
- *      file is fine for this sandbox/demo — in production, keep
- *      secrets in env vars or a vault (the env path always wins).
- *
- *   3. Otherwise → simulation mode (no real money moves; the
- *      gateway returns realistic, deterministic outcomes).
- *
- * 'use server-only' style module: imported exclusively by
- * API route handlers and the gateway — never shipped to the client.
+ * iSusuPro server-side provider readiness.
+ * Payment secrets are resolved from server environment only; local JSON
+ * settings are not an accepted production secret store.
  */
-
 import { promises as fs } from 'fs';
 import path from 'path';
 import type {
-  GatewayStatusResponse,
-  PaymentMode,
-  PaymentProvider,
-  ProviderFees,
-  StoredGatewayCredentials,
+  GatewayStatusResponse, PaymentMode, PaymentProvider, ProviderFees, StoredGatewayCredentials,
 } from './types';
 
 const DATA_DIR = path.join(process.cwd(), '.data');
 const CONFIG_FILE = path.join(DATA_DIR, 'payment-gateways.json');
-
 const DEFAULT_FEES: ProviderFees = {
-  hubtel: { percent: 1.0, flat: 0.5 }, // ₵0.50 + 1% — matches admin settings defaults
+  hubtel: { percent: 1.0, flat: 0.5 },
   paystack: { percent: 1.5, flat: 0 },
 };
-
 interface StoredConfig {
   credentials: StoredGatewayCredentials;
   fees: ProviderFees;
   activeProvider: PaymentProvider | null;
   updatedAt?: string;
 }
-
 let cache: { at: number; config: StoredConfig } | null = null;
 const CACHE_TTL_MS = 3000;
 
@@ -53,11 +28,13 @@ async function readStored(): Promise<StoredConfig> {
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.config;
   const fallback: StoredConfig = { credentials: {}, fees: DEFAULT_FEES, activeProvider: null };
   try {
-    const raw = await fs.readFile(CONFIG_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as StoredConfig;
+    const parsed = JSON.parse(await fs.readFile(CONFIG_FILE, 'utf-8')) as Partial<StoredConfig>;
     const config: StoredConfig = {
-      credentials: parsed.credentials ?? {},
-      fees: { hubtel: { ...DEFAULT_FEES.hubtel, ...parsed.fees?.hubtel }, paystack: { ...DEFAULT_FEES.paystack, ...parsed.fees?.paystack } },
+      credentials: {},
+      fees: {
+        hubtel: { ...DEFAULT_FEES.hubtel, ...parsed.fees?.hubtel },
+        paystack: { ...DEFAULT_FEES.paystack, ...parsed.fees?.paystack },
+      },
       activeProvider: parsed.activeProvider ?? null,
       updatedAt: parsed.updatedAt,
     };
@@ -74,9 +51,12 @@ export async function saveStoredConfig(update: {
   fees?: Partial<ProviderFees>;
   activeProvider?: PaymentProvider | null;
 }): Promise<StoredConfig> {
+  if (update.credentials && Object.values(update.credentials).some(value => value && Object.values(value).some(Boolean))) {
+    throw new Error('Payment credentials must be supplied through protected server environment secrets, not local JSON settings.');
+  }
   const current = await readStored();
   const next: StoredConfig = {
-    credentials: { ...current.credentials, ...(update.credentials ?? {}) },
+    credentials: {},
     fees: {
       hubtel: { ...current.fees.hubtel, ...(update.fees?.hubtel ?? {}) },
       paystack: { ...current.fees.paystack, ...(update.fees?.paystack ?? {}) },
@@ -85,7 +65,7 @@ export async function saveStoredConfig(update: {
     updatedAt: new Date().toISOString(),
   };
   await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(CONFIG_FILE, JSON.stringify(next, null, 2), 'utf-8');
+  await fs.writeFile(CONFIG_FILE, JSON.stringify(next, null, 2), { encoding: 'utf-8', mode: 0o600 });
   cache = { at: Date.now(), config: next };
   return next;
 }
@@ -93,36 +73,64 @@ export async function saveStoredConfig(update: {
 export interface ResolvedProvider {
   provider: PaymentProvider;
   mode: PaymentMode;
-  credentials: { clientId?: string; clientSecret?: string; apiKey?: string; secretKey?: string; publicKey?: string };
+  credentials: {
+    apiId?: string;
+    apiKey?: string;
+    collectionAccount?: string;
+    disbursementAccount?: string;
+    mode?: PaymentMode;
+    secretKey?: string;
+    publicKey?: string;
+  };
   fees: ProviderFees[PaymentProvider];
 }
 
-/** Merge env + stored credentials for one provider. */
+function legacyLiveModeAllowed(): boolean {
+  return process.env.NODE_ENV === 'production' && process.env.ISUSU_ENABLE_LEGACY_LIVE_PAYMENTS === '1';
+}
+function hubtelMode(value: string | undefined): PaymentMode {
+  if (value === 'sandbox') return 'sandbox';
+  if (value === 'live' && legacyLiveModeAllowed()) return 'live';
+  return 'simulation';
+}
+function paystackMode(value: string | undefined, secretKey: string): PaymentMode {
+  if (value === 'sandbox' && secretKey.startsWith('sk_test_')) return 'sandbox';
+  if (value === 'live' && secretKey.startsWith('sk_live_') && legacyLiveModeAllowed()) return 'live';
+  return 'simulation';
+}
+
 export async function resolveProvider(provider: PaymentProvider): Promise<ResolvedProvider> {
   const stored = await readStored();
   const envHubtel = {
-    clientId: process.env.HUBTEL_CLIENT_ID || stored.credentials.hubtel?.clientId || '',
-    clientSecret: process.env.HUBTEL_CLIENT_SECRET || stored.credentials.hubtel?.clientSecret || '',
-    apiKey: process.env.HUBTEL_API_KEY || stored.credentials.hubtel?.apiKey || '',
+    apiId: process.env.HUBTEL_API_ID || '',
+    apiKey: process.env.HUBTEL_API_KEY || '',
+    collectionAccount: process.env.HUBTEL_COLLECTION_ACCOUNT || '',
+    disbursementAccount: process.env.HUBTEL_DISBURSEMENT_ACCOUNT || '',
+    mode: hubtelMode(process.env.HUBTEL_MODE),
   };
   const envPaystack = {
-    secretKey: process.env.PAYSTACK_SECRET_KEY || stored.credentials.paystack?.secretKey || '',
-    publicKey: process.env.PAYSTACK_PUBLIC_KEY || stored.credentials.paystack?.publicKey || '',
+    secretKey: process.env.PAYSTACK_SECRET_KEY || '',
+    publicKey: process.env.PAYSTACK_PUBLIC_KEY || '',
   };
 
   if (provider === 'hubtel') {
-    const configured = Boolean(envHubtel.clientId && envHubtel.clientSecret);
+    const configured = Boolean(
+      envHubtel.apiId && envHubtel.apiKey && envHubtel.collectionAccount &&
+      envHubtel.disbursementAccount && envHubtel.mode !== 'simulation'
+    );
     return {
       provider,
-      mode: configured ? 'live' : 'simulation',
+      mode: configured ? envHubtel.mode : 'simulation',
       credentials: envHubtel,
       fees: stored.fees.hubtel,
     };
   }
-  const configured = Boolean(envPaystack.secretKey);
+
+  const requestedMode = paystackMode(process.env.PAYSTACK_MODE, envPaystack.secretKey);
+  const configured = Boolean(envPaystack.secretKey && requestedMode !== 'simulation');
   return {
     provider: 'paystack',
-    mode: configured ? 'live' : 'simulation',
+    mode: configured ? requestedMode : 'simulation',
     credentials: envPaystack,
     fees: stored.fees.paystack,
   };
@@ -134,39 +142,36 @@ export async function getActiveProvider(): Promise<PaymentProvider | null> {
   if (fromEnv === 'hubtel' || fromEnv === 'paystack') return fromEnv;
   return stored.activeProvider;
 }
-
 export async function setActiveProvider(provider: PaymentProvider | null): Promise<void> {
   await saveStoredConfig({ activeProvider: provider });
 }
-
 function mask(secret?: string): string | null {
   if (!secret) return null;
   if (secret.length <= 8) return '••••';
-  return `${secret.slice(0, 4)}••••${secret.slice(-4)}`;
+  return secret.slice(0, 4) + '••••' + secret.slice(-4);
 }
-
-/** Public (safe) status for the client — no raw secrets. */
 export async function getGatewayStatus(): Promise<GatewayStatusResponse> {
   const [hubtel, paystack] = await Promise.all([resolveProvider('hubtel'), resolveProvider('paystack')]);
   const active = await getActiveProvider();
-  const activeResolved = active ? await resolveProvider(active) : null;
+  const effectiveProvider: PaymentProvider = active ??
+    (hubtel.mode !== 'simulation' ? 'hubtel' : paystack.mode !== 'simulation' ? 'paystack' : 'hubtel');
+  const effectiveMode = effectiveProvider === 'hubtel' ? hubtel.mode : paystack.mode;
   return {
     hubtel: {
       mode: hubtel.mode,
-      configured: hubtel.mode === 'live',
-      masked: mask(hubtel.credentials.clientId),
+      configured: hubtel.mode !== 'simulation',
+      masked: mask(hubtel.credentials.apiId),
       fees: hubtel.fees,
     },
     paystack: {
       mode: paystack.mode,
-      configured: paystack.mode === 'live',
+      configured: paystack.mode !== 'simulation',
       masked: mask(paystack.credentials.secretKey),
       fees: paystack.fees,
     },
-    activeProvider: active,
-    activeMode: activeResolved ? activeResolved.mode : 'simulation',
+    activeProvider: effectiveProvider,
+    activeMode: effectiveMode,
     updatedAt: new Date().toISOString(),
   };
 }
-
 export { DEFAULT_FEES };

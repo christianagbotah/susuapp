@@ -87,8 +87,7 @@ export function TreasurerDashboard() {
   ];
 
   const handleProcessPayout = (payoutId: string) => {
-    processPayout(payoutId);
-    toast.success('Payout processed successfully!');
+    toast.error('Payout release requires a reconciled and approved round.');
   };
 
   return (
@@ -471,7 +470,7 @@ export function TreasurerDashboard() {
 
       {/* Group Detail Dialog */}
       <Dialog open={!!detailGroup} onOpenChange={() => setDetailGroup(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Group Details</DialogTitle>
             <DialogDescription>Complete susu group information</DialogDescription>
@@ -583,7 +582,7 @@ export function TreasurerDashboard() {
 
       {/* Payout Detail Dialog */}
       <Dialog open={!!detailPayout} onOpenChange={() => setDetailPayout(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Payout Details</DialogTitle>
             <DialogDescription>Complete payout information</DialogDescription>

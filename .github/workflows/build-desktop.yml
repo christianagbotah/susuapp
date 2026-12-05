@@ -1,12 +1,15 @@
 name: Build Desktop Apps
 
+concurrency:
+  group: isusupro-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
     inputs:
       server_url:
         description: 'Server URL the app loads (must be a live deployment)'
-        required: false
-        default: 'https://isusupro.com'
+        required: true
   push:
     tags:
       - 'v*'
@@ -33,6 +36,8 @@ jobs:
     name: Build Desktop (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    env:
+      APP_SERVER_URL: ${{ inputs.server_url || vars.ISUSU_SERVER_URL }}
 
     steps:
       - name: Checkout repository
@@ -40,6 +45,8 @@ jobs:
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -55,14 +62,17 @@ jobs:
         if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev libayatana-appindicator3-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libgtk-3-dev
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Validate release server URL
+        run: node -e 'const u = new URL(process.env.APP_SERVER_URL); if (u.protocol !== "https:" || u.username || u.password || u.pathname !== "/" || u.search || u.hash) process.exit(1)'
+
       - name: Build native shell (dist/)
         env:
-          APP_SERVER_URL: ${{ github.event.inputs.server_url || 'https://isusupro.com' }}
+          APP_SERVER_URL: ${{ inputs.server_url || vars.ISUSU_SERVER_URL }}
         run: bun run shell:build
 
       - name: Build Tauri bundle

@@ -8,7 +8,7 @@ import type {
   Agent, CollectionRoute, AgentCommission, SystemStats,
   Branch, ComplianceReport, ActivityLog,
   Referral, Transfer, Dispute,
-  CreditScoreResult, RepaymentScheduleEntry,
+  CreditScoreResult,
   LoanProduct,
   CompanyDetails, PaymentGatewayConfig, PaymentGatewayId, PaymentGatewayCredential, PaymentGatewayStatus,
   SMSProviderConfig, SMSProviderId, SMSCredential, SMSProviderStatus,
@@ -67,6 +67,9 @@ export const useNavigationStore = create<NavigationState>((set) => ({
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   logout: () => {
+    // Request server-side revocation before clearing the local bearer token.
+    // Local sign-out must still succeed if the server is unreachable.
+    void apiFetch('/api/v1/auth/logout',{method:'POST',keepalive:true}).catch(()=>{});
     // Clear the API session so the next login re-authenticates cleanly.
     if (typeof window !== 'undefined') {
       try {
@@ -80,6 +83,7 @@ export const useNavigationStore = create<NavigationState>((set) => ({
     useAgentStore.setState({ activePage: 'dashboard' });
     useAdminStore.setState({ activePage: 'dashboard' });
     useTreasurerStore.setState({ activePage: 'dashboard' });
+    useComplianceStore.setState({activePage:'dashboard',auditTrail:[],auditSynced:false});
 
     if (typeof window !== 'undefined') {
       // 2) Clear persisted staff/payment sessions so the next login starts
@@ -185,23 +189,10 @@ interface CustomerState {
   deposit: (walletId: string, amount: number, provider: string) => void;
   withdraw: (walletId: string, amount: number, provider: string) => void;
   markNotificationRead: (id: string) => void;
-  createSavingsGoal: (goal: Omit<SavingsGoal, 'id'>) => void;
-  contributeToGoal: (goalId: string, amount: number) => void;
-  initiateTransfer: (recipientPhone: string, amount: number, note?: string) => void;
-  recordTransfer: (input: {
-    recipientName: string;
-    recipientPhone: string;
-    amount: number;
-    /** Optional channel fee debited on top of the amount (MoMo 1% / bank 2%). */
-    fee?: number;
-    note?: string;
-    /** Wallet to debit; defaults to the main wallet. */
-    walletId?: string;
-  }) => { ok: boolean; reference?: string; error?: string };
   fileDispute: (transactionId: string, type: string, description: string) => void;
   markDisputeResolved: (disputeId: string, resolution: string) => void;
   completeKYC: (kycLevel: 'basic' | 'full') => void;
-  applyForLoan: (application: Partial<Loan>) => void;
+  applyForLoan: (application: Partial<Loan>) => Promise<boolean>;
   makeLoanPayment: (loanId: string, amount: number, method: string) => void;
   calculateCreditScore: () => CreditScoreResult;
 }
@@ -230,6 +221,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
   setActivePage: (page) => set({ activePage: page }),
 
   makeContribution: (groupId, amount) => {
+    if (process.env.NODE_ENV === 'production') return;
     const group = susuGroups.find(g => g.id === groupId);
     const newContribution: SusuContribution = {
       id: `sc-${Date.now()}`,
@@ -321,104 +313,6 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
     notifications: s.notifications.map(n => n.id === id ? { ...n, read: true } : n),
   })),
 
-  createSavingsGoal: (goal) => {
-    const newGoal: SavingsGoal = { ...goal, id: `sg-${Date.now()}` };
-    set((s) => ({ savingsGoals: [...s.savingsGoals, newGoal] }));
-  },
-
-  contributeToGoal: (goalId, amount) => {
-    set((s) => ({
-      savingsGoals: s.savingsGoals.map(g => g.id === goalId ? { ...g, currentAmount: g.currentAmount + amount } : g),
-      wallets: s.wallets.map(w => w.type === 'savings' ? { ...w, balance: w.balance + amount } : w),
-    }));
-  },
-
-  initiateTransfer: (recipientPhone, amount, note) => {
-    const newTransfer: Transfer = {
-      id: `trf-${Date.now()}`,
-      senderId: 'usr-001',
-      senderName: 'Ama Mensah',
-      recipientName: recipientPhone,
-      recipientPhone,
-      amount,
-      status: 'completed',
-      date: new Date().toISOString(),
-      reference: generateReference(),
-      note,
-    };
-    set((s) => {
-      const mainWallet = s.wallets.find(w => w.type === 'main');
-      const newBalance = (mainWallet?.balance || 0) - amount;
-      const newTxn: Transaction = {
-        id: `txn-${Date.now()}`,
-        userId: 'usr-001',
-        type: 'transfer',
-        amount,
-        currency: 'GHS',
-        status: 'completed',
-        date: new Date().toISOString(),
-        description: `Transfer to ${recipientPhone}${note ? ` - ${note}` : ''}`,
-        reference: newTransfer.reference,
-        category: 'Transfer',
-        balanceAfter: newBalance,
-        counterpartName: recipientPhone,
-      };
-      return {
-        recentTransfers: [newTransfer, ...s.recentTransfers],
-        transactions: [newTxn, ...s.transactions],
-        wallets: s.wallets.map(w => w.type === 'main' ? { ...w, balance: newBalance } : w),
-      };
-    });
-  },
-
-  recordTransfer: ({ recipientName, recipientPhone, amount, fee = 0, note, walletId }) => {
-    const s = get();
-    const wallet =
-      (walletId ? s.wallets.find(w => w.id === walletId) : undefined) ||
-      s.wallets.find(w => w.type === 'main');
-    if (!wallet) return { ok: false, error: 'Wallet not found' };
-
-    const totalDebit = amount + fee;
-    if (totalDebit > wallet.balance) {
-      return { ok: false, error: 'Insufficient balance' };
-    }
-
-    const reference = `TRF-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-    const newTransfer: Transfer = {
-      id: `trf-${Date.now()}`,
-      senderId: s.user.id,
-      senderName: s.user.name,
-      recipientName,
-      recipientPhone,
-      amount,
-      status: 'completed',
-      date: new Date().toISOString(),
-      reference,
-      note: note || undefined,
-    };
-    const newBalance = wallet.balance - totalDebit;
-    const newTxn: Transaction = {
-      id: `txn-${Date.now()}`,
-      userId: s.user.id,
-      type: 'transfer',
-      amount,
-      currency: 'GHS',
-      status: 'completed',
-      date: new Date().toISOString(),
-      description: `Transfer to ${recipientName}${note ? ` - ${note}` : ''}`,
-      reference,
-      category: 'Transfer',
-      balanceAfter: newBalance,
-      counterpartName: recipientPhone,
-    };
-    set((st) => ({
-      transfers: [newTransfer, ...st.transfers],
-      transactions: [newTxn, ...st.transactions],
-      wallets: st.wallets.map(w => w.id === wallet.id ? { ...w, balance: newBalance } : w),
-    }));
-    return { ok: true, reference };
-  },
-
   fileDispute: (transactionId, type, description) => {
     set((s) => {
       const txn = s.transactions.find(t => t.id === transactionId);
@@ -458,7 +352,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
     // server is authoritative — it validates against the product catalog,
     // generates the ids, opens the officer pipeline entry, and for instant
     // products moves the money atomically (wallet + journal + audit).
-    // Any failure (offline, demo-only loan) falls through to the local path.
+    // An unconfirmed application fails closed; no local financial mutation.
     let serverLoan: Loan | null = null;
     let serverApplication: LoanApplication | null = null;
     const apiPayload = {
@@ -471,7 +365,7 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
       disbursementPhone: application.disbursementNumber,
     };
     try {
-      const res = await apiFetch<{ loan: Record<string, unknown>; application?: Record<string, unknown>; walletBalance?: number }>(
+      const res = await apiFetch<{ loan: Record<string, unknown>; application?: Record<string, unknown>; walletBalance?: number; quote?: { feeP: number; interestP: number; unit: string } }>(
         '/api/v1/loans/apply',
         {
           method: 'POST',
@@ -489,8 +383,8 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
         productId: application.productId,
         applicationDate: new Date().toISOString(),
         disbursementNumber: application.disbursementNumber,
-        processingFee: processingFee0,
-        totalInterest: totalInterest0,
+        processingFee: res.quote ? res.quote.feeP / 100 : processingFee0,
+        totalInterest: res.quote ? res.quote.interestP / 100 : totalInterest0,
         repaymentFrequency: productForFee?.repaymentFrequency || 'monthly',
         interestType: productForFee?.interestType || 'flat',
       };
@@ -498,136 +392,24 @@ export const useCustomerStore = create<CustomerState>((set, get) => ({
         serverApplication = res.application as unknown as LoanApplication;
       }
     } catch (err) {
-      // Surface why the production path fell back — silent fallbacks hide
+      // Surface why the application was not confirmed — silent fallbacks hide
       // server-side regressions (a 400 here means the API rejected us).
-      console.warn('[applyForLoan] API apply failed, using demo path:', String(err), 'payload:', JSON.stringify(apiPayload));
+      console.warn('[applyForLoan] API application not confirmed');
     }
 
-    const product = loanProducts.find(p => p.id === application.productId);
-    const numAmount = application.amount || 0;
-    const processingFee = product?.processingFeePercent ? Math.round(numAmount * product.processingFeePercent / 100 * 100) / 100 : 0;
-    const totalInterest = product?.interestType === 'flat' ? Math.round(numAmount * (product.interestRate / 100) * 100) / 100 : 0;
-    const totalRepayment = numAmount + totalInterest;
-    const term = application.term || 7;
-    const now = new Date().toISOString();
-    const start = new Date();
-    const end = new Date(start);
-    if (application.termUnit === 'days') end.setDate(end.getDate() + term);
-    else if (application.termUnit === 'weeks') end.setDate(end.getDate() + term * 7);
-    else end.setMonth(end.getMonth() + term);
-    // Collision-proof id: a rapid double-submit lands two calls in the same
-    // millisecond, which used to produce identical `ln-<ts>` keys (React
-    // duplicate-key error) — the random suffix makes that impossible.
-    const loanId = serverLoan?.id ?? `ln-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-    const newLoan: Loan = serverLoan ?? {
-      id: loanId,
-      applicantId: 'usr-001',
-      applicantName: get().user?.name || 'Ama Mensah',
-      applicantPhone: get().user?.phone?.replace(/\s/g, '') || '0241234567',
-      type: product?.type || application.type || 'personal',
-      productId: application.productId,
-      amount: numAmount,
-      interestRate: product?.interestRate || application.interestRate || 5,
-      term,
-      termUnit: application.termUnit || 'days',
-      status: product?.autoApprove ? 'approved' : 'pending',
-      monthlyPayment: Math.round(totalRepayment / term * 100) / 100,
-      remainingBalance: numAmount,
-      totalPaid: 0,
-      nextPaymentDate: '',
-      startDate: '',
-      endDate: end.toISOString().split('T')[0],
-      disbursementMethod: (application.disbursementMethod as 'momo' | 'bank') || 'momo',
-      disbursementNumber: application.disbursementNumber,
-      purpose: application.purpose || '',
-      creditScore: 78,
-      branch: 'Accra Central',
-      applicationDate: now,
-      approvedDate: product?.autoApprove ? now : undefined,
-      autoApproved: product?.autoApprove || false,
-      processingFee,
-      totalInterest,
-      repaymentFrequency: product?.repaymentFrequency || 'daily',
-      interestType: product?.interestType || 'flat',
-    };
-
-    if (product?.autoApprove) {
-      // Auto-disburse: add disbursement date and schedule
-      newLoan.status = 'active';
-      newLoan.disbursementDate = now;
-      newLoan.startDate = now;
+    if (serverLoan) {
+      const confirmed = serverLoan;
+      set(s => ({myLoans:[confirmed,...s.myLoans]}));
+      useAdminStore.getState().receiveLoan(confirmed);
+      if (serverApplication) useLoanOfficerStore.getState().receiveApplication(serverApplication);
+      return true;
     }
-
-    set((s) => ({
-      myLoans: [newLoan, ...s.myLoans],
-      // Money only moves when the loan is disbursed: instant (auto-approve)
-      // products pay out immediately, reviewed applications wait for the
-      // admin's disbursement — crediting the wallet at application time
-      // let customers spend money that hadn't been disbursed.
-      // When the server path succeeded the REAL wallet was credited
-      // server-side (and hydrated at login), so skip the local credit to
-      // avoid counting the money twice.
-      wallets: product?.autoApprove && !serverLoan
-        ? s.wallets.map(w => w.type === 'main' ? { ...w, balance: w.balance + numAmount } : w)
-        : s.wallets,
-    }));
-
-    // ---- Cross-portal pipeline: the application must be visible to the
-    // staff who process it, not just to the applicant. ----
-    // System admin: every loan (pending for review, active for instant
-    // products) lands in the admin loan book.
-    useAdminStore.getState().receiveLoan(newLoan);
-
-    if (product?.autoApprove) {
-      // Instant loan: disbursed already — post the books entries so the
-      // accountant sees the money move (Dr Loan Portfolio / Cr MoMo float,
-      // plus the processing-fee income when one applies).
-      const isMomo = (newLoan.disbursementMethod ?? 'momo') === 'momo';
-      const floatName = isMomo ? 'MTN MoMo Float' : 'GCB Bank — Operation Account';
-      const floatCode = isMomo ? '1020' : '1030';
-      const acc = useAccountantStore.getState();
-      if (numAmount > 0) {
-        acc.postEntry({
-          debitAccountCode: '1040', debitAccountName: 'Loan Portfolio (Net)',
-          creditAccountCode: floatCode, creditAccountName: floatName,
-          amount: numAmount,
-          narration: `Instant loan disbursed to ${newLoan.applicantName} — ${product?.name ?? 'loan'} (${newLoan.id})`,
-        });
-      }
-      if (processingFee > 0) {
-        acc.postEntry({
-          debitAccountCode: floatCode, debitAccountName: floatName,
-          creditAccountCode: '4020', creditAccountName: 'Loan Interest Income',
-          amount: processingFee,
-          narration: `Loan processing fee income — ${product?.name ?? 'loan'} (${newLoan.id})`,
-        });
-      }
-    } else {
-      // Reviewed product: enters the loan officer's pipeline at 'new' for
-      // KYC/documents, field visit and 5C appraisal.
-      const tenorMonths = application.termUnit === 'months'
-        ? term
-        : application.termUnit === 'weeks'
-          ? Math.max(1, Math.round(term / 4))
-          : Math.max(1, Math.round(term / 30));
-      useLoanOfficerStore.getState().receiveApplication(serverApplication ?? {
-        id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        loanId: newLoan.id,
-        applicantName: newLoan.applicantName,
-        phone: newLoan.applicantPhone,
-        productName: product?.name || 'Personal Loan',
-        amount: numAmount,
-        tenorMonths,
-        purpose: newLoan.purpose,
-        stage: 'new',
-        submittedDate: now.split('T')[0],
-        branch: 'Accra Central',
-      });
-    }
+    // An unconfirmed or rejected request is not a loan, wallet credit, or journal entry.
+    return false;
   },
 
   makeLoanPayment: (loanId, amount, method) => {
+    if (process.env.NODE_ENV === 'production') return;
     const newPayment: LoanPayment = {
       id: `lp-${Date.now()}`,
       loanId,
@@ -711,7 +493,6 @@ interface AgentState {
   activePage: string;
 
   setActivePage: (page: string) => void;
-  collectFromCustomer: (routeId: string, customerId: string, amount: number) => void;
   markCustomerAbsent: (routeId: string, customerId: string, notes: string) => void;
   verifyCustomerKYC: (customerId: string, kycLevel: 'basic' | 'full') => void;
 }
@@ -726,24 +507,6 @@ export const useAgentStore = create<AgentState>((set) => ({
   activePage: 'dashboard',
 
   setActivePage: (page) => set({ activePage: page }),
-
-  collectFromCustomer: (routeId, customerId, amount) => {
-    set((s) => ({
-      collectionRoutes: s.collectionRoutes.map(r => {
-        if (r.id !== routeId) return r;
-        const totalCollected = r.customers.reduce((sum, c) =>
-          c.customerId === customerId ? sum + amount : sum + c.collectedAmount, 0);
-        return {
-          ...r,
-          totalCollected,
-          status: r.customers.every(c => c.customerId === customerId || c.status !== 'pending') ? 'completed' : 'in_progress',
-          customers: r.customers.map(c =>
-            c.customerId === customerId ? { ...c, collectedAmount: amount, status: 'collected' as const } : c
-          ),
-        };
-      }),
-    }));
-  },
 
   markCustomerAbsent: (routeId, customerId, notes) => {
     set((s) => ({
@@ -899,13 +662,13 @@ interface AdminState {
 
   setActivePage: (page: string) => void;
   receiveLoan: (loan: Loan) => void;
-  approveLoan: (loanId: string) => void;
-  rejectLoan: (loanId: string, reason: string) => void;
+  approveLoan: (loanId: string) => Promise<boolean>;
+  rejectLoan: (loanId: string, reason: string) => Promise<boolean>;
   resolveDispute: (disputeId: string, resolution: string) => void;
-  disburseLoan: (loanId: string, method: 'momo' | 'bank', number: string) => void;
+  disburseLoan: (loanId: string) => Promise<{reference:string;journalEntryNos:string[]}|null>;
 }
 
-export const useAdminStore = create<AdminState>((set) => ({
+export const useAdminStore = create<AdminState>((set, get) => ({
   user: currentAdmin,
   stats: systemStats,
   allUsers: users,
@@ -934,6 +697,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         body: JSON.stringify({ action: 'approve' }),
       });
     } catch {
+      if (process.env.NODE_ENV === 'production') return false;
       /* demo loan or offline — local state continues */
     }
     const stamp = new Date().toISOString();
@@ -956,6 +720,7 @@ export const useAdminStore = create<AdminState>((set) => ({
           : a
       ),
     }));
+    return true;
   },
 
   rejectLoan: async (loanId, reason) => {
@@ -966,6 +731,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         body: JSON.stringify({ action: 'reject', reason }),
       });
     } catch {
+      if (process.env.NODE_ENV === 'production') return false;
       /* demo loan or offline — local state continues */
     }
     const stamp = new Date().toISOString();
@@ -985,6 +751,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         a.loanId === loanId && a.stage !== 'disbursed' && a.stage !== 'approved' ? { ...a, stage: 'rejected' as const } : a
       ),
     }));
+    return true;
   },
 
   resolveDispute: (disputeId, resolution) => {
@@ -995,147 +762,16 @@ export const useAdminStore = create<AdminState>((set) => ({
     }));
   },
 
-  disburseLoan: async (loanId, method, number) => {
-    // Server-first: the real disbursement (wallet credit + journal + audit)
-    // is atomic server-side. The server returns the authoritative balance.
-    let serverBalance: number | null = null;
-    try {
-      const res = await apiFetch<{ walletBalance: number }>(`/api/v1/loans/${loanId}/disburse`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ method, number }),
-      });
-      serverBalance = res.walletBalance;
-    } catch {
-      /* demo loan or offline — local mirror below */
-    }
-    set((s) => {
-      const loan = s.allLoans.find(l => l.id === loanId);
-      if (!loan) return s;
-
-      const totalInterest = loan.interestType === 'flat'
-        ? loan.amount * (loan.interestRate / 100)
-        : loan.amount * (loan.interestRate / 100);
-      const totalRepayment = loan.amount + totalInterest;
-      const term = loan.term;
-      const numPayments = loan.repaymentFrequency === 'daily' && loan.termUnit === 'days'
-        ? term
-        : loan.repaymentFrequency === 'weekly' && loan.termUnit === 'weeks'
-          ? term
-          : loan.repaymentFrequency === 'monthly' && loan.termUnit === 'months'
-            ? term
-            : term;
-
-      const startDate = new Date().toISOString().split('T')[0];
-      const endDate = new Date();
-      if (loan.termUnit === 'days') endDate.setDate(endDate.getDate() + term);
-      else if (loan.termUnit === 'weeks') endDate.setDate(endDate.getDate() + term * 7);
-      else endDate.setMonth(endDate.getMonth() + term);
-
-      // Generate schedule
-      const schedule: RepaymentScheduleEntry[] = [];
-      const start = new Date(startDate);
-      for (let i = 0; i < numPayments; i++) {
-        const dueDate = new Date(start);
-        if (loan.repaymentFrequency === 'daily') dueDate.setDate(dueDate.getDate() + i + 1);
-        else if (loan.repaymentFrequency === 'weekly') dueDate.setDate(dueDate.getDate() + (i + 1) * 7);
-        else dueDate.setMonth(dueDate.getMonth() + i + 1);
-
-        const isLast = i === numPayments - 1;
-        const perPrincipal = Math.round((loan.amount / numPayments) * 100) / 100;
-        const perInterest = Math.round((totalInterest / numPayments) * 100) / 100;
-        schedule.push({
-          dueDate: dueDate.toISOString().split('T')[0],
-          amount: perPrincipal + perInterest,
-          principal: perPrincipal,
-          interest: perInterest,
-          status: 'pending',
-        });
-      }
-
-      const updated: Loan = {
-        ...loan,
-        status: 'active' as const,
-        disbursementDate: new Date().toISOString().split('T')[0],
-        startDate,
-        endDate: endDate.toISOString().split('T')[0],
-        monthlyPayment: Math.round(totalRepayment / numPayments * 100) / 100,
-        disbursementMethod: method,
-        disbursementNumber: number,
-        disbursementProvider: method === 'momo' ? 'Mobile Money' : undefined,
-        repaymentSchedule: schedule,
-        totalInterest,
-        reviewedBy: 'Daniel Tetteh',
-        reviewDate: new Date().toISOString(),
-      };
-
-      // Money moves NOW: credit the applicant's main wallet and record the
-      // transaction — but only once (an already-active loan is a re-click,
-      // not a second payout).
-      if (loan.status !== 'active') {
-        const payTransaction: Transaction = {
-          id: `txn-${Date.now()}`,
-          userId: loan.applicantId,
-          type: 'loan_disbursement',
-          amount: loan.amount,
-          currency: 'GHS',
-          status: 'completed',
-          date: new Date().toISOString(),
-          description: `Loan disbursed — ${loan.purpose || 'loan'}`,
-          reference: `LND-${Date.now().toString().slice(-8)}`,
-          category: 'loan',
-          balanceAfter: 0, // filled by the wallet update below
-          counterpartName: 'iSusuPro Ghana',
-        };
-        useCustomerStore.setState((cs) => {
-          const mainId = cs.wallets.find(w => w.type === 'main')?.id;
-          // Server-authoritative balance when the API handled the payout;
-          // demo math (+amount) only for demo-only loans.
-          const serverCredit = (balance: number) => (serverBalance != null ? serverBalance : balance + loan.amount);
-          return {
-            myLoans: cs.myLoans.map(l => (l.id === loanId ? updated : l)),
-            wallets: cs.wallets.map(w =>
-              w.type === 'main' && w.id === mainId ? { ...w, balance: serverCredit(w.balance) } : w
-            ),
-            transactions: [
-              { ...payTransaction, balanceAfter: serverCredit(cs.wallets.find(w => w.type === 'main')?.balance ?? 0) },
-              ...cs.transactions,
-            ],
-          };
-        });
-        // Loan officer's pipeline follows the money.
-        useLoanOfficerStore.setState((st) => ({
-          applications: st.applications.map(a => (a.loanId === loanId ? { ...a, stage: 'disbursed' as const } : a)),
-        }));
-        // The accountant's books see the disbursement: Dr Loan Portfolio /
-        // Cr float, plus the processing-fee income when one applies.
-        const isMomo = method === 'momo';
-        const floatCode = isMomo ? '1020' : '1030';
-        const floatName = isMomo ? 'MTN MoMo Float' : 'GCB Bank — Operation Account';
-        const acc = useAccountantStore.getState();
-        if (loan.amount > 0) {
-          acc.postEntry({
-            debitAccountCode: '1040', debitAccountName: 'Loan Portfolio (Net)',
-            creditAccountCode: floatCode, creditAccountName: floatName,
-            amount: loan.amount,
-            narration: `Loan disbursed to ${loan.applicantName} — ${loan.purpose || 'loan'} (${loanId})`,
-          });
-        }
-        const fee = updated.processingFee ?? 0;
-        if (fee > 0) {
-          acc.postEntry({
-            debitAccountCode: floatCode, debitAccountName: floatName,
-            creditAccountCode: '4020', creditAccountName: 'Loan Interest Income',
-            amount: fee,
-            narration: `Loan processing fee income — ${loan.applicantName} (${loanId})`,
-          });
-        }
-      }
-
-      return {
-        allLoans: s.allLoans.map(l => (l.id === loanId ? updated : l)),
-      };
-    });
+  disburseLoan: async (loanId) => {
+    const previous=get().allLoans.find(l=>l.id===loanId);if(!previous||previous.status!=='approved')return null;
+    try{
+      const r=await apiFetch<{loan:Loan;walletBalance:number;reference:string;journalEntryNos:string[]}>(`/api/v1/loans/${encodeURIComponent(loanId)}/disburse`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:'wallet'})});
+      if(r.loan?.id!==loanId||r.loan.applicantId!==previous.applicantId||r.loan.status!=='active'||r.loan.disbursementMethod!=='wallet'||!Number.isFinite(r.walletBalance)||typeof r.reference!=='string'||!r.reference||!Array.isArray(r.journalEntryNos)||r.journalEntryNos.length!==1||typeof r.journalEntryNos[0]!=='string')return null;
+      set(s=>({allLoans:s.allLoans.map(l=>l.id===loanId?{...l,...r.loan,repaymentSchedule:undefined}:l)}));
+      // The backend has already posted the wallet, loan, journal and audit atomically.
+      // Do not fabricate transactions, schedules or journal entries in another portal.
+      return {reference:r.reference,journalEntryNos:r.journalEntryNos};
+    }catch{return null;}
   },
 }));
 
@@ -1174,6 +810,7 @@ export const useTreasurerStore = create<TreasurerState>((set) => ({
   setActivePage: (page) => set({ activePage: page }),
 
   processPayout: (payoutId) => {
+    if (process.env.NODE_ENV === 'production') return;
     set((s) => ({
       payouts: s.payouts.map(p =>
         p.id === payoutId ? { ...p, status: 'completed' as const } : p
@@ -1185,6 +822,7 @@ export const useTreasurerStore = create<TreasurerState>((set) => ({
   // resets round-start date / next payout, and rolls unpaid (pending/overdue)
   // contributions from the closed round into the new round as pending.
   startNewRound: (groupId) => {
+    if (process.env.NODE_ENV === 'production') return;
     set((s) => {
       const group = s.managedGroups.find(g => g.id === groupId);
       if (!group || group.currentRound >= group.totalRounds) return s;
@@ -1339,61 +977,16 @@ export const useConfigStore = create<ConfigState>((set) => ({
     company: { ...s.company, ...details },
   })),
 
-  updatePaymentGateway: (id, updates) => set((s) => ({
-    paymentGateways: s.paymentGateways.map(gw =>
-      gw.id === id ? { ...gw, ...updates } : gw
-    ),
-  })),
-
-  updatePaymentCredentials: (id, creds) => set((s) => ({
-    paymentGateways: s.paymentGateways.map(gw =>
-      gw.id === id ? { ...gw, credentials: { ...gw.credentials, ...creds } } : gw
-    ),
-  })),
-
-  setActivePaymentGateway: (id) => set((s) => ({
-    activePaymentGateway: id,
-    paymentGateways: s.paymentGateways.map(gw => ({
-      ...gw,
-      status: gw.id === id ? 'active' as PaymentGatewayStatus : 'inactive' as PaymentGatewayStatus,
-    })),
-  })),
-
-  testPaymentGateway: (id) => set((s) => ({
-    paymentGateways: s.paymentGateways.map(gw =>
-      gw.id === id
-        ? { ...gw, lastTested: new Date().toISOString(), testSuccessful: true }
-        : gw
-    ),
-  })),
-
-  updateSMSProvider: (id, updates) => set((s) => ({
-    smsProviders: s.smsProviders.map(p =>
-      p.id === id ? { ...p, ...updates } : p
-    ),
-  })),
-
-  updateSMSCredentials: (id, creds) => set((s) => ({
-    smsProviders: s.smsProviders.map(p =>
-      p.id === id ? { ...p, credentials: { ...p.credentials, ...creds } } : p
-    ),
-  })),
-
-  setActiveSMSProvider: (id) => set((s) => ({
-    activeSMSProvider: id,
-    smsProviders: s.smsProviders.map(p => ({
-      ...p,
-      status: p.id === id ? 'active' as SMSProviderStatus : 'inactive' as SMSProviderStatus,
-    })),
-  })),
-
-  testSMSProvider: (id) => set((s) => ({
-    smsProviders: s.smsProviders.map(p =>
-      p.id === id
-        ? { ...p, lastTested: new Date().toISOString(), testSuccessful: true }
-        : p
-    ),
-  })),
+  // Provider credentials, activation and test outcomes require server authority.
+  // No local mutation can imply a configured or connected provider.
+  updatePaymentGateway: () => undefined,
+  updatePaymentCredentials: () => undefined,
+  setActivePaymentGateway: () => undefined,
+  testPaymentGateway: () => undefined,
+  updateSMSProvider: () => undefined,
+  updateSMSCredentials: () => undefined,
+  setActiveSMSProvider: () => undefined,
+  testSMSProvider: () => undefined,
 }));
 
 // ---- KYC Verification Store ----
@@ -1652,29 +1245,10 @@ export const useAdminExtendedStore = create<AdminExtendedState>((set) => ({
     }));
   },
 
-  createSSNITFiling: (period) => {
-    const newFiling: SSNITFiling = {
-      id: `sf-${Date.now()}`,
-      period,
-      totalEmployees: 8,
-      totalEmployeeContributions: 1989,
-      totalEmployerContributions: 4884,
-      totalTier2: 1810,
-      grandTotal: 8683,
-      filingDate: new Date().toISOString().split('T')[0],
-      status: 'draft',
-      reference: `SSF-${period.replace(/\s/g, '')}`,
-    };
-    set((s) => ({ ssnitFilings: [newFiling, ...s.ssnitFilings] }));
-  },
+  // Official statutory filing requires verified server authority.
+  createSSNITFiling: () => undefined,
+  submitTAXFiling: () => undefined,
 
-  submitTAXFiling: (filingId) => {
-    set((s) => ({
-      taxFilings: s.taxFilings.map(f =>
-        f.id === filingId ? { ...f, status: 'filed' as const, filingDate: new Date().toISOString().split('T')[0] } : f
-      ),
-    }));
-  },
 }));
 
 // ============================================

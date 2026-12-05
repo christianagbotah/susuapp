@@ -8,11 +8,7 @@ export interface AuditActor {
   role: string;
 }
 
-/**
- * Append-only audit trail. Every state-changing or money-moving
- * action is recorded server-side with the actor resolved from the
- * verified JWT — the client can never claim someone else's identity.
- */
+/** Server-recorded audit history. Legacy best-effort writers may not provide complete coverage. */
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
@@ -38,15 +34,17 @@ export class AuditService {
     }
   }
 
-  async list(limit = 100): Promise<AuditEntryDto[]> {
+  async list(limit = 100,includeDetail=false): Promise<AuditEntryDto[]> {
+    if(!Number.isSafeInteger(limit)||limit<1||limit>500)throw Error('Invalid audit limit');
     const rows = await prisma.auditLog.findMany({
-      orderBy: { createdAt: 'desc' }, take: Math.min(limit, 500),
+      orderBy: [{createdAt:'desc'},{id:'desc'}], take:limit,
+      select:{id:true,actorId:true,actorName:true,actorRole:true,action:true,entityType:true,entityId:true,createdAt:true,detail:includeDetail},
     });
-    return rows.map((r) => ({
-      id: r.id, actorId: r.actorId, actorName: r.actorName, actorRole: r.actorRole,
-      action: r.action, entityType: r.entityType, entityId: r.entityId,
-      detail: r.detail ? (JSON.parse(r.detail) as Record<string, unknown>) : undefined,
-      createdAt: r.createdAt.toISOString(),
-    }));
+    return rows.map((r) => {
+      const raw=includeDetail&&'detail' in r?r.detail:null;
+      let detail:Record<string,unknown>|undefined,detailStatus:'withheld'|'absent'|'available'|'invalid'=includeDetail?'absent':'withheld';
+      if(raw!==null&&raw!==undefined){try{const parsed=JSON.parse(raw as string);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error();detail=parsed;detailStatus='available';}catch{detailStatus='invalid';}}
+      return {id:r.id,actorId:r.actorId,actorName:r.actorName,actorRole:r.actorRole,action:r.action,entityType:r.entityType,entityId:r.entityId,detail,detailStatus,createdAt:r.createdAt.toISOString()};
+    });
   }
 }

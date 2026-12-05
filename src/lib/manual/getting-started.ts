@@ -17,7 +17,7 @@ export const gettingStartedGroup: ManualGroup = {
       overview: [
         'iSusuPro is a microfinance and susu savings platform built for Ghana. It digitises the traditional susu system — where market women, traders and workers contribute daily or weekly into a group pot and take turns receiving the full amount — and adds wallets, loans, bill payments, airtime, budgeting and compliance tools on top.',
         'Everyone in the business works in the same system through ten portals: Customer, Field Agent, Group Treasurer, Teller, Loan Officer, Field Supervisor, Branch Manager, Accountant, Compliance Officer and System Admin. Each staff role sees only what their job needs, so a teller never touches compliance reports and a field agent never sees payroll.',
-        'All money values are in Ghana Cedis (₵). Mobile money providers MTN MoMo, Telecel Cash and AT Money are supported alongside bank transfers, so customers in the market can move money the way they already do every day.',
+        'All money values are shown in Ghana Cedis (₵). This is a synthetic QA preview: mobile money, bank payments and actual financial writes are not enabled.',
       ],
       tips: [
         'Your portal is chosen automatically when you sign in — just enter your phone number and PIN.',
@@ -65,20 +65,14 @@ export const gettingStartedGroup: ManualGroup = {
     {
       id: 'wallet-and-momo',
       title: 'Your Wallet & Mobile Money',
-      summary: 'Deposits, withdrawals, providers, fees and processing times.',
-      screenshot: '/manual/customer-wallet.jpg',
+      summary: 'Inspect sample wallet records; external payments are disabled.',
       overview: [
-        'Your iSusuPro wallet is the account money moves through — loan disbursements land here, susu payouts arrive here, and you spend from it to transfer, buy airtime or pay bills. You can hold several wallets (e.g. a main MoMo wallet) and mark one as default.',
-        'Deposits come in by mobile money (MTN MoMo, Telecel Cash, AT Money) or bank transfer; withdrawals go back out the same way. Fees are shown before you confirm: e.g. Paystack 1.5% or Hubtel 1% + ₵0.50 per deposit, and withdrawals to MoMo are free.',
-        'Every wallet movement keeps a reference (e.g. ISP-XXXX) you can quote to support, and the full history is always visible under Wallet and in Transactions.',
-      ],
-      actions: [
-        { label: 'Quick Deposit', description: 'Top up your wallet from mobile money or a bank card. Pick a preset amount or type your own, choose the target wallet and confirm — the fee and balance-after are shown before you pay.', variant: 'primary' },
-        { label: 'Quick Withdraw', description: 'Move money from a wallet back to your MoMo number or bank account. Choose the source wallet, amount and destination; MoMo withdrawals carry no fee.', variant: 'default' },
+        'The wallet illustrates customer balances and transaction history in Ghana Cedis (₵). The public deployment contains synthetic records, not real funds.',
+        'Hubtel and other external providers are not active. Deposits, withdrawals, transfers, airtime and bills are not authorized in this preview. No provider fee or processing time has been verified.',
       ],
       tips: [
-        'Set a Quick Amount to avoid typing the same figure every day.',
-        'If a deposit shows Pending for more than a few minutes, check Transactions before retrying — duplicates are hard to reverse.',
+        'Do not attempt a real payment or submit personal financial details in the preview.',
+        'A displayed transaction reference or sample receipt is not evidence of external settlement.',
       ],
     },
     {

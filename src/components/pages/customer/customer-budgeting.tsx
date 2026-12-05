@@ -1070,7 +1070,7 @@ export function CustomerBudgeting() {
 
       {/* ---- Budget Detail Dialog ---- */}
       <Dialog open={!!budgetDetail} onOpenChange={() => setBudgetDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Budget Details</DialogTitle>
             <DialogDescription>
@@ -1149,7 +1149,7 @@ export function CustomerBudgeting() {
 
       {/* ---- Expense Detail Dialog ---- */}
       <Dialog open={!!expenseDetail} onOpenChange={() => setExpenseDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Expense Details</DialogTitle>
             <DialogDescription>

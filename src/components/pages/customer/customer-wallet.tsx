@@ -50,13 +50,16 @@ function getTxnTypeBadge(type: string) {
     susu_payout: { label: 'Payout', variant: 'bg-emerald-100 text-emerald-700' },
     loan_repayment: { label: 'Repayment', variant: 'bg-amber-100 text-amber-700' },
     loan_disbursement: { label: 'Disbursement', variant: 'bg-blue-100 text-blue-700' },
+    internal_transfer_received:{label:'Internal transfer received',variant:'bg-emerald-100 text-emerald-700'},
+    individual_savings_save:{label:'Saved',variant:'bg-teal-100 text-teal-700'},
+    individual_savings_release:{label:'Returned to wallet',variant:'bg-emerald-100 text-emerald-700'},
     fee: { label: 'Fee', variant: 'bg-orange-100 text-orange-700' },
   };
   return map[type] ?? { label: type, variant: 'bg-slate-100 text-slate-700' };
 }
 
 function isPositiveAmount(type: string) {
-  return ['deposit', 'susu_payout'].includes(type);
+  return ['deposit', 'susu_payout','individual_savings_release','loan_disbursement','internal_transfer_received'].includes(type);
 }
 
 // ---- Helper: wallet type icon ----
@@ -1137,7 +1140,7 @@ export function CustomerWallet() {
           Wallet Detail Dialog (card → detail linkage)
           ============================== */}
       <Dialog open={!!detailWallet} onOpenChange={() => setDetailWallet(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Wallet Details</DialogTitle>
             <DialogDescription>Full wallet information</DialogDescription>
@@ -1229,7 +1232,7 @@ export function CustomerWallet() {
           Transaction Detail Dialog (recent activity → detail linkage)
           ============================== */}
       <Dialog open={!!detailTxn} onOpenChange={() => setDetailTxn(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Transaction Details</DialogTitle>
             <DialogDescription>Full details of this wallet transaction</DialogDescription>

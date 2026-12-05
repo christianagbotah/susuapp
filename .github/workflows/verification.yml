@@ -1,0 +1,308 @@
+name: Release verification
+
+concurrency:
+  group: isusupro-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  domain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mini-services/isusu-api
+    env:
+      DATABASE_URL: file:/tmp/isusu-ci.db
+      ISUSU_ALLOW_DEMO_SEED: '1'
+      ISUSU_SYNTHETIC_PAYROLL_POSTING: '1'
+      JWT_SECRET: ci-only-ephemeral-key-not-for-deployment-0000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mini-services/isusu-api/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate && npm run build
+      - run: node --test dist/modules/loans/loan-quote.test.js dist/modules/loans/affordability.test.js dist/modules/loans/repayment-evidence.test.js dist/modules/loans/loan-schedule.test.js dist/modules/loans/portfolio-monitor.test.js dist/modules/auth/login-policy.test.js dist/modules/payroll/payroll-calculation.test.js dist/modules/payroll/tier2-report.test.js dist/modules/payroll/draft-payslip.test.js dist/modules/payroll/statutory-summary.test.js dist/modules/payroll/draft-accrual.test.js dist/modules/payroll/accrual-posting.test.js dist/modules/payroll/tier3-estimate.test.js dist/modules/payroll/voluntary-payroll.test.js dist/modules/payroll/draft-remittance.test.js dist/modules/payroll/verify-run-snapshot.test.js dist/modules/journal/account-catalog.test.js dist/modules/journal/trial-balance.test.js dist/modules/journal/account-mapping.test.js dist/modules/journal/class-breakdown.test.js dist/modules/journal/account-ledger.test.js dist/modules/journal/period-close.test.js dist/modules/journal/source-reconciliation.test.js dist/modules/journal/wallet-liability.test.js dist/modules/wallets/individual-savings.test.js dist/modules/transactions/internal-transfer.test.js dist/modules/cash-collection/cash-collection.test.js dist/modules/cash-collection/intake-reconciliation.test.js dist/modules/reconciliation/statement-match.test.js dist/modules/health/health.controller.test.js dist/config/institution-boundary.test.js dist/modules/integrations/hubtel-readiness.test.js dist/modules/integrations/payment-reconciliation-evidence.test.js dist/modules/integrations/customer-payment-history.test.js dist/modules/integrations/provider-collection-status.test.js dist/modules/integrations/hubtel-sandbox-status-client.test.js dist/modules/integrations/hubtel-sandbox-collection-client.test.js dist/modules/susu/payout-readiness.test.js dist/modules/susu/contribution-evidence.test.js dist/modules/susu/cycle-plan.test.js
+      - run: npx prisma db push && npx ts-node --transpile-only src/data/seed-db.ts
+      - name: Snapshot isolated synthetic preview fixture
+        run: cp /tmp/isusu-ci.db "$RUNNER_TEMP/isusu-preview.db"
+      - name: Domain regression
+        run: |
+          node dist/main.js > /tmp/isusu-ci.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/isusu-ci.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:4000/api/v1/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:4000/api/v1/health
+          python3 ../../scripts/test-domain-api.py
+      - name: Verify exact SQLite backup and recovery evidence
+        run: |
+          python3 ../../scripts/test-sqlite-recovery-evidence.py
+          python3 - <<'PYSQL'
+          import sqlite3,os
+          source=sqlite3.connect('file:/tmp/isusu-ci.db?mode=ro',uri=True)
+          with sqlite3.connect(os.path.join(os.environ['RUNNER_TEMP'],'isusu-ci-recovered.db')) as backup:
+              source.backup(backup)
+          PYSQL
+          python3 ../../scripts/sqlite-recovery-evidence.py /tmp/isusu-ci.db "$RUNNER_TEMP/isusu-ci-recovered.db"
+      - name: Package verified API runtime
+        run: |
+          npm prune --omit=dev
+          tar -czf "$RUNNER_TEMP/isusu-api-runtime.tar.gz" dist node_modules package.json prisma
+          sha256sum "$RUNNER_TEMP/isusu-api-runtime.tar.gz" "$RUNNER_TEMP/isusu-preview.db" | sed "s|$RUNNER_TEMP/||g" > "$RUNNER_TEMP/isusu-api-SHA256SUMS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isusu-api-runtime
+          path: |
+            ${{ runner.temp }}/isusu-api-runtime.tar.gz
+            ${{ runner.temp }}/isusu-preview.db
+            ${{ runner.temp }}/isusu-api-SHA256SUMS
+          if-no-files-found: error
+  postgres-domain:
+    needs: domain
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: isusu_ci
+          POSTGRES_PASSWORD: isusu_ci_ephemeral
+          POSTGRES_DB: isusu_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U isusu_ci -d isusu_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: mini-services/isusu-api
+    env:
+      DATABASE_URL: postgresql://isusu_ci:isusu_ci_ephemeral@127.0.0.1:5432/isusu_ci?schema=public
+      ISUSU_ALLOW_DEMO_SEED: '1'
+      ISUSU_SYNTHETIC_PAYROLL_POSTING: '1'
+      JWT_SECRET: ci-only-ephemeral-key-not-for-deployment-0000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mini-services/isusu-api/package-lock.json
+      - run: npm ci
+      - name: Generate PostgreSQL schema from canonical models
+        run: python3 ../../scripts/prepare-postgres-ci-schema.py prisma/schema.prisma prisma/postgresql/schema.postgresql.ci.prisma
+      - run: npx prisma validate --schema prisma/postgresql/schema.postgresql.ci.prisma
+      - run: npx prisma generate --schema prisma/postgresql/schema.postgresql.ci.prisma && npm run build
+      - name: Apply versioned PostgreSQL migrations in disposable CI database
+        run: |
+          npx prisma migrate deploy --schema prisma/postgresql/schema.postgresql.ci.prisma
+          npx prisma migrate status --schema prisma/postgresql/schema.postgresql.ci.prisma
+          npx prisma migrate diff --from-schema-datasource prisma/postgresql/schema.postgresql.ci.prisma --to-schema-datamodel prisma/postgresql/schema.postgresql.ci.prisma --exit-code
+      - name: Load synthetic fixtures
+        run: npx ts-node --transpile-only src/data/seed-db.ts
+      - name: Seed historical journal cutoff test evidence (disposable PostgreSQL)
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-accounting-cutoff-ci.sh prepare
+      - name: Domain regression on PostgreSQL
+        env:
+          ISUSU_CI_POSTGRES_RACES: "1"
+        run: |
+          node dist/main.js > /tmp/isusu-pg-ci.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/isusu-pg-ci.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:4000/api/v1/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:4000/api/v1/health
+          python3 ../../scripts/test-domain-api.py
+      - name: Seed synthetic payment integrity evidence (disposable PostgreSQL)
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-payment-integrity-ci.sh prepare
+      - name: Verify durable payment intent, settlement and provider evidence integrity
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-payment-integrity-ci.sh verify
+      - name: Rehearse atomic synthetic wallet settlement and replay on PostgreSQL
+        env:
+          ISUSU_SYNTHETIC_PAYMENT_REHEARSAL: '1'
+        run: node --test --test-concurrency=1 dist/modules/integrations/payment-settlement-rehearsal.test.js dist/modules/integrations/hubtel-dispatch-rehearsal.test.js
+      - name: Verify closed-period SQL mutation denial
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-accounting-cutoff-ci.sh verify
+      - name: Rehearse PostgreSQL backup and restore using synthetic records
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          test "$CI" = true
+          test -n "$ISUSU_POSTGRES_CI_CONTAINER"
+          umask 077
+          docker exec "$ISUSU_POSTGRES_CI_CONTAINER" pg_dump -U isusu_ci -d isusu_ci --format=custom --no-owner --no-privileges > "$RUNNER_TEMP/isusu-ci-restore.dump"
+          docker exec "$ISUSU_POSTGRES_CI_CONTAINER" createdb -U isusu_ci --template=template0 isusu_ci_restore
+          docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" pg_restore -U isusu_ci -d isusu_ci_restore --exit-on-error --no-owner --no-privileges < "$RUNNER_TEMP/isusu-ci-restore.dump"
+          python3 ../../scripts/verify-postgres-ci-restore.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: isusu-api-runtime
+          path: ${{ runner.temp }}/cross-engine-fixture
+      - name: Rehearse SQLite to PostgreSQL synthetic data transfer
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+          DATABASE_URL: postgresql://isusu_ci:isusu_ci_ephemeral@127.0.0.1:5432/isusu_ci_transfer?schema=public
+        run: |
+          test "$CI" = true
+          test -n "$ISUSU_POSTGRES_CI_CONTAINER"
+          (cd "$RUNNER_TEMP/cross-engine-fixture" && sha256sum -c isusu-api-SHA256SUMS)
+          docker exec "$ISUSU_POSTGRES_CI_CONTAINER" createdb -U isusu_ci --template=template0 isusu_ci_transfer
+          npx prisma migrate deploy --schema prisma/postgresql/schema.postgresql.ci.prisma
+          python3 ../../scripts/rehearse-sqlite-postgres-ci.py
+      - name: Verify financial domain after cross-engine transfer
+        env:
+          DATABASE_URL: postgresql://isusu_ci:isusu_ci_ephemeral@127.0.0.1:5432/isusu_ci_transfer?schema=public
+          ISUSU_CI_POSTGRES_RACES: "1"
+        run: |
+          node dist/main.js > /tmp/isusu-transfer-ci.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/isusu-transfer-ci.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:4000/api/v1/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:4000/api/v1/health
+          python3 ../../scripts/test-domain-api.py
+      - name: Verify dedicated PostgreSQL institution boundary in isolated CI
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-postgres-ci-boundary.sh
+      - name: Rehearse separate SaaS control-plane request registry
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-control-plane-ci.sh
+      - name: Package verified PostgreSQL API runtime
+        run: |
+          npm prune --omit=dev
+          test -f node_modules/.prisma/client/schema.prisma
+          grep -Eq 'provider[[:space:]]*=[[:space:]]*"postgresql"' node_modules/.prisma/client/schema.prisma
+          printf 'database_engine=postgresql\ncommit=%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/isusu-postgres-runtime-manifest.txt"
+          tar -czf "$RUNNER_TEMP/isusu-postgres-api-runtime.tar.gz" dist node_modules package.json prisma/postgresql
+          sha256sum "$RUNNER_TEMP/isusu-postgres-api-runtime.tar.gz" "$RUNNER_TEMP/isusu-postgres-runtime-manifest.txt" | sed "s|$RUNNER_TEMP/||g" > "$RUNNER_TEMP/isusu-postgres-SHA256SUMS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isusu-postgres-api-runtime
+          path: |
+            ${{ runner.temp }}/isusu-postgres-api-runtime.tar.gz
+            ${{ runner.temp }}/isusu-postgres-runtime-manifest.txt
+            ${{ runner.temp }}/isusu-postgres-SHA256SUMS
+          if-no-files-found: error
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: file:/tmp/isusu-web-ci.db
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun test src/lib/production-route-guard.test.ts src/lib/payments/providers/hubtel.test.ts src/lib/payments/gateway.test.ts src/lib/payment-reconciliation-evidence.test.ts src/lib/payments/server-config.test.ts src/lib/saas/catalog.test.ts src/lib/saas/lifecycle.test.ts src/lib/payroll-accrual-history.test.ts src/lib/identity-verification-boundary.test.ts src/lib/journal-report-export.test.ts src/lib/repayment-recovery.test.ts src/lib/transaction-history.test.ts src/lib/manual/release-boundary.test.ts src/lib/drawer-comparison-export.test.ts src/lib/portfolio-evidence-export.test.ts src/lib/annual-evidence-export.test.ts src/lib/cash-flow-evidence-export.test.ts src/lib/statement-evidence-export.test.ts src/lib/intake-evidence-export.test.ts src/lib/control-review-export.test.ts
+      - run: node --test control-plane/src/dns-policy.test.mjs control-plane/src/cloudflare-reader.test.mjs control-plane/src/cloudflare-ipv4.test.mjs control-plane/src/cloudflare-credentials.test.mjs control-plane/src/workspace-manifest.test.mjs control-plane/src/nginx-workspace.test.mjs control-plane/src/device-entitlement.test.mjs control-plane/src/provisioning-rehearsal.test.mjs control-plane/src/workspace-overview.test.mjs control-plane/src/operator-report.test.mjs control-plane/src/report-db.test.mjs control-plane/src/corporate-status.test.mjs control-plane/src/corporate-snapshot.test.mjs control-plane/src/subscription-integrations.test.mjs control-plane/src/subscription-credentials.test.mjs control-plane/src/subscription-pilot.test.mjs control-plane/src/subscription-hubtel-direct.test.mjs control-plane/src/subscription-direct-callback.test.mjs control-plane/src/pilot-nginx.test.mjs control-plane/src/subscription-online.test.mjs control-plane/src/subscriber-access.test.mjs control-plane/src/subscriber-portal.test.mjs control-plane/src/subscription-renewal.test.mjs control-plane/src/subscriber-checkout-worker.test.mjs
+      - run: npm ci --prefix control-plane/qa && npm --prefix control-plane/qa test
+      - run: bun test src/lib/customer-payment-history.test.ts
+      - run: bunx tsc --noEmit
+      - run: bun run build
+      - name: Browser regression — responsive manual
+        run: |
+          npm install --prefix "$RUNNER_TEMP/manual-browser" playwright@1.56.1
+          "$RUNNER_TEMP/manual-browser/node_modules/.bin/playwright" install --with-deps chromium
+          ISUSU_PREVIEW_MODE=1 NODE_ENV=production PORT=3333 HOSTNAME=127.0.0.1 node .next/standalone/server.js > "$RUNNER_TEMP/manual-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/manual-server.log"' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3333/manual >/dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/manual-browser/node_modules" node scripts/test-manual-responsive.cjs
+          NODE_PATH="$RUNNER_TEMP/manual-browser/node_modules" node scripts/test-portal-responsive.cjs
+      - name: Verify native shell build
+        run: node scripts/test-native-shell.cjs
+      - name: Verify Capacitor archive dependency compatibility
+        run: node scripts/test-capacitor-template-extraction.cjs
+      - name: Package verified web runtime
+        run: |
+          tar -C .next/standalone -czf "$RUNNER_TEMP/isusu-web-runtime.tar.gz" .
+          sha256sum "$RUNNER_TEMP/isusu-web-runtime.tar.gz" | sed "s|$RUNNER_TEMP/||g" > "$RUNNER_TEMP/isusu-web-SHA256SUMS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isusu-web-runtime
+          path: |
+            ${{ runner.temp }}/isusu-web-runtime.tar.gz
+            ${{ runner.temp }}/isusu-web-SHA256SUMS
+          if-no-files-found: error
+
+  commercial-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun test apps/commercial-web/render.test.ts src/lib/saas/catalog.test.ts
+      - run: python3 scripts/test-distribution-preview.py && python3 scripts/test-distribution-landing.py
+      - name: Build independent commercial preview artifact
+        run: |
+          bun apps/commercial-web/build.ts "$RUNNER_TEMP/isusu-commercial-web"
+          tar -C "$RUNNER_TEMP/isusu-commercial-web" -czf "$RUNNER_TEMP/isusu-commercial-web.tar.gz" .
+          (cd "$RUNNER_TEMP" && sha256sum isusu-commercial-web.tar.gz > isusu-commercial-web-SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isusu-commercial-web
+          path: |
+            ${{ runner.temp }}/isusu-commercial-web.tar.gz
+            ${{ runner.temp }}/isusu-commercial-web-SHA256SUMS
+          if-no-files-found: error
+      - name: Verify isolated owner subscription pilot
+        run: |
+          node --test control-plane/src/subscription-integrations.test.mjs control-plane/src/subscription-credentials.test.mjs control-plane/src/subscription-pilot.test.mjs control-plane/src/subscription-hubtel-direct.test.mjs control-plane/src/subscription-direct-callback.test.mjs control-plane/src/pilot-nginx.test.mjs control-plane/src/subscription-online.test.mjs control-plane/src/subscriber-access.test.mjs control-plane/src/subscriber-portal.test.mjs control-plane/src/subscription-renewal.test.mjs control-plane/src/subscriber-checkout-worker.test.mjs
+          bash -n control-plane/admin/run-subscription-pilot.sh
+          node --check control-plane/src/subscription-pilot-cli.mjs
+          node --check control-plane/src/subscription-pilot-store.mjs
+          node --check control-plane/src/subscription-online-cli.mjs
+      - name: Package owner pilot runtime only
+        run: |
+          tar -C control-plane -czf "$RUNNER_TEMP/isusu-subscription-pilot.tar.gz" admin/run-subscription-pilot.sh admin/isusupro-subscription-callback.service src/subscription-pilot.mjs src/subscription-pilot-store.mjs src/subscription-pilot-cli.mjs src/subscription-credentials.mjs src/subscription-hubtel.mjs src/subscription-hubtel-direct.mjs src/subscription-direct-callback.mjs src/subscription-callback-reference.mjs src/subscription-messaging.mjs src/pilot-nginx.mjs src/subscription-hubtel-online.mjs src/subscription-online-pilot.mjs src/subscription-online-cli.mjs
+          (cd "$RUNNER_TEMP" && sha256sum isusu-subscription-pilot.tar.gz > isusu-subscription-pilot-SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isusu-subscription-pilot
+          path: |
+            ${{ runner.temp }}/isusu-subscription-pilot.tar.gz
+            ${{ runner.temp }}/isusu-subscription-pilot-SHA256SUMS
+          if-no-files-found: error
+      - name: Package distribution landing only
+        run: |
+          tar -C apps/distribution-web -czf "$RUNNER_TEMP/isusu-distribution-landing.tar.gz" index.html distribution.css
+          (cd "$RUNNER_TEMP" && sha256sum isusu-distribution-landing.tar.gz > isusu-distribution-SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isusu-distribution-landing
+          path: |
+            ${{ runner.temp }}/isusu-distribution-landing.tar.gz
+            ${{ runner.temp }}/isusu-distribution-SHA256SUMS
+          if-no-files-found: error

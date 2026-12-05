@@ -207,7 +207,7 @@ export function FieldSupervisorSpotChecks() {
 
       {/* Spot check detail dialog */}
       <Dialog open={!!detailCheck} onOpenChange={() => setDetailCheck(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Spot Check Details</DialogTitle>
             <DialogDescription>Unannounced field verification record — full findings.</DialogDescription>

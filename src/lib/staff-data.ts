@@ -215,6 +215,7 @@ export const mockChartOfAccounts: ChartOfAccount[] = [
   { code: '1050', name: 'Fixed Assets — Equipment', type: 'asset', balance: 96500, momChange: -2.2 },
   { code: '2010', name: 'Member Savings Deposits (Susu)', type: 'liability', balance: 1980000, momChange: 7.9 },
   { code: '2020', name: 'Suspected Fraud Hold', type: 'liability', balance: 3500, momChange: 0 },
+  { code: '2030', name: 'Member Wallet Liability', type: 'liability', balance: 0, momChange: 0 },
   { code: '3010', name: 'Retained Earnings', type: 'equity', balance: 1461480, momChange: 9.4 },
   { code: '4010', name: 'Susu Collection Income', type: 'income', balance: 148600, momChange: 14.2 },
   { code: '4020', name: 'Loan Interest Income', type: 'income', balance: 322400, momChange: 10.5 },

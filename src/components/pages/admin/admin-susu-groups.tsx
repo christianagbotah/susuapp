@@ -1,4 +1,6 @@
 'use client';
+import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
+import {SusuCycleReview} from '../accountant/susu-cycle-review';
 
 import { useMemo, useState } from 'react';
 import { useAdminStore } from '@/store/app-store';
@@ -126,6 +128,9 @@ export function AdminSusuGroups() {
 
   return (
     <div className="space-y-6">
+      <SusuPayoutReview role="admin"/>
+      <SusuCycleReview role="admin"/>
+      <p role="note" className="text-sm text-muted-foreground">The legacy group statistics below are sample data. Use the schedule authorization panel for confirmed proposals.</p>
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 lg:gap-4 sm:grid-cols-4">
         {[
@@ -294,7 +299,7 @@ export function AdminSusuGroups() {
 
       {/* ======== GROUP DETAILS DIALOG ======== */}
       <Dialog open={detailsOpen && !!selectedGroup} onOpenChange={(open) => { if (!open) closeDetailsDialog(); }}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Eye className="h-5 w-5 text-primary" />
@@ -422,7 +427,7 @@ export function AdminSusuGroups() {
 
       {/* ======== MEMBERS DIALOG ======== */}
       <Dialog open={membersOpen && !!selectedGroup} onOpenChange={(open) => { if (!open) closeMembersDialog(); }}>
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" />

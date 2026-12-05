@@ -1,0 +1,6 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {draftPayslip} from './draft-payslip';import {draftPensionReport} from './tier2-report';
+const staff=[{id:'a',staffCode:'EMP-A',name:'Synthetic Employee',memberships:[{memberId:'QA-MEMBER',effectiveMonth:'2026-09',provider:{id:'p',name:'QA Trustee',schemeName:'QA Scheme',schemeReference:'QA-SCHEME'}}]}];
+const snapshot=draftPensionReport('2026-11',staff,[{staffId:'a',basicP:450000,cashAllowancesP:120000}]);
+const run={id:'run',period:'2026-11',status:'reviewed',policyId:'GH-2026-09-REGULAR-DRAFT-v1'};
+test('draft statement reconciles earnings, deductions and employer remittance',()=>{const r=draftPayslip(snapshot,run,'a')!;assert.equal(r.status,'draft_not_authorized');assert.equal(r.netP,448487);assert.equal(r.deductions.totalP,121513);assert.equal(r.remittances.tier2P,22500);assert.equal(r.remittances.memberId,'QA-MEMBER');assert.equal(r.earnings.grossP-r.deductions.totalP,r.netP);});
+test('unknown employee and inconsistent snapshot handled',()=>{assert.equal(draftPayslip(snapshot,run,'missing'),null);assert.throws(()=>draftPayslip({...snapshot,rows:snapshot.rows.map(r=>({...r,netP:r.netP+1}))},run,'a'));});

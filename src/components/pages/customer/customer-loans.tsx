@@ -1,6 +1,10 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
+import { apiFetch,getApiToken } from '@/lib/api-client';
+import {RepaymentReceiptCopy} from './repayment-receipt-copy';
+import type {ReceiptSummary} from '@/lib/repayment-receipt-copy';
+import {pendingRepayments,prepareRepayment,repaymentAmount,confirmedReceipt,clearConfirmedRepayment,type PendingRepayment,type RepaymentReceipt} from '@/lib/repayment-recovery';
 import { useCustomerStore } from '@/store/app-store';
 import { formatGHS, formatDate, getStatusColor, formatDuration, calculateLoanPayment } from '@/lib/formatters';
 import { loanProducts } from '@/lib/mock-data';
@@ -169,7 +173,7 @@ const creditScoreTips = [
 // Main Component
 // ============================================================
 export function CustomerLoans() {
-  const { user, myLoans, loanPayments, applyForLoan, makeLoanPayment, calculateCreditScore } = useCustomerStore();
+  const { user, myLoans, loanPayments, applyForLoan, calculateCreditScore } = useCustomerStore();
 
   // ---- Tab state (controlled) ----
   const [activeTab, setActiveTab] = useState('my-loans');
@@ -211,6 +215,23 @@ export function CustomerLoans() {
 
   // ---- Expanded row state ----
   const [expandedLoanId, setExpandedLoanId] = useState<string | null>(null);
+  type Schedule = {loanId:string;status:'available'|'unavailable';reason?:string;asOf?:string;contractualPayoff?:{status:string;amountP:number;principalP:number;interestP:number;rebateP:number;additionalFeeP:number;authorization:string};remainingP?:number;arrearsP?:number;daysPastDue?:number;principalOutstandingP?:number;interestOutstandingP?:number;installments?:{number:number;dueDate:string;amountP:number;paidP:number;remainingP:number;status:string}[];receipts?:ReceiptSummary[]};
+  const [scheduleId,setScheduleId]=useState<string|null>(null);
+  const [schedule,setSchedule]=useState<Schedule|null>(null);
+  const [scheduleError,setScheduleError]=useState(false);
+  const [scheduleToken,setScheduleToken]=useState<string|null>(null);
+  useEffect(()=>{const changed=()=>{if(scheduleToken!==getApiToken()){setSchedule(null);setScheduleId(null);setScheduleToken(null);}};window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed);},[scheduleToken]);
+  useEffect(()=>{
+    if(!scheduleId)return;
+    let cancelled=false;const token=getApiToken(),owner=user.id;
+    setSchedule(null);setScheduleToken(null);setScheduleError(false);
+    if(!token){setScheduleError(true);return;}
+    apiFetch<Schedule>(`/api/v1/loans/${encodeURIComponent(scheduleId)}/schedule`,{headers:{Authorization:'Bearer '+token}}).then(value=>{
+      if(!cancelled){if(value.loanId!==scheduleId||getApiToken()!==token||useCustomerStore.getState().user.id!==owner)setScheduleError(true);else {setScheduleToken(token);setSchedule(value);}}
+    }).catch(()=>{if(!cancelled)setScheduleError(true);});
+    return ()=>{cancelled=true;};
+  },[scheduleId,user.id]);
+
 
   // ---- Apply dialog state ----
   const [applyDialogOpen, setApplyDialogOpen] = useState(false);
@@ -250,8 +271,15 @@ export function CustomerLoans() {
   // ---- Payment dialog state ----
   const [payDialogLoan, setPayDialogLoan] = useState<import('@/lib/types').Loan | null>(null);
   const [payAmount, setPayAmount] = useState('');
-  const [payMethod, setPayMethod] = useState('momo');
+  const [payMethod, setPayMethod] = useState('wallet');
+  const [repaying, setRepaying] = useState(false);
+  const repayLock = useRef(false);
   const [momoOpen, setMomoOpen] = useState(false);
+  const [pending,setPending]=useState<PendingRepayment[]>([]);
+  const [recoveryError,setRecoveryError]=useState(false);
+  function scanPending(){try{setPending(myLoans.filter(l=>l.applicantId===user.id).flatMap(l=>pendingRepayments(localStorage,l.id)));setRecoveryError(false);}catch{setPending([]);setRecoveryError(true);}}
+  useEffect(()=>{scanPending();const refresh=()=>scanPending();window.addEventListener('storage',refresh);return()=>window.removeEventListener('storage',refresh);},[myLoans,user.id]);
+
 
   // ---- Calculator memo ----
   const calculatorResult = useMemo(() => {
@@ -293,7 +321,7 @@ export function CustomerLoans() {
     setApplyDialogOpen(true);
   }
 
-  function handleApply() {
+  async function handleApply() {
     if (submittingApplication) return; // double-click guard
     if (!selectedProduct) return;
     const { amount, purpose, duration, disbursementMethod, phoneNumber } = applicationForm;
@@ -310,7 +338,7 @@ export function CustomerLoans() {
     setSubmittingApplication(true);
     try {
       // Call store action
-      applyForLoan({
+      const confirmed = await applyForLoan({
         productId: selectedProduct.id,
         amount: numAmount,
         purpose,
@@ -321,16 +349,8 @@ export function CustomerLoans() {
         interestRate: selectedProduct.interestRate,
       });
 
-      const isAutoApprove = selectedProduct.autoApprove;
-      if (isAutoApprove) {
-        toast.success('Instant Loan Approved! 🎉', {
-          description: `${formatGHS(numAmount)} has been sent to your ${disbursementMethod === 'momo' ? 'Mobile Money' : 'bank account'} in under 60 seconds.`,
-        });
-      } else {
-        toast.success('Loan application submitted!', {
-          description: `Your application for ${formatGHS(numAmount)} (${selectedProduct.name}) is being reviewed — the loan officer and system admin can see it in their queues.`,
-        });
-      }
+      if (!confirmed) { toast.error('Application not confirmed by the server. Please check the loan list before retrying.'); return; }
+      toast.success('Loan application submitted for review. No funds have been released.');
       setApplyDialogOpen(false);
       setSelectedProduct(null);
       setActiveTab('my-loans');
@@ -345,13 +365,37 @@ export function CustomerLoans() {
 
   /** Loan repayment settled over the live MoMo rails. */
   function handleLoanPaymentSettled(intent: PaymentIntent) {
-    if (!payDialogLoan) return;
-    makeLoanPayment(payDialogLoan.id, intent.amount, 'momo');
-    toast.success('Loan repayment received!', {
-      description: `${formatGHS(intent.amount)} towards your ${payDialogLoan.type.replace('-', ' ')} loan (ref ${intent.reference}).`,
-    });
-    setPayAmount('');
+    toast.warning(`External payment ${intent.reference} requires server reconciliation; loan balance not changed.`);
   }
+
+  async function finishRepayment(p:PendingRepayment,receipt:RepaymentReceipt){
+    if(useCustomerStore.getState().user.id!==user.id||!confirmedReceipt(receipt,p))throw Error('Receipt not confirmed');
+    useCustomerStore.setState(state=>({loanPayments:[{id:receipt.id,loanId:p.loanId,amount:receipt.amountP/100,principal:receipt.principalP/100,interest:receipt.interestP/100,date:receipt.createdAt,status:'completed',method:'wallet'},...state.loanPayments.filter(r=>r.id!==receipt.id)]}));
+    const [loans,wallets]=await Promise.all([apiFetch<import('@/lib/types').Loan[]>('/api/v1/loans'),apiFetch<import('@/lib/types').Wallet[]>('/api/v1/wallets')]);
+    if(useCustomerStore.getState().user.id!==user.id||!Array.isArray(loans)||!loans.some(l=>l.id===p.loanId)||loans.some(l=>l.applicantId!==user.id)||!Array.isArray(wallets)||wallets.some(w=>w.userId!==user.id))throw Error('Balance refresh not confirmed');
+    useCustomerStore.setState(state=>({myLoans:loans.map(l=>({...state.myLoans.find(old=>old.id===l.id),...l})),wallets:wallets.map(w=>({...state.wallets.find(old=>old.id===w.id),...w}))}));
+    clearConfirmedRepayment(localStorage,p,receipt);scanPending();toast.success('Wallet repayment confirmed and balances refreshed.');
+  }
+  async function checkPending(p:PendingRepayment,retry=false){
+    if(repayLock.current)return;repayLock.current=true;setRepaying(true);
+    try{
+      const found=await apiFetch<{status:'confirmed'|'not_found';receipt:RepaymentReceipt|null}>(`/api/v1/loans/${encodeURIComponent(p.loanId)}/repayments/${encodeURIComponent(p.requestId)}`);
+      if(found.status==='confirmed'&&found.receipt){await finishRepayment(p,found.receipt);setPayDialogLoan(null);return;}
+      if(found.status!=='not_found'||found.receipt!==null)throw Error('Unknown receipt status');
+      if(!retry||pendingRepayments(localStorage,p.loanId).length!==1){toast.warning('No committed receipt found yet. This is not proof of cancellation. Retry only the original request.');return;}
+      const result=await apiFetch<{receipt:RepaymentReceipt}>(`/api/v1/loans/${encodeURIComponent(p.loanId)}/repay-wallet`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:p.amountP/100,requestId:p.requestId})});
+      await finishRepayment(p,result.receipt);setPayDialogLoan(null);setPayAmount('');
+    }catch{toast.error('Repayment or balance refresh not confirmed. Original request retained; check its receipt before another payment.');}finally{scanPending();repayLock.current=false;setRepaying(false);}
+  }
+  async function repayFromWallet(loanId:string,amount:number){
+    if(repayLock.current||!myLoans.some(l=>l.id===loanId&&l.applicantId===user.id))return;repayLock.current=true;setRepaying(true);
+    try{
+      const p=prepareRepayment(localStorage,loanId,Math.round(amount*100),()=>crypto.randomUUID());scanPending();
+      const result=await apiFetch<{receipt:RepaymentReceipt}>(`/api/v1/loans/${encodeURIComponent(loanId)}/repay-wallet`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:p.amountP/100,requestId:p.requestId})});
+      await finishRepayment(p,result.receipt);setPayDialogLoan(null);setPayAmount('');
+    }catch{toast.error('Repayment not confirmed or prior request unresolved. Check pending requests before another payment.');}finally{scanPending();repayLock.current=false;setRepaying(false);}
+  }
+
 
   return (
     <motion.div
@@ -450,24 +494,24 @@ export function CustomerLoans() {
           ============================== */}
       <motion.div variants={itemVariants}>
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="h-10 w-full rounded-lg bg-slate-100 p-1 sm:w-auto">
+          <TabsList className="h-auto min-h-10 w-full max-w-full flex-wrap rounded-lg bg-slate-100 p-1 sm:w-auto">
             <TabsTrigger
               value="my-loans"
-              className="gap-1.5 rounded-md px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+              className="min-w-0 whitespace-normal gap-1 rounded-md px-1.5 sm:px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
             >
               <Landmark className="h-3.5 w-3.5" />
               My Loans
             </TabsTrigger>
             <TabsTrigger
               value="apply"
-              className="gap-1.5 rounded-md px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+              className="min-w-0 whitespace-normal gap-1 rounded-md px-1.5 sm:px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
             >
               <Plus className="h-3.5 w-3.5" />
               Apply for Loan
             </TabsTrigger>
             <TabsTrigger
               value="calculator"
-              className="gap-1.5 rounded-md px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
+              className="min-w-0 whitespace-normal gap-1 rounded-md px-1.5 sm:px-3 text-xs sm:text-sm data-[state=active]:bg-white data-[state=active]:shadow-sm"
             >
               <Calculator className="h-3.5 w-3.5" />
               Loan Calculator
@@ -641,7 +685,7 @@ export function CustomerLoans() {
                                     {formatGHS(loan.amount)}
                                   </TableCell>
                                   <TableCell className="py-3.5 text-sm text-slate-600">
-                                    {loan.interestRate}% p.a.
+                                    {loan.interestRate}% (rate basis per contract)
                                   </TableCell>
                                   <TableCell className="hidden py-3.5 text-sm text-slate-600 sm:table-cell">
                                     {formatDuration(loan.term)}
@@ -719,7 +763,7 @@ export function CustomerLoans() {
                                             Disbursement
                                           </p>
                                           <p className="text-sm text-slate-700">
-                                            {loan.disbursementMethod === 'momo'
+                                            {loan.disbursementMethod === 'wallet' ? 'Internal wallet' : loan.disbursementMethod === 'momo'
                                               ? loan.disbursementProvider ?? 'Mobile Money'
                                               : 'Bank Transfer'}
                                           </p>
@@ -792,6 +836,7 @@ export function CustomerLoans() {
                                         )}
                                       </div>
 
+                                      <Button variant="outline" className="mt-3 max-w-full whitespace-normal h-auto min-h-10" onClick={()=>setScheduleId(loan.id)}>View verified repayment schedule</Button>
                                       {/* Reject Reason */}
                                       {loan.status === 'rejected' && loan.rejectReason && (
                                         <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3">
@@ -844,7 +889,7 @@ export function CustomerLoans() {
                         label: 'Details',
                         icon: FileText,
                         bg: 'bg-blue-500',
-                        onClick: () => toggleExpand(loan.id),
+                        onClick: () => setScheduleId(loan.id),
                       },
                     ]}
                   >
@@ -1530,10 +1575,12 @@ export function CustomerLoans() {
         </Tabs>
       </motion.div>
 
+      {(pending.length>0||recoveryError)&&<Card className="mt-4"><CardHeader><CardTitle>Pending repayment recovery</CardTitle><CardDescription>Resolve the original request before changing its amount. A missing receipt does not prove cancellation.</CardDescription></CardHeader><CardContent className="space-y-3">{recoveryError&&<p role="alert" className="text-sm text-destructive">Pending storage cannot be verified. Repayments are unavailable until the original request is reconciled.</p>}{pending.map(p=><div key={p.key} className="border rounded p-3 space-y-2 text-sm break-words"><p>Original amount: {formatGHS(p.amountP/100)}</p><p className="text-xs text-muted-foreground">Request: {p.requestId}</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={repaying} onClick={()=>void checkPending(p)}>Check repayment receipt</Button><Button variant="outline" disabled={repaying||pending.filter(x=>x.loanId===p.loanId).length!==1} onClick={()=>{if(window.confirm('Retry only the original repayment request and amount?'))void checkPending(p,true);}}>Retry original repayment</Button></div></div>)}</CardContent></Card>}
+
       {/* ---- Loan Payment Dialog ---- */}
       <Dialog open={!!payDialogLoan && !momoOpen} onOpenChange={(open) => { if (!open) setPayDialogLoan(null); }}>
         {payDialogLoan && (
-          <DialogContent className="mx-4 sm:mx-0 sm:max-w-md">
+          <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-emerald-600" />
@@ -1606,9 +1653,10 @@ export function CustomerLoans() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="momo">Mobile Money (MTN MoMo)</SelectItem>
-                    <SelectItem value="bank">Bank Transfer</SelectItem>
-                    <SelectItem value="agent">Agent Collection</SelectItem>
+                    <SelectItem value="wallet">Internal wallet</SelectItem>
+                    <SelectItem value="momo" disabled>Mobile Money — pending integration</SelectItem>
+                    <SelectItem value="bank" disabled>Bank Transfer — pending integration</SelectItem>
+                    <SelectItem value="agent" disabled>Agent Collection — pending integration</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1626,7 +1674,8 @@ export function CustomerLoans() {
               </Button>
               <Button
                 onClick={() => {
-                  const amt = parseFloat(payAmount);
+                  const amountP=repaymentAmount(payAmount);
+                  const amt=amountP===null?0:amountP/100;
                   if (!amt || amt <= 0) {
                     toast.error('Please enter a valid amount');
                     return;
@@ -1635,27 +1684,33 @@ export function CustomerLoans() {
                     toast.error(`Amount cannot exceed outstanding balance of ${formatGHS(payDialogLoan.remainingBalance)}`);
                     return;
                   }
-                  if (payMethod === 'momo') {
-                    // Live rails: the customer approves on their handset via
-                    // Hubtel / Paystack — never a fake in-app confirmation.
-                    setMomoOpen(true);
-                    return;
-                  }
-                  makeLoanPayment(payDialogLoan.id, amt, payMethod);
-                  toast.success('Payment successful!', {
-                    description: `${formatGHS(amt)} has been paid towards your loan.`,
-                  });
-                  setPayDialogLoan(null);
-                  setPayAmount('');
+                  if (payMethod !== 'wallet') { toast.error('External repayment is not enabled.'); return; }
+                  void repayFromWallet(payDialogLoan.id, amt);
                 }}
+                disabled={repaying||recoveryError||pending.some(p=>p.loanId===payDialogLoan.id)}
                 className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700 sm:flex-none"
               >
                 <CheckCircle className="mr-1.5 h-4 w-4" />
-                {payMethod === 'momo' ? 'Pay via MoMo' : 'Pay Now'}
+                {repaying ? 'Confirming…' : 'Pay from wallet'}
               </Button>
             </DialogFooter>
           </DialogContent>
         )}
+      </Dialog>
+
+      <Dialog open={scheduleId!==null} onOpenChange={open=>{if(!open)setScheduleId(null);}}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Verified repayment schedule</DialogTitle><DialogDescription>Server-calculated contractual balances and recorded receipts. No unapproved penalties or rebates are included.</DialogDescription></DialogHeader>
+          {scheduleError ? <p role="alert">The server could not confirm this schedule. No estimated balances are displayed.</p> : !schedule || schedule.loanId!==scheduleId ? <p>Loading verified schedule…</p> : schedule.status!=='available' ? <p role="alert">{schedule.reason==='NOT_DISBURSED'?'A schedule becomes available after disbursement.':'This historical loan requires reconciliation before an authoritative schedule can be displayed.'}</p> : <div className="min-w-0 space-y-4">
+            <p className="text-sm text-muted-foreground">As of {schedule.asOf}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{[['Outstanding',schedule.remainingP],['Arrears',schedule.arrearsP],['Principal outstanding',schedule.principalOutstandingP],['Interest outstanding',schedule.interestOutstandingP]].map(([label,value])=><div key={String(label)} className="rounded-lg border p-3 min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="font-semibold break-words">{formatGHS(Number(value)/100)}</p></div>)}</div>
+            <p className="text-sm">Days past due: {schedule.daysPastDue}</p>
+            {schedule.contractualPayoff?.status==='contractual_balance_only'&&schedule.contractualPayoff.authorization==='not_authorized'&&schedule.contractualPayoff.amountP===schedule.remainingP&&<div className="rounded-lg border p-3 text-sm space-y-1"><h4 className="font-semibold">Full contractual payoff preview</h4><p>Remaining contractual amount: {formatGHS(schedule.contractualPayoff.amountP/100)}</p><p className="text-muted-foreground">No early-settlement rebate or additional fee has been applied. This is not an approved settlement quotation; any negotiated rebate requires independent institutional approval.</p></div>}
+            <div className="space-y-2">{schedule.installments?.map(row=><div key={row.number} className="rounded-lg border p-3 min-w-0 space-y-1"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium">Installment {row.number} · {row.dueDate}</span><Badge variant="outline">{row.status}</Badge></div><div className="flex flex-wrap justify-between gap-2 text-sm"><span>Due {formatGHS(row.amountP/100)}</span><span>Paid {formatGHS(row.paidP/100)}</span><span>Balance {formatGHS(row.remainingP/100)}</span></div></div>)}</div>
+            <h3 className="font-medium">Confirmed receipts</h3>{schedule.receipts?.length ? schedule.receipts.map(r=><div className="rounded-lg border p-3 min-w-0" key={r.id}><p className="font-medium">{formatGHS(r.amountP/100)} · {r.date.slice(0,10)}</p><p className="text-xs break-all text-muted-foreground">{r.reference}</p><RepaymentReceiptCopy loanId={schedule.loanId} summary={r} owner={user.id} scheduleToken={scheduleToken}/></div>):<p className="text-sm text-muted-foreground">No confirmed repayments yet.</p>}
+          </div>}
+          <DialogFooter><Button variant="outline" onClick={()=>setScheduleId(null)}>Done</Button></DialogFooter>
+        </DialogContent>
       </Dialog>
 
       {/* ---- MoMo Gateway Payment (loan repayment) ---- */}

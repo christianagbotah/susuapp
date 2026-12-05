@@ -51,8 +51,8 @@ export function TellerDashboard() {
   const momoIn = 41280 + 8940 + 3620;
 
   const statsCards = [
-    { title: 'Drawer Balance', value: formatGHS(drawer.expectedBalance), icon: Wallet, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-100 dark:bg-emerald-900/30', page: 'vault' as const },
-    { title: 'Cash In / Out Today', value: `${formatCompactGHS(drawer.cashIn)} / ${formatCompactGHS(drawer.cashOut)}`, icon: ArrowDownToLine, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-100 dark:bg-blue-900/30', page: 'counter' as const },
+    { title: 'Recorded Drawer Balance', value: 'Not reconciled', icon: Wallet, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-100 dark:bg-emerald-900/30', page: 'vault' as const },
+    { title: 'Cash In / Out Today', value: 'Not reconciled', icon: ArrowDownToLine, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-100 dark:bg-blue-900/30', page: 'counter' as const },
     { title: 'Customers Waiting', value: `${waiting}`, icon: Users, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-100 dark:bg-amber-900/30', page: 'counter' as const },
     { title: 'Processed Today', value: `${processedToday}`, icon: CheckCircle2, color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-100 dark:bg-purple-900/30', page: 'counter' as const },
   ];
@@ -61,6 +61,7 @@ export function TellerDashboard() {
 
   return (
     <div className="space-y-6">
+      <p role="note" className="rounded-lg border bg-muted/40 p-3 text-sm">Legacy counter and drawer summaries are illustrative, not physical cash balances. Use recorded custody and intake evidence to investigate actual cash.</p>
       {/* Welcome */}
       <motion.div {...fadeUp}>
         <Card className="overflow-hidden border-0 bg-gradient-to-r from-teal-600 via-cyan-600 to-sky-600 text-white">
@@ -71,7 +72,7 @@ export function TellerDashboard() {
                   <h1 className="text-2xl font-bold sm:text-3xl">Welcome, {user.name.split(' ')[0]}!</h1>
                   <Badge className="border-cyan-300 bg-cyan-500/40 text-white">Teller · Counter 2</Badge>
                 </div>
-                <p className="text-sm text-cyan-100">{user.branch} · Drawer: TL-02 · Float {formatGHS(drawer.openingFloat)}</p>
+                <p className="text-sm text-cyan-100">{user.branch} · Opening float not independently verified</p>
               </div>
               <div className="text-right">
                 <p className="text-xs text-cyan-200">{formatDate(new Date().toISOString().slice(0, 10))}</p>
@@ -213,7 +214,7 @@ export function TellerDashboard() {
 
       {/* Transfer detail dialog */}
       <Dialog open={!!detailTransfer} onOpenChange={() => setDetailTransfer(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Cash Transfer Details</DialogTitle>
             <DialogDescription>Dual-controlled vault & bank movement record.</DialogDescription>

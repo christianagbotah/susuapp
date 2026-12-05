@@ -8,7 +8,7 @@ re-run after `cap sync` (which never overwrites res/ drawables).
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path('/home/z/my-project')
+ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / 'android' / 'app' / 'src' / 'main' / 'res'
 
 BRAND_BG = '#059669'

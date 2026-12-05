@@ -294,7 +294,7 @@ export function AdminAgents() {
 
       {/* Agent Detail Dialog */}
       <Dialog open={!!selectedAgent} onOpenChange={() => setSelectedAgent(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle>Agent Profile</DialogTitle>
             <DialogDescription>Full agent details and performance metrics</DialogDescription>
@@ -317,26 +317,26 @@ export function AdminAgents() {
               <Separator />
 
               <div className="grid gap-2 text-sm">
-                <div className="flex items-center gap-2"><Phone className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Phone:</span> {selectedAgent.phone}</div>
-                <div className="flex items-center gap-2"><MapPin className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Branch:</span> {selectedAgent.branch}</div>
-                <div className="flex items-center gap-2"><MapPin className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Territory:</span> {selectedAgent.territory}</div>
-                <div className="flex items-center gap-2"><Calendar className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Joined:</span> {formatDate(selectedAgent.joinedDate)}</div>
-                <div className="flex items-center gap-2"><Calendar className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Last Active:</span> {formatDate(selectedAgent.lastActive)}</div>
+                <div className="flex flex-wrap items-center gap-2"><Phone className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Phone:</span> {selectedAgent.phone}</div>
+                <div className="flex flex-wrap items-center gap-2"><MapPin className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Branch:</span> {selectedAgent.branch}</div>
+                <div className="flex flex-wrap items-center gap-2"><MapPin className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Territory:</span> {selectedAgent.territory}</div>
+                <div className="flex flex-wrap items-center gap-2"><Calendar className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Joined:</span> {formatDate(selectedAgent.joinedDate)}</div>
+                <div className="flex flex-wrap items-center gap-2"><Calendar className="h-4 w-4 text-muted-foreground" /><span className="text-muted-foreground">Last Active:</span> {formatDate(selectedAgent.lastActive)}</div>
               </div>
 
               <Separator />
 
-              <div className="grid grid-cols-2 gap-4 text-center">
+              <div className="grid grid-cols-2 gap-2 sm:gap-4 text-center">
                 <div className="rounded-lg bg-emerald-50 dark:bg-emerald-900/10 p-3">
                   <p className="text-2xl font-bold text-emerald-600">{selectedAgent.totalCustomers}</p>
                   <p className="text-xs text-muted-foreground">Total Customers</p>
                 </div>
                 <div className="rounded-lg bg-blue-50 dark:bg-blue-900/10 p-3">
-                  <p className="text-2xl font-bold text-blue-600">{formatGHS(selectedAgent.totalCollections)}</p>
+                  <p className="text-lg sm:text-2xl font-bold [overflow-wrap:anywhere] text-blue-600">{formatGHS(selectedAgent.totalCollections)}</p>
                   <p className="text-xs text-muted-foreground">Total Collections</p>
                 </div>
                 <div className="rounded-lg bg-amber-50 dark:bg-amber-900/10 p-3">
-                  <p className="text-2xl font-bold text-amber-600">{formatGHS(selectedAgent.totalCommissions)}</p>
+                  <p className="text-lg sm:text-2xl font-bold [overflow-wrap:anywhere] text-amber-600">{formatGHS(selectedAgent.totalCommissions)}</p>
                   <p className="text-xs text-muted-foreground">Total Commission</p>
                 </div>
                 <div className="rounded-lg bg-purple-50 dark:bg-purple-900/10 p-3">

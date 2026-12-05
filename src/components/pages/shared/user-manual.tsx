@@ -143,8 +143,8 @@ function DocView({
   onNavigate: (page: string) => void;
 }) {
   return (
-    <article className="max-w-3xl">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
+    <article className="w-full min-w-0 max-w-3xl [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mb-2">
         {chapterIcon(group.id)}
         <span>{group.title}</span>
         {ownPortal && (
@@ -152,7 +152,7 @@ function DocView({
         )}
       </div>
 
-      <h1 className="text-2xl font-bold tracking-tight mb-2">{doc.title}</h1>
+      <h1 className="text-xl sm:text-2xl font-bold tracking-tight mb-2">{doc.title}</h1>
       <p className="text-muted-foreground mb-5">{doc.summary}</p>
 
       {doc.screenshot && (
@@ -190,17 +190,17 @@ function DocView({
                 key={action.label}
                 className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4 rounded-lg border bg-card p-3.5"
               >
-                <div className="shrink-0 sm:w-44 flex items-center">
+                <div className="min-w-0 sm:shrink-0 sm:w-44 flex items-center">
                   <Button
                     variant={buttonVariant(action.variant)}
                     size="sm"
-                    className="pointer-events-none w-fit max-w-full h-8 text-xs justify-start"
+                    className="pointer-events-none w-fit max-w-full h-auto min-h-8 py-1.5 whitespace-normal text-xs text-left justify-start"
                     tabIndex={-1}
                   >
-                    <span className="truncate">{action.label}</span>
+                    <span className="min-w-0 break-words">{action.label}</span>
                   </Button>
                 </div>
-                <p className="text-sm text-muted-foreground leading-relaxed flex-1">{action.description}</p>
+                <p className="text-sm text-muted-foreground leading-relaxed flex-1 min-w-0">{action.description}</p>
               </div>
             ))}
           </div>
@@ -238,7 +238,7 @@ function DocView({
       )}
 
       {ownPortal && (
-        <Button onClick={() => onNavigate(doc.id)} variant="outline" size="sm" className="mb-2">
+        <Button onClick={() => onNavigate(doc.id)} variant="outline" size="sm" className="mb-2 max-w-full h-auto min-h-10 whitespace-normal text-left">
           Open this page in the app
           <ArrowUpRight className="ml-1.5 h-4 w-4" />
         </Button>
@@ -262,7 +262,7 @@ function SearchResults({
 }) {
   const tokens = tokenizeQuery(query);
   return (
-    <div className="max-w-3xl">
+    <div className="w-full min-w-0 max-w-3xl [overflow-wrap:anywhere]">
       <h1 className="text-lg font-semibold mb-1">
         {results.length} result{results.length === 1 ? '' : 's'} for &ldquo;{query}&rdquo;
       </h1>
@@ -283,9 +283,9 @@ function SearchResults({
             <button
               key={`${group.id}:${doc.id}`}
               onClick={() => onSelect({ groupId: group.id, docId: doc.id })}
-              className="w-full text-left rounded-lg border bg-card p-3.5 hover:border-primary/40 hover:bg-muted/50 transition-colors"
+              className="w-full min-w-0 text-left rounded-lg border bg-card p-3.5 hover:border-primary/40 hover:bg-muted/50 transition-colors"
             >
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
                 <Badge variant="outline" className="text-[10px] px-1.5 font-medium">{group.title}</Badge>
                 <span className="font-medium text-sm">{doc.title}</span>
               </div>
@@ -343,6 +343,7 @@ export function UserManual({ portal, onNavigate }: { portal: string; onNavigate:
   const results = useMemo(() => (query.trim() ? searchManual(query) : []), [query]);
 
   const selectDoc = (ref: DocRef) => {
+    if (!groups.some((g) => g.id === ref.groupId)) setScope('all');
     setSelected(ref);
     setQuery('');
     setContentsOpen(false);
@@ -367,13 +368,13 @@ export function UserManual({ portal, onNavigate }: { portal: string; onNavigate:
   };
 
   return (
-    <div>
+    <div className="w-full min-w-0 [overflow-wrap:anywhere]">
       {/* Header */}
       <div className="mb-5">
         <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight">Help &amp; User Manual</h1>
+          <div className="min-w-0 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Help &amp; User Manual</h1>
               <Badge variant="secondary" className="font-medium">v{MANUAL_VERSION}</Badge>
             </div>
             <p className="text-sm text-muted-foreground mt-1">
@@ -382,14 +383,14 @@ export function UserManual({ portal, onNavigate }: { portal: string; onNavigate:
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full min-w-0 sm:w-auto">
             {/* Scope toggle */}
-            <div className="flex rounded-lg border bg-muted/50 p-0.5" role="tablist" aria-label="Manual scope">
+            <div className="flex min-w-0 max-w-full rounded-lg border bg-muted/50 p-0.5" role="tablist" aria-label="Manual scope">
               <button
                 role="tab"
                 aria-selected={scope === 'role'}
                 onClick={() => setScope('role')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                className={`flex items-center gap-1.5 px-2.5 py-2 min-h-9 rounded-md text-xs font-medium transition-colors ${
                   scope === 'role' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -399,7 +400,7 @@ export function UserManual({ portal, onNavigate }: { portal: string; onNavigate:
                 role="tab"
                 aria-selected={scope === 'all'}
                 onClick={() => setScope('all')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                className={`flex items-center gap-1.5 px-2.5 py-2 min-h-9 rounded-md text-xs font-medium transition-colors ${
                   scope === 'all' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -410,7 +411,7 @@ export function UserManual({ portal, onNavigate }: { portal: string; onNavigate:
             {/* PDF download */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" disabled={pdfBusy !== ''}>
+                <Button size="sm" className="min-h-10 max-w-full whitespace-normal" disabled={pdfBusy !== ''}>
                   {pdfBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileDown className="mr-1.5 h-4 w-4" />}
                   {pdfBusy ? 'Generating…' : 'Download PDF'}
                 </Button>
@@ -439,13 +440,13 @@ export function UserManual({ portal, onNavigate }: { portal: string; onNavigate:
 
         {/* Search + mobile contents */}
         <div className="flex gap-2">
-          <div className="relative flex-1 max-w-xl">
+          <div className="relative flex-1 min-w-0 max-w-xl">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }}
-              placeholder="Search the manual — try “payout”, “reconcile”, “STR”, or a button name…"
+              placeholder="Search the manual…"
               className="pl-9 pr-9 h-10"
               aria-label="Search the user manual"
             />
@@ -472,7 +473,7 @@ export function UserManual({ portal, onNavigate }: { portal: string; onNavigate:
       </div>
 
       {/* Body: nav + content */}
-      <div className="flex gap-8 items-start">
+      <div className="flex w-full min-w-0 gap-8 items-start">
         {/* Desktop sidebar */}
         <aside className="hidden lg:block w-64 shrink-0 sticky top-6 max-h-[calc(100dvh-8rem)] overflow-y-auto pb-6">
           <ManualNavTree groups={groups} selected={selected} onSelect={selectDoc} />
@@ -491,17 +492,17 @@ export function UserManual({ portal, onNavigate }: { portal: string; onNavigate:
                 onNavigate={onNavigate}
               />
               {/* Prev / next */}
-              <div className="flex items-center justify-between gap-3 mt-10 pt-5 border-t">
+              <div aria-label="Manual page navigation" role="navigation" className="grid grid-cols-2 gap-2 mt-8 pt-4 border-t w-full min-w-0 max-w-3xl">
                 {prev ? (
-                  <Button variant="ghost" size="sm" onClick={() => setSelected(prev)}>
-                    <ChevronLeft className="mr-1 h-4 w-4" />
-                    {groups.find((g) => g.id === prev.groupId)?.pages.find((d) => d.id === prev.docId)?.title}
+                  <Button variant="outline" size="sm" aria-label="Previous manual page" className="w-full min-w-0 h-auto min-h-11 whitespace-normal justify-start items-center text-left py-2" onClick={() => { selectDoc(prev); window.scrollTo(0, 0); }}>
+                    <ChevronLeft className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{groups.find((g) => g.id === prev.groupId)?.pages.find((d) => d.id === prev.docId)?.title}</span>
                   </Button>
                 ) : <span />}
                 {next ? (
-                  <Button variant="ghost" size="sm" onClick={() => setSelected(next)}>
-                    {groups.find((g) => g.id === next.groupId)?.pages.find((d) => d.id === next.docId)?.title}
-                    <ChevronRight className="ml-1 h-4 w-4" />
+                  <Button variant="outline" size="sm" aria-label="Next manual page" className="w-full min-w-0 h-auto min-h-11 whitespace-normal justify-end items-center text-right py-2" onClick={() => { selectDoc(next); window.scrollTo(0, 0); }}>
+                    <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{groups.find((g) => g.id === next.groupId)?.pages.find((d) => d.id === next.docId)?.title}</span>
+                    <ChevronRight className="h-4 w-4 shrink-0" />
                   </Button>
                 ) : <span />}
               </div>

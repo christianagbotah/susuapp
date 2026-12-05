@@ -1,5 +1,8 @@
 'use client';
 
+import { DocumentActions } from '@/components/shared/document-actions';
+import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
+
 import { useState } from 'react';
 import { useTreasurerStore } from '@/store/app-store';
 import { formatGHS, formatDate, formatDateTime, getStatusColor, getInitials } from '@/lib/formatters';
@@ -110,39 +113,11 @@ export function TreasurerPayouts() {
   const receiptPayout = payouts.find(p => p.id === receiptDialogId);
 
   const handleProcessPayout = () => {
-    if (!processDialogId || isProcessing) return;
-    setIsProcessing(true);
-    // Brief processing phase to simulate MoMo/bank disbursement rails
-    setTimeout(() => {
-      processPayout(processDialogId);
-      setIsProcessing(false);
-      setProcessDialogId(null);
-      toast.success('Payout processed successfully!');
-    }, 500);
+    toast.error('Payout release is disabled until the round is reconciled and independently approved.');
   };
 
   const handleBatchProcess = () => {
-    if (isBatchProcessing || pendingPayouts.length === 0) return;
-    setIsBatchProcessing(true);
-    setTimeout(() => {
-      let processed = 0;
-      let failed = 0;
-      pendingPayouts.forEach((p) => {
-        try {
-          processPayout(p.id);
-          processed += 1;
-        } catch {
-          failed += 1;
-        }
-      });
-      setIsBatchProcessing(false);
-      setBatchConfirm(false);
-      if (failed === 0) {
-        toast.success(`${processed} payout${processed !== 1 ? 's' : ''} processed successfully!`);
-      } else {
-        toast.warning(`${processed} processed, ${failed} failed`);
-      }
-    }, 500);
+    toast.error('Batch payout release requires verified settlement and approval.');
   };
 
   const filterButtons: { label: string; value: PayoutStatus; count: number }[] = [
@@ -154,6 +129,8 @@ export function TreasurerPayouts() {
 
   return (
     <div className="space-y-6">
+      <SusuPayoutReview role="treasurer"/>
+      <p role="note" className="text-sm text-muted-foreground">The legacy payout cards, charts and receipts below contain illustrative sample records, not confirmed settlements.</p>
       {/* Stats Row */}
       <div className="grid grid-cols-1 gap-3 lg:gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {statsCards.map((stat, i) => (
@@ -352,7 +329,7 @@ export function TreasurerPayouts() {
 
       {/* Process Payout Confirmation Dialog */}
       <Dialog open={!!processDialogId} onOpenChange={(open) => { if (!open) setProcessDialogId(null); }}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-md overscroll-contain">
+        <DialogContent className="max-w-md overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CircleDollarSign className="h-5 w-5 text-emerald-600" />
@@ -429,7 +406,7 @@ export function TreasurerPayouts() {
 
       {/* View Receipt Dialog */}
       <Dialog open={!!receiptDialogId} onOpenChange={(open) => { if (!open) setReceiptDialogId(null); }}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-md overscroll-contain">
+        <DialogContent className="max-w-md overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5 text-emerald-600" />
@@ -485,6 +462,16 @@ export function TreasurerPayouts() {
               <DialogFooter>
                 <Button variant="outline" className="min-h-[44px] touch-manipulation" onClick={() => setReceiptDialogId(null)}>Close</Button>
               </DialogFooter>
+              <DocumentActions title="Payout Receipt" rows={[
+                  ['Receipt reference', receiptPayout.id.toUpperCase()],
+                  ['Member', receiptPayout.memberName],
+                  ['Group', receiptPayout.groupName],
+                  ['Amount', formatGHS(receiptPayout.amount)],
+                  ['Method', receiptPayout.disbursementMethod === 'momo' ? 'Mobile Money' : 'Bank Transfer'],
+                  ['Destination', receiptPayout.momoNumber],
+                  ['Date', formatDate(receiptPayout.payoutDate)],
+                  ['Round', receiptPayout.round]
+                ]} />
             </div>
           )}
         </DialogContent>
@@ -492,7 +479,7 @@ export function TreasurerPayouts() {
 
       {/* Batch Processing Confirmation Dialog */}
       <Dialog open={batchConfirm} onOpenChange={setBatchConfirm}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-md overscroll-contain">
+        <DialogContent className="max-w-md overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5 text-amber-600" />

@@ -978,7 +978,7 @@ export function CustomerDashboard() {
 
       {/* Transaction Detail */}
       <Dialog open={!!detailTxn} onOpenChange={() => setDetailTxn(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Transaction Details</DialogTitle>
             <DialogDescription>Full details of this transaction</DialogDescription>
@@ -1049,7 +1049,7 @@ export function CustomerDashboard() {
 
       {/* Upcoming Payout Detail */}
       <Dialog open={!!detailPayout} onOpenChange={() => setDetailPayout(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Upcoming Payout</DialogTitle>
             <DialogDescription>Your scheduled susu payout</DialogDescription>
@@ -1118,7 +1118,7 @@ export function CustomerDashboard() {
 
       {/* Savings Goal Detail */}
       <Dialog open={!!detailGoal} onOpenChange={() => setDetailGoal(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Savings Goal</DialogTitle>
             <DialogDescription>Progress and settings for this goal</DialogDescription>
@@ -1197,7 +1197,7 @@ export function CustomerDashboard() {
 
       {/* Susu Group Detail */}
       <Dialog open={!!detailGroup} onOpenChange={() => setDetailGroup(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Susu Group Details</DialogTitle>
             <DialogDescription>Group contribution and payout information</DialogDescription>

@@ -355,7 +355,7 @@ export function TreasurerMembers() {
 
       {/* Member Profile Dialog */}
       <Dialog open={!!profileDialogId} onOpenChange={(open) => { if (!open) setProfileDialogId(null); }}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Users className="h-5 w-5 text-emerald-600" />
@@ -459,7 +459,7 @@ export function TreasurerMembers() {
 
       {/* Contribution History Dialog */}
       <Dialog open={!!historyDialogId} onOpenChange={(open) => { if (!open) setHistoryDialogId(null); }}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-3xl max-h-[90vh] overflow-y-auto overscroll-contain">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <History className="h-5 w-5 text-emerald-600" />

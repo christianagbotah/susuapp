@@ -22,7 +22,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path('/home/z/my-project')
+ROOT = Path(__file__).resolve().parents[1]
 IOS_APP = ROOT / 'ios' / 'App' / 'App'
 XCASSETS = IOS_APP / 'Assets.xcassets'
 
@@ -61,7 +61,7 @@ def make_splash(size: int = 2732) -> Image.Image:
             '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', int(card * 0.6)
         )
     except OSError:
-        font = ImageFont.load_default()
+        font = ImageFont.load_default(size=int(card * 0.6))
     bbox = d.textbbox((0, 0), 'S', font=font)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     d.text(
