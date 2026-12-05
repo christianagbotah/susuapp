@@ -1238,5 +1238,15 @@ for bad in ['0','-1','201','1.5','1e2']:
     s,_=call('GET','/users/directory?limit='+bad,daniel_token);check('66f DIRECTORY-LIMIT-'+bad,s==400)
 s,_=call('GET','/users/directory');check('66g DIRECTORY-ANONYMOUS-DENIED',s==401)
 
+# Read-only payment reconciliation before durable payment fixtures are seeded.
+s,r=call('GET','/integrations/payments/reconciliation-evidence',kwesi_token)
+check('67 PAYMENT-EVIDENCE-ACCOUNTANT-EMPTY',s==200 and r['coverage']=='empty' and r['total']==0 and r['authorization']=='not_authorized')
+s,r=call('GET','/integrations/payments/reconciliation-evidence',daniel_token)
+check('67b PAYMENT-EVIDENCE-ADMIN',s==200 and r['authorization']=='not_authorized')
+s,_=call('GET','/integrations/payments/reconciliation-evidence',ama_token)
+check('67c PAYMENT-EVIDENCE-CUSTOMER-DENIED',s==403)
+s,_=call('GET','/integrations/payments/reconciliation-evidence')
+check('67d PAYMENT-EVIDENCE-ANONYMOUS-DENIED',s==401)
+
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
