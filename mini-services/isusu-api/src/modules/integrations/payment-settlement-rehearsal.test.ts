@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {ingestSyntheticCollectionStatus} from './provider-evidence-rehearsal';
 import {createHash} from 'node:crypto';
 import {prisma} from '../../data/persistence';
 import {paymentRehearsalAllowed,prepareSyntheticWalletCollection,settleSyntheticWalletCollection} from './payment-settlement-rehearsal';
@@ -26,7 +27,13 @@ test('isolated PostgreSQL wallet collection lifecycle, exact balance and concurr
   const wrong=await makeEvent(amountP+1,'mismatch');
   await assert.rejects(settleSyntheticWalletCollection(i.id,wrong.id));
   assert.equal((await prisma.wallet.findUniqueOrThrow({where:{id:walletId}})).balanceP,before.balanceP);
-  const e=await makeEvent(amountP,'matching');
+  const raw=JSON.stringify({ResponseCode:'0000',Data:{Status:'Paid',TransactionId:providerReference,ClientReference:i.clientReference,Amount:amountP/100,Currency:'GHS'}});
+  await assert.rejects(ingestSyntheticCollectionStatus(i.id,JSON.stringify({ResponseCode:'0000',Data:{Status:'Paid',TransactionId:providerReference,Amount:(amountP+1)/100,Currency:'GHS'}})));
+  const e=await ingestSyntheticCollectionStatus(i.id,raw);
+  assert.equal(e.replayed,false);
+  const duplicate=await ingestSyntheticCollectionStatus(i.id,raw);
+  assert.deepEqual(duplicate,{id:e.id,replayed:true});
+  assert.equal(await prisma.paymentProviderEvent.count({where:{paymentIntentId:i.id,statusCheckStatus:'verified',providerAmountP:amountP}}),1);
   const results=await Promise.allSettled([settleSyntheticWalletCollection(i.id,e.id),settleSyntheticWalletCollection(i.id,e.id)]);
   assert.ok(results.some(r=>r.status==='fulfilled'));
   const replay=await settleSyntheticWalletCollection(i.id,e.id);
