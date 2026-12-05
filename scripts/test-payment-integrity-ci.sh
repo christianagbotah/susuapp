@@ -94,6 +94,34 @@ DO $$ BEGIN
     SELECT 'qa-payment-owner-denied','ISUPAYQA000006','ISUPAYQA000006','hubtel','sandbox','collection','wallet_deposit',u.id,'qa-payment-wallet',1000,0,1000,'GHS','pending','qa-payment-idempotency-0006',repeat('5',64),clock_timestamp()
     FROM "User" u WHERE u.role='customer' AND u.id<>'qa-payment-user' LIMIT 1;
     RAISE EXCEPTION 'Collection accepted foreign wallet'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO "PaymentProviderEvent"(id,"paymentIntentId",provider,"dedupeKey","eventType","clientReference","providerReference","providerStatus","providerAmountP","providerCurrency","payloadHash","signatureStatus")
+    VALUES('qa-event-economic-mismatch','qa-payment-pending','hubtel',repeat('a',63)||'1','collection.status','ISUPAYQA000002','hubtel-tx-pending','Paid',2001,'GHS',repeat('a',63)||'2','not_supported');
+    UPDATE "PaymentProviderEvent" SET "statusCheckStatus"='verified',"processedAt"=clock_timestamp(),attempts=1 WHERE id='qa-event-economic-mismatch';
+    RAISE EXCEPTION 'Wrong amount accepted as verified'; EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  -- Full otherwise-valid settlement, intentionally omit intent success.
+  -- Forcing the deferred constraints must reject it and roll back the subtransaction.
+  BEGIN
+    INSERT INTO "PaymentProviderEvent"(id,"paymentIntentId",provider,"dedupeKey","eventType","clientReference","providerReference","providerStatus","providerAmountP","providerCurrency","payloadHash","signatureStatus")
+    VALUES('qa-event-orphan-settlement','qa-payment-pending','hubtel',repeat('a',63)||'3','collection.status','ISUPAYQA000002','hubtel-tx-pending','Paid',2000,'GHS',repeat('a',63)||'4','not_supported');
+    UPDATE "PaymentProviderEvent" SET "statusCheckStatus"='verified',"processedAt"=clock_timestamp(),attempts=1 WHERE id='qa-event-orphan-settlement';
+    UPDATE "Wallet" SET "balanceP"=13000 WHERE id='qa-payment-wallet';
+    INSERT INTO "Txn"(id,"userId",type,"amountP",currency,status,date,description,reference,category,"balanceAfterP")
+    VALUES('qa-orphan-txn','qa-payment-user','deposit',2000,'GHS','completed',clock_timestamp(),'Synthetic orphan test','PAYMENT-ISUPAYQA000002','Wallet',13000);
+    INSERT INTO "JournalEntry"(id,"entryNo",date,memo,"postedBy",source)
+    VALUES('qa-orphan-journal','JV-PAYMENT-ORPHAN',clock_timestamp(),'Synthetic orphan test','QA','wallet_deposit:ISUPAYQA000002');
+    INSERT INTO "JournalLine"(id,"entryId",account,"debitP","creditP",memo)
+    VALUES('qa-orphan-debit','qa-orphan-journal','1020 Mobile money settlement float',2000,0,'Synthetic receipt'),
+          ('qa-orphan-credit','qa-orphan-journal','2030 Member Wallet Liability',0,2000,'Synthetic wallet');
+    INSERT INTO "PaymentSettlement"(id,"paymentIntentId","userId","walletId","amountP","feeP","totalP","txnReference","journalEntryNo")
+    VALUES('qa-orphan-settlement','qa-payment-pending','qa-payment-user','qa-payment-wallet',2000,0,2000,'PAYMENT-ISUPAYQA000002','JV-PAYMENT-ORPHAN');
+    SET CONSTRAINTS payment_settlement_commit_pair IMMEDIATE;
+    RAISE EXCEPTION 'Orphan settlement accepted at commit';
+  EXCEPTION WHEN check_violation THEN
+    IF SQLERRM<>'Payment success and settlement must commit together' THEN RAISE; END IF;
+  END;
+  IF EXISTS(SELECT 1 FROM "PaymentSettlement" WHERE id='qa-orphan-settlement') OR EXISTS(SELECT 1 FROM "Txn" WHERE id='qa-orphan-txn') OR EXISTS(SELECT 1 FROM "JournalEntry" WHERE id='qa-orphan-journal') OR (SELECT "balanceP" FROM "Wallet" WHERE id='qa-payment-wallet')<>11000 THEN RAISE EXCEPTION 'Rejected settlement leaked financial effects'; END IF;
   IF EXISTS(SELECT 1 FROM "PaymentSettlement" WHERE id='qa-payment-settlement-mismatch') THEN RAISE EXCEPTION 'Invalid settlement fixture survived'; END IF;
 END $$;
 SQL

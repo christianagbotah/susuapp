@@ -22,7 +22,7 @@ test('isolated PostgreSQL wallet collection lifecycle, exact balance and concurr
   const makeEvent=async(amount:number,label:string)=>{
    const digest=createHash('sha256').update(i.id+label).digest('hex');
    const e=await prisma.paymentProviderEvent.create({data:{paymentIntentId:i.id,provider:'hubtel',dedupeKey:digest,eventType:'collection.status',clientReference:i.clientReference,providerReference,providerStatus:'Paid',providerAmountP:amount,providerCurrency:'GHS',payloadHash:digest,signatureStatus:'not_supported'}});
-   return prisma.paymentProviderEvent.update({where:{id:e.id},data:{statusCheckStatus:'verified',processedAt:new Date(),attempts:1}});
+   return prisma.paymentProviderEvent.update({where:{id:e.id},data:{statusCheckStatus:'mismatch',processedAt:new Date(),attempts:1}});
   };
   const wrong=await makeEvent(amountP+1,'mismatch');
   await assert.rejects(settleSyntheticWalletCollection(i.id,wrong.id));
