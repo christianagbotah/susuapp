@@ -8,10 +8,11 @@ import {Card,CardContent} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
+import {CustomerPaymentHistory} from './customer-payment-history';
 import {DocumentActions} from '@/components/shared/document-actions';
 const money=(p:number)=>'₵'+exactCedi(p,true);
 const label=(s:string)=>s.replaceAll('_',' ');
-export function CustomerTransactions(){const owner=useCustomerStore(s=>s.user.id);return <HistoryPanel key={owner} owner={owner}/>;}
+export function CustomerTransactions(){const owner=useCustomerStore(s=>s.user.id);return <div className="space-y-4"><HistoryPanel key={owner} owner={owner}/><CustomerPaymentHistory/></div>;}
 function HistoryPanel({owner}:{owner:string}){
  const [snapshot,setSnapshot]=useState<TransactionSnapshot|null>(null),[query,setQuery]=useState(''),[kind,setKind]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(''),[detail,setDetail]=useState<RecordedTransaction|null>(null);const lock=useRef(false),session=useRef<string|null>(null);
  const validSession=()=>!!session.current&&session.current===getApiToken()&&useCustomerStore.getState().user.id===owner;
