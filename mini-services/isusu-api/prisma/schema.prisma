@@ -38,6 +38,9 @@ model User {
   loans      Loan[]
   auditLogs  AuditLog[]
   journalIn  JournalEntry[] @relation("JournalPoster")
+  paymentIntents PaymentIntent[] @relation("PaymentIntentBeneficiary")
+  requestedPaymentIntents PaymentIntent[] @relation("PaymentIntentRequester")
+  paymentSettlements PaymentSettlement[]
 }
 
 model Wallet {
@@ -52,6 +55,8 @@ model Wallet {
   accountRef String?
 
   user User @relation(fields: [userId], references: [id])
+  paymentIntents PaymentIntent[]
+  paymentSettlements PaymentSettlement[]
 
   @@index([userId])
 }
@@ -71,6 +76,7 @@ model Txn {
   counterpartName String?
 
   user User @relation(fields: [userId], references: [id])
+  paymentSettlement PaymentSettlement?
 
   @@index([userId, date])
 }
@@ -160,6 +166,7 @@ model Loan {
   user User @relation(fields: [applicantId], references: [id])
 
   repayments LoanRepayment[]
+  paymentIntents PaymentIntent[]
 
   @@index([applicantId])
   @@index([status])
@@ -248,6 +255,7 @@ model JournalEntry {
   lines JournalLine[]
   user  User?         @relation("JournalPoster", fields: [postedByUserId], references: [id])
   postedByUserId String?
+  paymentSettlement PaymentSettlement?
 
   @@index([date])
 }
@@ -825,4 +833,97 @@ model LoginAttemptBucket {
   expiresAt DateTime
   reservation String
   @@index([expiresAt])
+}
+
+// Durable provider intents and evidence. Raw callback bodies and full account numbers are never stored.
+model PaymentIntent {
+  id                   String   @id @default(cuid())
+  reference            String   @unique
+  clientReference      String   @unique
+  provider             String   // hubtel | paystack
+  mode                 String   // sandbox | live
+  direction            String   // collection | disbursement
+  purpose              String   // wallet_deposit | loan_repayment | susu_contribution | loan_disbursement | susu_payout
+  userId               String
+  walletId             String?
+  loanId               String?
+  requestedByUserId    String?
+  amountP              Int      // pesewas, principal amount
+  feeP                 Int      @default(0)
+  totalP               Int      // provider charge amount in pesewas
+  currency             String   @default("GHS")
+  status               String   @default("pending") // pending | processing | success | failed | cancelled | expired | review
+  network              String?
+  phoneLast4           String?
+  providerReference    String?
+  providerMessage      String?
+  idempotencyKey       String
+  requestHash          String   // SHA-256 of canonical request, never the raw request
+  lastProviderCheckAt  DateTime?
+  expiresAt            DateTime?
+  settledAt            DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user        User   @relation("PaymentIntentBeneficiary", fields: [userId], references: [id])
+  requestedBy User?  @relation("PaymentIntentRequester", fields: [requestedByUserId], references: [id])
+  wallet      Wallet? @relation(fields: [walletId], references: [id])
+  loan        Loan?  @relation(fields: [loanId], references: [id])
+  events      PaymentProviderEvent[]
+  settlement  PaymentSettlement?
+
+  @@unique([userId, idempotencyKey])
+  @@unique([provider, providerReference])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([walletId])
+  @@index([loanId])
+}
+
+model PaymentProviderEvent {
+  id                 String   @id @default(cuid())
+  paymentIntentId    String
+  provider           String
+  dedupeKey          String   @unique // SHA-256(provider + reference + event/status identity)
+  eventType          String
+  clientReference    String
+  providerReference  String?
+  providerStatus     String?
+  providerAmountP    Int?     // authenticated provider amount in pesewas
+  providerCurrency   String?
+  payloadHash        String   // SHA-256 only; raw provider payload is deliberately discarded
+  signatureStatus    String   @default("not_supported")
+  statusCheckStatus  String   @default("pending")
+  receivedAt         DateTime @default(now())
+  processedAt        DateTime?
+  attempts           Int      @default(0)
+  failureCode        String?
+  failureMessage     String?
+
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id])
+
+  @@index([paymentIntentId, receivedAt])
+  @@index([provider, clientReference])
+}
+
+model PaymentSettlement {
+  id              String   @id @default(cuid())
+  paymentIntentId String   @unique
+  userId          String
+  walletId        String
+  amountP         Int
+  feeP            Int      @default(0)
+  totalP          Int
+  txnReference    String   @unique
+  journalEntryNo  String   @unique
+  settledAt       DateTime @default(now())
+
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id])
+  user          User          @relation(fields: [userId], references: [id])
+  wallet        Wallet        @relation(fields: [walletId], references: [id])
+  txn           Txn           @relation(fields: [txnReference], references: [reference])
+  journalEntry  JournalEntry  @relation(fields: [journalEntryNo], references: [entryNo])
+
+  @@index([userId, settledAt])
+  @@index([walletId, settledAt])
 }
