@@ -114,10 +114,6 @@ jobs:
           npx prisma migrate diff --from-schema-datasource prisma/postgresql/schema.postgresql.ci.prisma --to-schema-datamodel prisma/postgresql/schema.postgresql.ci.prisma --exit-code
       - name: Load synthetic fixtures
         run: npx ts-node --transpile-only src/data/seed-db.ts
-      - name: Seed synthetic payment integrity evidence (disposable PostgreSQL)
-        env:
-          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
-        run: bash ../../scripts/test-payment-integrity-ci.sh prepare
       - name: Seed historical journal cutoff test evidence (disposable PostgreSQL)
         env:
           ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
@@ -135,6 +131,10 @@ jobs:
           done
           curl -fsS http://localhost:4000/api/v1/health
           python3 ../../scripts/test-domain-api.py
+      - name: Seed synthetic payment integrity evidence (disposable PostgreSQL)
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-payment-integrity-ci.sh prepare
       - name: Verify durable payment intent, settlement and provider evidence integrity
         env:
           ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
