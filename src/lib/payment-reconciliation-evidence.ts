@@ -16,5 +16,5 @@ export function parsePaymentEvidence(v:unknown):PaymentEvidenceSnapshot{
   return result;
  });
  if(new Set(buckets.map(b=>b.mode)).size!==2||buckets.reduce((a,b)=>a+b.total,0)!==v.total)throw Error('Reconciliation modes or totals do not match');
- return {asOf:v.asOf,total:v.total,coverage:v.coverage,buckets};
+ return {asOf:v.asOf,total:v.total,coverage:v.total===0?'empty':'recorded_rows_only',buckets};
 }
