@@ -1,0 +1,11 @@
+export type RecordedWallet={id:string;userId:string;type:string;status:string;currency:'GHS';balanceP:number;isDefault:boolean};
+export type WalletActivity={id:string;userId:string;type:string;currency:'GHS';amountP:number;balanceAfterP:number;status:string;date:string;reference:string;description:string};
+export type WalletSnapshot={scope:'customer_recorded_wallet_snapshot_only';owner:string;asOf:string;currency:'GHS';totalP:number;wallets:RecordedWallet[];activity:WalletActivity[];hasMoreActivity:boolean;externalPayments:'not_authorized'};
+const minor=(v:number)=>Number.isSafeInteger(v)&&v>=0&&v<=2147483647;
+export function validateWalletSnapshot(r:WalletSnapshot,owner:string){
+ if(!r||r.scope!=='customer_recorded_wallet_snapshot_only'||r.owner!==owner||!owner||r.currency!=='GHS'||r.externalPayments!=='not_authorized'||!Number.isFinite(Date.parse(r.asOf))||!Array.isArray(r.wallets)||r.wallets.length>20||!Array.isArray(r.activity)||r.activity.length>10||typeof r.hasMoreActivity!=='boolean'||r.hasMoreActivity&&r.activity.length!==10)throw Error('Invalid recorded snapshot');
+ const ids=new Set<string>();let total=0;for(const w of r.wallets){if(!w||w.userId!==owner||typeof w.id!=='string'||!w.id||ids.has(w.id)||!['main','savings','susu','loan'].includes(w.type)||!['active','frozen','closed'].includes(w.status)||w.currency!=='GHS'||!minor(w.balanceP)||typeof w.isDefault!=='boolean')throw Error('Invalid wallet record');ids.add(w.id);total+=w.balanceP;}
+ if(!Number.isSafeInteger(total)||total!==r.totalP||r.wallets.filter(w=>w.type==='main').length>1)throw Error('Wallet total mismatch');
+ const txnIds=new Set<string>(),refs=new Set<string>();for(const t of r.activity){if(!t||t.userId!==owner||typeof t.id!=='string'||!t.id||txnIds.has(t.id)||typeof t.reference!=='string'||!t.reference||refs.has(t.reference)||!['deposit','withdrawal'].includes(t.type)||t.currency!=='GHS'||!minor(t.amountP)||!minor(t.balanceAfterP)||!['completed','pending','failed','reversed'].includes(t.status)||!Number.isFinite(Date.parse(t.date))||Date.parse(t.date)>Date.parse(r.asOf)||typeof t.description!=='string')throw Error('Invalid activity');txnIds.add(t.id);refs.add(t.reference);}
+ return r;
+}
