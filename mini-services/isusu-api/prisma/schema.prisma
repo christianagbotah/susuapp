@@ -871,6 +871,7 @@ model PaymentIntent {
   loan        Loan?  @relation(fields: [loanId], references: [id])
   events      PaymentProviderEvent[]
   settlement  PaymentSettlement?
+  refundReviews PaymentRefundReview[]
 
   @@unique([userId, idempotencyKey])
   @@unique([provider, providerReference])
@@ -926,4 +927,22 @@ model PaymentSettlement {
 
   @@index([userId, settledAt])
   @@index([walletId, settledAt])
+}
+
+// Recorded refund proposals only. Review is not provider refund or posting authority.
+model PaymentRefundReview {
+  id String @id @default(cuid())
+  paymentIntentId String
+  requestId String @unique
+  amountP Int
+  reasonCode String
+  preparedBy String
+  status String @default("pending")
+  reviewedBy String?
+  reviewedAt DateTime?
+  decisionCode String?
+  createdAt DateTime @default(now())
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id])
+  @@index([paymentIntentId, status])
+  @@index([createdAt])
 }
