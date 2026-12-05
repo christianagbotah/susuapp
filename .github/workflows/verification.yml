@@ -139,6 +139,10 @@ jobs:
         env:
           ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
         run: bash ../../scripts/test-payment-integrity-ci.sh verify
+      - name: Rehearse atomic synthetic wallet settlement and replay on PostgreSQL
+        env:
+          ISUSU_SYNTHETIC_PAYMENT_REHEARSAL: '1'
+        run: node --test dist/modules/integrations/payment-settlement-rehearsal.test.js
       - name: Verify closed-period SQL mutation denial
         env:
           ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
