@@ -96,7 +96,7 @@
     "zustand": "^5.0.6"
   },
   "overrides": {
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.1",
     "browserslist": "4.28.7",
     "defu": "6.1.5",
     "flatted": "3.4.2",
