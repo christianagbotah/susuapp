@@ -33,6 +33,7 @@ export function updateIntent(
 ): PaymentIntent | null {
   const current = intents.get(reference);
   if (!current) return null;
+  if (['success','failed','cancelled','refunded'].includes(current.status) && patch.status && patch.status!==current.status) return current;
   const next: PaymentIntent = { ...current, ...patch, updatedAt: new Date().toISOString() };
   if (patch.status === 'success' || patch.status === 'failed' || patch.status === 'cancelled' || patch.status === 'refunded') {
     next.settledAt = next.settledAt ?? new Date().toISOString();
@@ -102,10 +103,6 @@ export function findByAnyReference(ref: unknown): PaymentIntent | null {
   if (intents.has(ref)) return intents.get(ref)!;
   for (const intent of intents.values()) {
     if (intent.providerReference === ref) return intent;
-  }
-  // last resort: provider may truncate/suffix our reference
-  for (const intent of intents.values()) {
-    if (ref.includes(intent.reference)) return intent;
   }
   return null;
 }

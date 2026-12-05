@@ -121,6 +121,35 @@ describe('payment gateway provider reconciliation', () => {
     expect((await resolveProvider('paystack')).mode).toBe('simulation');
   });
 
+  it('withholds success for ambiguous status, foreign transaction, and fractional pesewas', async () => {
+    for(const data of [
+      {Status:'Unrecognized',TransactionId:'strict-qa-tx',Amount:10.25},
+      {Status:'Paid',TransactionId:'foreign-qa-tx',Amount:10.25},
+      {Status:'Paid',TransactionId:'strict-qa-tx',Amount:10.251},
+      {Status:'Paid',TransactionId:'strict-qa-tx',Amount:10.25,Currency:'USD'},
+      {Status:'Paid',Amount:10.25},
+    ]){
+      mockResponses({body:{ResponseCode:'0001',Data:{TransactionId:'strict-qa-tx'}}},{body:{ResponseCode:'0000',Data:data}});
+      const intent=await chargeMomo(request,{provider:'hubtel',origin:'https://staging.example.test'});
+      await handleWebhook('hubtel',collectionCallback(intent.reference),new Headers());
+      expect((await verifyIntent(intent.reference))?.status).toBe('processing');
+    }
+  });
+
+  it('rejects a callback that merely contains an existing reference', async()=>{
+    mockResponses({body:{ResponseCode:'0001',Data:{TransactionId:'strict-callback-tx'}}});
+    const intent=await chargeMomo(request,{provider:'hubtel',origin:'https://staging.example.test'});
+    const r=await handleWebhook('hubtel',collectionCallback(intent.reference+'FOREIGN'),new Headers());
+    expect(r.matched).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('never treats a provider initiation success as verified settlement',async()=>{
+    mockResponses({body:{ResponseCode:'0000',Data:{Status:'Paid',TransactionId:'strict-init-tx',Amount:10.25}}});
+    const intent=await chargeMomo(request,{provider:'hubtel',origin:'https://staging.example.test'});
+    expect(intent.status).toBe('processing');
+  });
+
   it('withholds settlement when the authenticated provider amount differs from the intent', async () => {
     mockResponses(
       { body: { ResponseCode: '0001', Data: { TransactionId: 'hubtel-tx-2' } } },
