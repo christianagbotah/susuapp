@@ -1248,5 +1248,15 @@ check('67c PAYMENT-EVIDENCE-CUSTOMER-DENIED',s==403)
 s,_=call('GET','/integrations/payments/reconciliation-evidence')
 check('67d PAYMENT-EVIDENCE-ANONYMOUS-DENIED',s==401)
 
+# Customer-scoped read-only payment history, no payment dispatch.
+s,r=call('GET','/integrations/payments/my-wallet-payments?limit=1',ama_token)
+check('68 CUSTOMER-PAYMENT-HISTORY-EMPTY',s==200 and r['scope']=='customer_recorded_wallet_payment_history_only' and r['authorization']=='not_authorized' and r['limit']==1 and r['rows']==[] and r['hasMore'] is False)
+for token in [kwesi_token,daniel_token]:
+    s,_=call('GET','/integrations/payments/my-wallet-payments',token)
+    check('68b PAYMENT-HISTORY-NONCUSTOMER-DENIED',s==403)
+s,_=call('GET','/integrations/payments/my-wallet-payments')
+check('68c PAYMENT-HISTORY-ANONYMOUS-DENIED',s==401)
+s,_=call('GET','/integrations/payments/my-wallet-payments?limit=101',ama_token)
+check('68d PAYMENT-HISTORY-LIMIT-DENIED',s==400)
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
