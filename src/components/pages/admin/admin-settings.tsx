@@ -17,6 +17,7 @@ import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/shared/confirm-dialog';
+import {PaymentReconciliationPanel} from '@/components/pages/shared/payment-reconciliation-panel';
 import {AccountSessions} from '@/components/pages/shared/account-sessions';
 import {
   User, Shield, Bell, Lock, Smartphone, Camera, Eye, EyeOff,
@@ -705,6 +706,7 @@ function HubtelCredentialFields({fields}:{fields:{label:string;description:strin
 function PaymentGatewaysTab() {
   return <div className="space-y-4">
     <HubtelServerReadiness groups={['collection','disbursement']}/>
+    <PaymentReconciliationPanel key={useAdminStore.getState().user.id}/>
     <Card className="border-amber-300"><CardHeader><CardTitle className="text-base">Payment integration readiness</CardTitle><CardDescription>Provider configuration and live financial operations are disabled in this synthetic preview.</CardDescription></CardHeader><CardContent className="space-y-2 text-sm"><Badge variant="outline">Not authorized for live payments</Badge><p>Do not enter real API keys in the preview or browser storage. Credentials must be provisioned through a protected server-side configuration after the integration contract and authorization controls are verified.</p><p>Possession of keys is not evidence of settlement, permission or successful connectivity.</p></CardContent></Card>
     <Card><CardHeader><CardTitle className="text-base">Hubtel — primary provider</CardTitle><CardDescription>Required merchant capabilities and integration evidence.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm">{[
       ['Receive money / hosted checkout','Collection account and approved payment channels; documented checkout and collection contracts.'],
