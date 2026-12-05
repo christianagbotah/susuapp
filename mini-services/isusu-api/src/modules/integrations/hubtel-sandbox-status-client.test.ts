@@ -16,6 +16,6 @@ test('rejects production, foreign account path, invalid reference before transpo
  await assert.rejects(queryHubtelSandboxCollectionStatus({...i,clientReference:'QA&other=1'},config,mock));assert.equal(calls,0);
 });
 test('network errors, redirects, non-JSON, oversized bodies and mismatched proof cannot authorize payment',async()=>{
- const failures=[async()=>{throw Error('fixture internal error');},async()=>response(body,503),async()=>new Response('x'.repeat(32769),{headers:{'content-type':'application/json'}}),async()=>new Response(body,{headers:{'content-type':'text/html'}}),async()=>response(body.replace('tx-1','foreign')),async()=>response(body.replace('12.34','12.35'))];
+ const failures=[async()=>{throw Error('fixture internal error');},async()=>response(body,503),async()=>new Response(null,{status:302,headers:{Location:'https://other.example.invalid/'}}),async()=>new Response('x'.repeat(32769),{headers:{'content-type':'application/json'}}),async()=>new Response(body,{headers:{'content-type':'text/html'}}),async()=>response(body.replace('tx-1','foreign')),async()=>response(body.replace('12.34','12.35'))];
  for(const failure of failures)await assert.rejects(queryHubtelSandboxCollectionStatus(i,config,failure as typeof fetch));
 });

@@ -13,7 +13,7 @@ export async function queryHubtelSandboxCollectionStatus(intent:Intent,config:Co
  const signal=AbortSignal.timeout(12000);
  let raw:string;
  try{
-  const response=await transport(url.toString(),{method:'GET',headers:{Authorization:'Basic '+Buffer.from(config.apiId+':'+config.apiKey).toString('base64'),Accept:'application/json'},redirect:'error',cache:'no-store',signal});
+  const response=await transport(url.toString(),{method:'GET',headers:{Authorization:'Basic '+Buffer.from(config.apiId+':'+config.apiKey).toString('base64'),Accept:'application/json','Cache-Control':'no-store'},redirect:'error',signal});
   if(!response.ok||response.redirected||!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')??'')||!response.body)throw Error();
   const declared=response.headers.get('content-length');
   if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>MAX_BYTES))throw Error();
