@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ingestSyntheticCollectionStatus} from './provider-evidence-rehearsal';
+import {ingestSyntheticCollectionStatus,rehearseHubtelStatusSettlement} from './provider-evidence-rehearsal';
 import {createHash} from 'node:crypto';
 import {prisma} from '../../data/persistence';
 import {paymentRehearsalAllowed,prepareSyntheticWalletCollection,settleSyntheticWalletCollection} from './payment-settlement-rehearsal';
@@ -34,8 +34,18 @@ test('isolated PostgreSQL wallet collection lifecycle, exact balance and concurr
   const duplicate=await ingestSyntheticCollectionStatus(i.id,raw);
   assert.deepEqual(duplicate,{id:e.id,replayed:true});
   assert.equal(await prisma.paymentProviderEvent.count({where:{paymentIntentId:i.id,statusCheckStatus:'verified',providerAmountP:amountP}}),1);
-  const results=await Promise.allSettled([settleSyntheticWalletCollection(i.id,e.id),settleSyntheticWalletCollection(i.id,e.id)]);
+  const cfg={mode:'sandbox' as const,account:'1000000001',apiId:'fixture-id',apiKey:'fixture-key'};
+  const mock=(body:string,status=200)=>(async()=>new Response(body,{status,headers:{'content-type':'application/json'}})) as typeof fetch;
+  await assert.rejects(rehearseHubtelStatusSettlement(i.id,cfg,mock(raw,503)));
+  await assert.rejects(rehearseHubtelStatusSettlement(i.id,cfg,mock(raw.replace('Paid','Unpaid'))));
+  assert.equal((await prisma.wallet.findUniqueOrThrow({where:{id:walletId}})).balanceP,before.balanceP);
+  assert.equal(await prisma.paymentSettlement.count({where:{paymentIntentId:i.id}}),0);
+  const results=await Promise.allSettled([rehearseHubtelStatusSettlement(i.id,cfg,mock(raw)),rehearseHubtelStatusSettlement(i.id,cfg,mock(raw))]);
   assert.ok(results.some(r=>r.status==='fulfilled'));
+  const workflowReplay=await rehearseHubtelStatusSettlement(i.id,cfg,mock(raw));
+  assert.equal(workflowReplay.event.id,e.id);
+  assert.equal(workflowReplay.event.replayed,true);
+  assert.equal(workflowReplay.settlement.replayed,true);
   const replay=await settleSyntheticWalletCollection(i.id,e.id);
   assert.equal(replay.replayed,true);
   const after=await prisma.wallet.findUniqueOrThrow({where:{id:walletId}});
