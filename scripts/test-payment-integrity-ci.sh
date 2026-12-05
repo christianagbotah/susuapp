@@ -73,6 +73,28 @@ DO $$ BEGIN
     VALUES('qa-payment-settlement-mismatch','qa-payment-pending','qa-payment-user','qa-payment-wallet',1999,0,1999,'NO-TXN','NO-JOURNAL');
     RAISE EXCEPTION 'Mismatched payment settlement accepted';
   EXCEPTION WHEN check_violation THEN NULL; END;
+  -- Additional state, ownership and verified provider-evidence boundaries.
+  BEGIN UPDATE "PaymentIntent" SET "settledAt"=clock_timestamp() WHERE id='qa-payment-pending';
+    RAISE EXCEPTION 'Processing intent accepted premature settlement timestamp'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO "PaymentIntent"(id,reference,"clientReference",provider,mode,direction,purpose,"userId","walletId","amountP","feeP","totalP",currency,status,"idempotencyKey","requestHash","updatedAt")
+    VALUES('qa-payment-direction-denied','ISUPAYQA000005','ISUPAYQA000005','hubtel','sandbox','collection','loan_disbursement','qa-payment-user','qa-payment-wallet',1000,0,1000,'GHS','pending','qa-payment-idempotency-0005',repeat('4',64),clock_timestamp());
+    RAISE EXCEPTION 'Collection accepted disbursement purpose'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO "PaymentIntent"(id,reference,"clientReference",provider,mode,direction,purpose,"userId","walletId","amountP","feeP","totalP",currency,status,"idempotencyKey","requestHash","updatedAt")
+    SELECT 'qa-payment-owner-denied','ISUPAYQA000006','ISUPAYQA000006','hubtel','sandbox','collection','wallet_deposit',u.id,'qa-payment-wallet',1000,0,1000,'GHS','pending','qa-payment-idempotency-0006',repeat('5',64),clock_timestamp()
+    FROM "User" u WHERE u.role='customer' AND u.id<>'qa-payment-user' LIMIT 1;
+    RAISE EXCEPTION 'Collection accepted foreign wallet'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO "PaymentProviderEvent"(id,"paymentIntentId",provider,"dedupeKey","eventType","clientReference","providerReference","providerStatus","providerAmountP","providerCurrency","payloadHash","signatureStatus")
+    VALUES('qa-event-incomplete','qa-payment-pending','hubtel',repeat('6',64),'collection.status','ISUPAYQA000002','hubtel-tx-pending','Paid',2000,'GHS',repeat('7',64),'not_supported');
+    UPDATE "PaymentProviderEvent" SET "statusCheckStatus"='verified' WHERE id='qa-event-incomplete';
+    RAISE EXCEPTION 'Provider verification accepted absent processing evidence'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO "PaymentProviderEvent"(id,"paymentIntentId",provider,"dedupeKey","eventType","clientReference","providerReference","providerStatus","providerAmountP","providerCurrency","payloadHash","signatureStatus")
+    VALUES('qa-event-invalid-signature','qa-payment-pending','hubtel',repeat('8',64),'collection.status','ISUPAYQA000002','hubtel-tx-pending','Paid',2000,'GHS',repeat('9',64),'invalid');
+    UPDATE "PaymentProviderEvent" SET "statusCheckStatus"='verified',"processedAt"=clock_timestamp(),attempts=1 WHERE id='qa-event-invalid-signature';
+    RAISE EXCEPTION 'Invalid signature accepted as verified evidence'; EXCEPTION WHEN check_violation THEN NULL; END;
   IF EXISTS(SELECT 1 FROM "PaymentSettlement" WHERE id='qa-payment-settlement-mismatch') THEN RAISE EXCEPTION 'Invalid settlement fixture survived'; END IF;
 END $$;
 SQL
