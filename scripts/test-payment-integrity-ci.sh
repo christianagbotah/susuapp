@@ -85,6 +85,15 @@ DO $$ BEGIN
   INSERT INTO "PaymentProviderEvent"(id,"paymentIntentId",provider,"dedupeKey","eventType","clientReference","providerReference","providerStatus","providerAmountP","providerCurrency","payloadHash","signatureStatus")
   VALUES('qa-payment-event-reference-mismatch','qa-payment-pending','hubtel',repeat('8',64),'collection.status','ISUPAYQA000002','different-provider-reference','Paid',2000,'GHS',repeat('9',64),'not_supported');
   BEGIN UPDATE "PaymentProviderEvent" SET "statusCheckStatus"='verified',"processedAt"=clock_timestamp(),attempts=1 WHERE id='qa-payment-event-reference-mismatch'; RAISE EXCEPTION 'Foreign provider reference accepted as verified'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO "PaymentIntent"(id,reference,"clientReference",provider,mode,direction,purpose,"userId","walletId","amountP","feeP","totalP",currency,status,"idempotencyKey","requestHash","updatedAt")
+    VALUES('qa-payment-direction-denied','ISUPAYQA000005','ISUPAYQA000005','hubtel','sandbox','collection','loan_disbursement','qa-payment-user','qa-payment-wallet',1000,0,1000,'GHS','pending','qa-payment-idempotency-0005',repeat('4',64),clock_timestamp());
+    RAISE EXCEPTION 'Collection accepted disbursement purpose'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO "PaymentIntent"(id,reference,"clientReference",provider,mode,direction,purpose,"userId","walletId","amountP","feeP","totalP",currency,status,"idempotencyKey","requestHash","updatedAt")
+    SELECT 'qa-payment-owner-denied','ISUPAYQA000006','ISUPAYQA000006','hubtel','sandbox','collection','wallet_deposit',u.id,'qa-payment-wallet',1000,0,1000,'GHS','pending','qa-payment-idempotency-0006',repeat('5',64),clock_timestamp()
+    FROM "User" u WHERE u.role='customer' AND u.id<>'qa-payment-user' LIMIT 1;
+    RAISE EXCEPTION 'Collection accepted foreign wallet'; EXCEPTION WHEN check_violation THEN NULL; END;
   IF EXISTS(SELECT 1 FROM "PaymentSettlement" WHERE id='qa-payment-settlement-mismatch') THEN RAISE EXCEPTION 'Invalid settlement fixture survived'; END IF;
 END $$;
 SQL
