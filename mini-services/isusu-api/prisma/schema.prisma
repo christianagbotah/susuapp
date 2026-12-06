@@ -166,6 +166,7 @@ model Loan {
   user User @relation(fields: [applicantId], references: [id])
 
   repayments LoanRepayment[]
+  externalPayoutReviews LoanExternalPayoutReview[]
   paymentIntents PaymentIntent[]
 
   @@index([applicantId])
@@ -945,4 +946,24 @@ model PaymentRefundReview {
   paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id])
   @@index([paymentIntentId, status])
   @@index([createdAt])
+}
+
+ // Evidence-only external loan payout review; never provider dispatch authority.
+model LoanExternalPayoutReview {
+ id String @id @default(cuid())
+ loanId String
+ requestId String @unique
+ revision Int
+ channel String
+ amountP Int
+ quoteHash String
+ approvalId String
+ appraisalId String
+ preparedBy String
+ status String @default("pending")
+ reviewedBy String?
+ reviewedAt DateTime?
+ createdAt DateTime @default(now())
+ loan Loan @relation(fields:[loanId],references:[id])
+ @@unique([loanId,revision])
 }

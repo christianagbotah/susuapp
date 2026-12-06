@@ -1,3 +1,4 @@
+import type {JwtPayload} from '../../data/types';
 import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -6,7 +7,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LoansService } from './loans.service';
 import {
-  ImpairmentPreviewDto, AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
+  ExternalPayoutPrepareDto, ExternalPayoutDecisionDto, ImpairmentPreviewDto, AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
 } from './dto/loan.dto';
 
 @ApiTags('Loans')
@@ -63,6 +64,14 @@ export class LoansController {
   review(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: ReviewLoanDto) {
     return this.loans.review(id, user as never, dto);
   }
+
+
+  @Get(':id/external-payout-reviews') @Header('Cache-Control','no-store') @Roles('admin','accountant')
+  externalPayoutReviews(@Param('id') id:string){return this.loans.externalPayoutReviews(id);}
+  @Post(':id/external-payout-reviews') @Header('Cache-Control','no-store') @Roles('admin')
+  prepareExternalPayout(@Param('id') id:string,@CurrentUser() user:JwtPayload,@Body() dto:ExternalPayoutPrepareDto){return this.loans.prepareExternalPayoutReview(id,user,dto);}
+  @Post(':id/external-payout-reviews/:reviewId/decision') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('accountant')
+  decideExternalPayout(@Param('id') id:string,@Param('reviewId') reviewId:string,@CurrentUser() user:JwtPayload,@Body() dto:ExternalPayoutDecisionDto){return this.loans.decideExternalPayoutReview(id,reviewId,user,dto.decision);}
 
   @Post(':id/disburse')
   @HttpCode(HttpStatus.OK)

@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {Prisma,type LoanProduct} from '@prisma/client';
 import { prisma, toP, toGhs, type Tx } from '../../data/persistence';
@@ -204,6 +205,57 @@ export class LoansService {
       const changed=await tx.loan.updateMany({where:{id:loanId,status:'pending'},data:{status,reviewedBy:user.name,reviewDate:new Date().toISOString(),...(status==='rejected'?{rejectionReason:dto.reason||'Did not meet lending criteria'}:{})}});if(changed.count!==1)throw new ConflictException('Loan changed');
       if(status==='rejected'&&app){await tx.loanApplication.update({where:{id:app.id},data:{stage:'rejected'}});if(app.approval&&['pending_bm','approved'].includes(app.approval.status))await tx.loanApprovalRequest.update({where:{id:app.approval.id},data:{status:'rejected'}});}
       await this.creditAudit(tx,user,'loan.'+dto.action,loanId,{reason:dto.reason,amountP:loan.amountP,appraisalId:app?.appraisals[0]?.id},'loan');return this.store.updateLoan(loanId,{},tx);
+    });
+  }
+
+
+  // Evidence only. No destination account, provider request, balance change or payout authorization.
+  private async externalPayoutSource(tx:Tx,loanId:string){
+    const loan=await tx.loan.findUnique({where:{id:loanId}});
+    if(!loan||loan.status!=='approved'||loan.disbursedAt||!loan.quoteJson)throw new BadRequestException('Undisbursed approved loan required');
+    const app=await tx.loanApplication.findUnique({where:{loanId},include:{approval:true,appraisals:{orderBy:[{createdAt:'desc'},{id:'desc'}],take:1}}});
+    if(!app||app.stage!=='approved'||app.approval?.status!=='approved'||app.applicantId!==loan.applicantId||app.approval.loanId!==loanId||app.approval.applicantId!==loan.applicantId)throw new BadRequestException('Matching independent branch approval required');
+    this.requireApprovalEvidence(app,loan);
+    const q=this.checkedQuote(loan);
+    return {amountP:q.netP,quoteHash:createHash('sha256').update(loan.quoteJson).digest('hex'),approvalId:app.approval.id,appraisalId:app.appraisals[0].id};
+  }
+  async externalPayoutReviews(loanId:string){
+    return this.creditTransaction(async tx=>{
+      const loan=await tx.loan.findUnique({where:{id:loanId},select:{status:true,disbursedAt:true}});
+      if(!loan)throw new NotFoundException('Loan not found');
+      const rows=await tx.loanExternalPayoutReview.findMany({where:{loanId},orderBy:{revision:'desc'},take:101});
+      if(rows.length>100)throw new ConflictException('Review history exceeds supported limit');
+      let source:Awaited<ReturnType<LoansService['externalPayoutSource']>>|null=null;
+      try{source=await this.externalPayoutSource(tx,loanId);}catch(e){if(!(e instanceof BadRequestException))throw e;}
+      const matches=(r:typeof rows[number])=>!!source&&r.amountP===source.amountP&&r.quoteHash===source.quoteHash&&r.approvalId===source.approvalId&&r.appraisalId===source.appraisalId;
+      return {scope:'external_loan_payout_review_only',authorization:'not_authorized',loanStatus:loan.status,rows:rows.map(({quoteHash,approvalId,appraisalId,preparedBy,reviewedBy,...r})=>({...r,sourceCurrent:matches({...r,quoteHash,approvalId,appraisalId,preparedBy,reviewedBy}),independentReview:!!reviewedBy&&reviewedBy!==preparedBy}))};
+    });
+  }
+  async prepareExternalPayoutReview(loanId:string,user:JwtPayload,dto:{requestId:string;channel:'momo'|'bank'}){
+    return this.creditTransaction(async tx=>{
+      if((await tx.user.findUnique({where:{id:user.sub},select:{role:true}}))?.role!=='admin')throw new ForbiddenException('Administrator required');
+      const old=await tx.loanExternalPayoutReview.findUnique({where:{requestId:dto.requestId}});
+      if(old){if(old.loanId!==loanId||old.channel!==dto.channel||old.preparedBy!==user.sub)throw new ConflictException('Request ID already used');return {id:old.id,status:old.status,amountP:old.amountP,replayed:true,authorization:'not_authorized'};}
+      const source=await this.externalPayoutSource(tx,loanId);
+      const latest=await tx.loanExternalPayoutReview.findFirst({where:{loanId},orderBy:{revision:'desc'}});
+      if(latest&&latest.status!=='rejected')throw new ConflictException('Existing review must be resolved');
+      const r=await tx.loanExternalPayoutReview.create({data:{loanId,requestId:dto.requestId,channel:dto.channel,revision:(latest?.revision??0)+1,preparedBy:user.sub,...source}});
+      await this.creditAudit(tx,user,'loan.external_payout.prepare',r.id,{loanId,amountP:r.amountP,authorization:'not_authorized'},'loan_external_payout_review');
+      return {id:r.id,status:r.status,amountP:r.amountP,replayed:false,authorization:'not_authorized'};
+    });
+  }
+  async decideExternalPayoutReview(loanId:string,id:string,user:JwtPayload,decision:'reviewed'|'rejected'){
+    return this.creditTransaction(async tx=>{
+      if((await tx.user.findUnique({where:{id:user.sub},select:{role:true}}))?.role!=='accountant')throw new ForbiddenException('Accountant required');
+      const r=await tx.loanExternalPayoutReview.findUnique({where:{id}});
+      if(!r||r.loanId!==loanId)throw new NotFoundException('Review not found');
+      if(r.preparedBy===user.sub)throw new ForbiddenException('Independent review required');
+      if(r.status!=='pending'){if(r.reviewedBy===user.sub&&r.status===decision)return {id,status:r.status,replayed:true,authorization:'not_authorized'};throw new ConflictException('Review already decided');}
+      if(decision==='reviewed'){const s=await this.externalPayoutSource(tx,loanId);if(r.amountP!==s.amountP||r.quoteHash!==s.quoteHash||r.approvalId!==s.approvalId||r.appraisalId!==s.appraisalId)throw new ConflictException('Source changed; reject and prepare current evidence');}
+      const updated=await tx.loanExternalPayoutReview.updateMany({where:{id,status:'pending'},data:{status:decision,reviewedBy:user.sub,reviewedAt:new Date()}});
+      if(updated.count!==1)throw new ConflictException('Review changed');
+      await this.creditAudit(tx,user,'loan.external_payout.review',id,{loanId,decision,authorization:'not_authorized'},'loan_external_payout_review');
+      return {id,status:decision,replayed:false,authorization:'not_authorized'};
     });
   }
 

@@ -129,3 +129,11 @@ export class ImpairmentPreviewDto {
  @IsArray() @ArrayMinSize(5) @ArrayMaxSize(5) @IsInt({each:true}) @Min(0,{each:true}) @Max(10000,{each:true}) ratesBps:number[];
  @IsString() @MinLength(10) @MaxLength(500) rationale:string;
 }
+
+export class ExternalPayoutPrepareDto {
+ @IsString() @Matches(/^[A-Za-z0-9_-]{16,128}$/) requestId:string;
+ @IsIn(['momo','bank']) channel:'momo'|'bank';
+}
+export class ExternalPayoutDecisionDto {
+ @IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';
+}
