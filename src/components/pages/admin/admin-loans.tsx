@@ -1,5 +1,6 @@
 'use client';
 
+import {ExternalPayoutReviewPanel} from '@/components/pages/shared/external-payout-review-panel';
 import { useState, useMemo } from 'react';
 import { useAdminStore } from '@/store/app-store';
 import {
@@ -922,9 +923,9 @@ export function AdminLoans() {
 
       {/* Internal wallet only; provider settlement is not authorized. */}
       <Dialog open={!!disburseDialog} onOpenChange={open=>{if(!open&&!disburseBusy)resetDisburse();}}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Disburse Loan</DialogTitle><DialogDescription>Server-controlled internal wallet credit only. External Mobile Money and bank settlement are unavailable.</DialogDescription></DialogHeader>
-          {disburseDialog&&<div className="space-y-3"><div className="rounded-lg border p-3 text-sm space-y-2"><p>Applicant: {disburseDialog.applicantName}</p><p>Approved principal: {formatGHS(disburseDialog.amount)}</p><p className="text-muted-foreground">The server calculates the net credited amount from the approved quote, records the loan and posts its journal once.</p></div>{disburseError&&<p role="alert" className="text-sm text-destructive">{disburseError}</p>}{disburseReceipt&&<div role="status" className="rounded border p-3 text-sm break-all"><strong>Server-confirmed internal wallet credit</strong><p>Reference: {disburseReceipt.reference}</p><p>Journal: {disburseReceipt.journalEntryNos.join(', ')}</p></div>}<DialogFooter><Button variant="outline" disabled={disburseBusy} onClick={resetDisburse}>{disburseReceipt?'Done':'Close'}</Button>{!disburseReceipt&&!disburseError&&<Button disabled={disburseBusy} onClick={()=>void submitDisbursement()}>{disburseBusy?'Submitting…':'Confirm internal wallet credit'}</Button>}</DialogFooter></div>}
+          {disburseDialog&&<div className="space-y-3"><div className="rounded-lg border p-3 text-sm space-y-2"><p>Applicant: {disburseDialog.applicantName}</p><p>Approved principal: {formatGHS(disburseDialog.amount)}</p><p className="text-muted-foreground">The server calculates the net credited amount from the approved quote, records the loan and posts its journal once.</p></div>{!disburseReceipt&&<ExternalPayoutReviewPanel role="admin" loanId={disburseDialog.id}/>} {disburseError&&<p role="alert" className="text-sm text-destructive">{disburseError}</p>}{disburseReceipt&&<div role="status" className="rounded border p-3 text-sm break-all"><strong>Server-confirmed internal wallet credit</strong><p>Reference: {disburseReceipt.reference}</p><p>Journal: {disburseReceipt.journalEntryNos.join(', ')}</p></div>}<DialogFooter><Button variant="outline" disabled={disburseBusy} onClick={resetDisburse}>{disburseReceipt?'Done':'Close'}</Button>{!disburseReceipt&&!disburseError&&<Button disabled={disburseBusy} onClick={()=>void submitDisbursement()}>{disburseBusy?'Submitting…':'Confirm internal wallet credit'}</Button>}</DialogFooter></div>}
         </DialogContent>
       </Dialog>
 
