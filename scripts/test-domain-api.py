@@ -159,6 +159,24 @@ check('5b BM-APPROVE', s == 200 and decided.get('stage') == 'approved', decided.
 # 6 ADMIN APPROVE + DISBURSE
 s, approved = call('POST', f'/loans/{loan_id}/review', daniel_token, {'action': 'approve'})
 check('6 ADMIN-APPROVE', s == 200 and approved.get('status') == 'approved', approved.get('status', str(s)))
+# External payout review does not substitute for actual provider settlement.
+ext_path=f'/loans/{loan_id}/external-payout-reviews'
+ext_terms={'requestId':'qa-external-payout-0001','channel':'momo'}
+s,_=call('POST',ext_path,ama_token,ext_terms)
+check('6a EXTERNAL-REVIEW-CUSTOMER-DENIED',s==403)
+s,ext=call('POST',ext_path,daniel_token,ext_terms)
+check('6a EXTERNAL-REVIEW-PREPARED',s==201 and ext.get('authorization')=='not_authorized' and ext.get('status')=='pending')
+ext_id=ext['id']
+s,r=call('POST',ext_path,daniel_token,ext_terms)
+check('6a EXTERNAL-REVIEW-IDEMPOTENT',s==201 and r.get('replayed') and r.get('id')==ext_id)
+s,_=call('POST',ext_path,daniel_token,{**ext_terms,'requestId':'qa-external-payout-0002'})
+check('6a EXTERNAL-DUPLICATE-REVIEW-DENIED',s==409)
+s,_=call('POST',ext_path+'/'+ext_id+'/decision',daniel_token,{'decision':'reviewed'})
+check('6a EXTERNAL-MAKER-REVIEW-DENIED',s==403)
+s,r=call('POST',ext_path+'/'+ext_id+'/decision',kwesi_token,{'decision':'reviewed'})
+check('6a EXTERNAL-INDEPENDENT-REVIEW',s==200 and r.get('authorization')=='not_authorized' and r.get('status')=='reviewed')
+s,r=call('GET',ext_path,kwesi_token)
+check('6a EXTERNAL-SOURCE-CURRENT',s==200 and r['rows'][0]['sourceCurrent'] and r['rows'][0]['independentReview'])
 s, _ = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'momo', 'number': '0241234567'})
 check('6a EXTERNAL-PAYOUT-NOT-SIMULATED', s == 400)
 s, disb = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'wallet'})
@@ -166,6 +184,9 @@ check('6b DISBURSE', s == 200 and disb.get('loan', {}).get('status') == 'active'
       f"wallet ₵{disb.get('walletBalance')} · JV {disb.get('journalEntryNos')}")
 s, disb2 = call('POST', f'/loans/{loan_id}/disburse', daniel_token, {'method': 'wallet'})
 check('6c DOUBLE-PAYOUT-BLOCKED-400', s == 400, str(s))
+
+s,r=call('GET',ext_path,kwesi_token)
+check('6d EXTERNAL-REVIEW-STALE-AFTER-INTERNAL-DISBURSE',s==200 and r['rows'][0]['sourceCurrent'] is False)
 
 # 7 ACCOUNTANT BOOKS
 s, journal = call('GET', '/journal?limit=10', kwesi_token)
