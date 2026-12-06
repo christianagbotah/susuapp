@@ -44,7 +44,7 @@ DO $$ BEGIN
   BEGIN UPDATE "PaymentIntent" SET status='processing' WHERE id='qa-payment-intent'; RAISE EXCEPTION 'Successful payment status regression permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN UPDATE "PaymentIntent" SET "providerReference"='hubtel-tx-replaced' WHERE id='qa-payment-intent'; RAISE EXCEPTION 'Payment provider reference replacement permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN DELETE FROM "PaymentIntent" WHERE id='qa-payment-intent'; RAISE EXCEPTION 'Payment intent deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
-  BEGIN TRUNCATE "PaymentIntent", "PaymentProviderEvent", "PaymentSettlement"; RAISE EXCEPTION 'Payment intent truncation permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN TRUNCATE "PaymentIntent", "PaymentProviderEvent", "PaymentSettlement", "PaymentRefundReview"; RAISE EXCEPTION 'Payment intent truncation permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN UPDATE "PaymentProviderEvent" SET "payloadHash"=repeat('e',64) WHERE id='qa-payment-event'; RAISE EXCEPTION 'Provider event payload rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN UPDATE "PaymentProviderEvent" SET "statusCheckStatus"='pending' WHERE id='qa-payment-event'; RAISE EXCEPTION 'Verified provider event status regression permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN DELETE FROM "PaymentProviderEvent" WHERE id='qa-payment-event'; RAISE EXCEPTION 'Provider event deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
