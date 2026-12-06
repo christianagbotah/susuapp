@@ -1,12 +1,12 @@
-import {projectCollectionStatus} from './provider-collection-status';
+import {projectCollectionStatus,projectUnboundHubtelCollectionStatus} from './provider-collection-status';
 type Intent=Parameters<typeof projectCollectionStatus>[0];
 type Config={mode:'sandbox';account:string;apiId:string;apiKey:string};
 const MAX_BYTES=32768;
 // Read-only sandbox transport. Fixed provider origin, no redirects or arbitrary URLs.
 // Callers must resolve credentials in protected server configuration, never from a request body.
 // This client has no controller registration and cannot initiate collections or settle money.
-export async function queryHubtelSandboxCollectionStatus(intent:Intent,config:Config,transport:typeof fetch=fetch){
- if(config.mode!=='sandbox'||intent.mode!=='sandbox'||intent.provider!=='hubtel'||intent.direction!=='collection'||intent.purpose!=='wallet_deposit'||intent.currency!=='GHS'||!intent.providerReference||!/^[A-Za-z0-9]{1,36}$/.test(intent.clientReference)||!Number.isSafeInteger(intent.totalP)||intent.totalP<=0||intent.totalP>2147483647)throw Error('Bound sandbox wallet collection required');
+async function querySandboxStatus(intent:Intent,config:Config,transport:typeof fetch,unbound:boolean){
+ if(config.mode!=='sandbox'||intent.mode!=='sandbox'||intent.provider!=='hubtel'||intent.direction!=='collection'||intent.purpose!=='wallet_deposit'||intent.currency!=='GHS'||(unbound?intent.providerReference!==null:!intent.providerReference)||!/^[A-Za-z0-9]{1,36}$/.test(intent.clientReference)||!Number.isSafeInteger(intent.totalP)||intent.totalP<=0||intent.totalP>2147483647)throw Error('Bound sandbox wallet collection required');
  if(!/^[0-9]{1,32}$/.test(config.account)||typeof config.apiId!=='string'||typeof config.apiKey!=='string'||!config.apiId||!config.apiKey||config.apiId.length>4096||config.apiKey.length>4096||/[:\r\n]/.test(config.apiId)||/[\r\n]/.test(config.apiKey))throw Error('Sandbox status credentials unavailable');
  const url=new URL('https://developers.hubtel.com/sandbox/v1/api-txnstatus/transactions/'+config.account+'/status');
  url.searchParams.set('clientReference',intent.clientReference);
@@ -25,5 +25,14 @@ export async function queryHubtelSandboxCollectionStatus(intent:Intent,config:Co
  }catch{throw Error('Sandbox provider status unavailable');}
  // Provider body is kept only in this call. Return normalized proof and raw body hash,
  // not credentials, full provider response, or customer identity.
- return projectCollectionStatus(intent,raw);
+ return unbound?projectUnboundHubtelCollectionStatus(intent,raw):projectCollectionStatus(intent,raw);
+}
+
+export async function queryHubtelSandboxCollectionStatus(intent:Intent,config:Config,transport:typeof fetch=fetch){
+ return querySandboxStatus(intent,config,transport,false);
+}
+// Only the explicit-transport rehearsal may look up an unbound collection.
+export async function queryUnboundHubtelSandboxCollectionStatus(intent:Intent,config:Config,transport:typeof fetch){
+ if(typeof transport!=='function')throw Error('Explicit rehearsal transport required');
+ return querySandboxStatus(intent,config,transport,true);
 }

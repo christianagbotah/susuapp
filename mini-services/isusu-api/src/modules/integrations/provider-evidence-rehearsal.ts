@@ -2,7 +2,7 @@ import {Prisma} from '@prisma/client';
 import {prisma} from '../../data/persistence';
 import {paymentRehearsalAllowed,settleSyntheticWalletCollection} from './payment-settlement-rehearsal';
 import {projectCollectionStatus} from './provider-collection-status';
-import {queryHubtelSandboxCollectionStatus} from './hubtel-sandbox-status-client';
+import {queryHubtelSandboxCollectionStatus,queryUnboundHubtelSandboxCollectionStatus} from './hubtel-sandbox-status-client';
 import {authenticatePaystackSandboxHint,verifyPaystackSandboxCollection} from './paystack-signed-status';
 type Proof=ReturnType<typeof projectCollectionStatus>;
 type Config=Parameters<typeof queryHubtelSandboxCollectionStatus>[1];
@@ -57,6 +57,30 @@ export async function rehearsePaystackStatusSettlement(intentId:string,raw:Buffe
  const {callbackPayloadHash,signatureStatus,authorization,...proof}=await verifyPaystackSandboxCollection(i,hint,config,transport);
  if(authorization!=='not_authorized'||callbackPayloadHash!==hint.payloadHash)throw Error('Proof binding invalid');
  const event=await persistProof(intentId,proof,signatureStatus);
+ const settlement=await settleSyntheticWalletCollection(intentId,event.id);
+ return {event,settlement};
+}
+
+// Recovery is read-only at the provider and cannot dispatch a second collection.
+// Exact original client reference, amount, currency and new provider identity must
+// all match before the durable binding is made.
+export async function rehearseUnboundHubtelSettlement(intentId:string,config:Config,transport:typeof fetch){
+ guard();
+ if(typeof transport!=='function')throw Error('Explicit rehearsal transport required');
+ const i=await prisma.paymentIntent.findUniqueOrThrow({where:{id:intentId}});
+ if(!['processing','success'].includes(i.status)||i.provider!=='hubtel'||i.mode!=='sandbox'||i.direction!=='collection'||i.purpose!=='wallet_deposit'||i.currency!=='GHS'||i.feeP!==0||i.totalP!==i.amountP)throw Error('Eligible sandbox collection required');
+ if(i.providerReference)return rehearseHubtelStatusSettlement(intentId,config,transport);
+ const proof=await queryUnboundHubtelSandboxCollectionStatus(i,config,transport);
+ await prisma.$transaction(async tx=>{
+  const current=await tx.paymentIntent.findUniqueOrThrow({where:{id:intentId}});
+  if(!['processing','success'].includes(current.status)||current.provider!=='hubtel'||current.mode!=='sandbox'||current.direction!=='collection'||current.purpose!=='wallet_deposit'||current.clientReference!==proof.clientReference||current.currency!==proof.providerCurrency||current.totalP!==proof.providerAmountP||current.feeP!==0||current.amountP!==current.totalP)throw Error('Original collection changed');
+  if(current.providerReference!==null){if(current.providerReference!==proof.providerReference)throw Error('Conflicting provider identity');return;}
+  if(current.status!=='processing')throw Error('Unbound collection is not processing');
+  const changed=await tx.paymentIntent.updateMany({where:{id:current.id,status:'processing',providerReference:null},data:{providerReference:proof.providerReference,providerMessage:'Synthetic original-reference status recovery'}});
+  if(changed.count!==1)throw Error('Collection changed; reconcile original reference');
+  await tx.auditLog.create({data:{actorId:current.userId,actorName:'Synthetic payment rehearsal',actorRole:'customer',action:'payment.synthetic.recovery_bound',entityType:'payment_intent',entityId:current.id,detail:'Original client reference and provider status confirmed; no redispatch'}});
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:3000,timeout:10000});
+ const event=await persistProof(intentId,proof);
  const settlement=await settleSyntheticWalletCollection(intentId,event.id);
  return {event,settlement};
 }
