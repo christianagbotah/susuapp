@@ -1,4 +1,5 @@
-import { Injectable, UnauthorizedException, HttpException, HttpStatus, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
+import {AdminPreferenceDto} from './dto/admin-preference.dto';
+import { ForbiddenException, Injectable, UnauthorizedException, HttpException, HttpStatus, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
@@ -98,6 +99,32 @@ export class AuthService {
       await tx.auditLog.createMany({data:ids.map(id=>({actorId:actor.id,actorName:actor.name,actorRole:actor.role,action:'auth.session.revoke',entityType:'auth_session',entityId:id,detail:'Owner revoked other active sessions in one operation'}))});
       return {revoked:true,revokedCount:changed.count,currentPreserved:true};
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2034','P2028'].includes(e.code))throw new ConflictException('Sessions changed; reload before retrying');throw e;}
+  }
+
+
+  async adminPreferences(user:JwtPayload){
+    return prisma.$transaction(async tx=>{
+      const actor=await this.sessionActor(tx,user,new Date());
+      if(actor.role!=='admin')throw new ForbiddenException('Administrator required');
+      const row=await tx.adminNotificationPreference.findUnique({where:{userId:actor.id}});
+      return {scope:'personal_informational_preferences',delivery:'not_verified',securityAlerts:'not_configurable',owner:actor.id,record:row?{revision:row.revision,loanAlerts:row.loanAlerts,agentAlerts:row.agentAlerts,systemUpdates:row.systemUpdates,updatedAt:row.updatedAt}:null};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }
+  async saveAdminPreferences(user:JwtPayload,dto:AdminPreferenceDto){
+    try{return await prisma.$transaction(async tx=>{
+      const actor=await this.sessionActor(tx,user,new Date());
+      if(actor.role!=='admin')throw new ForbiddenException('Administrator required');
+      const current=await tx.adminNotificationPreference.findUnique({where:{userId:actor.id}});
+      if((current?.revision??0)!==dto.revision)throw new ConflictException('Preferences changed; reload before saving');
+      const terms={loanAlerts:dto.loanAlerts,agentAlerts:dto.agentAlerts,systemUpdates:dto.systemUpdates};
+      if(current&&Object.entries(terms).every(([k,v])=>current[k as keyof typeof terms]===v))return {revision:current.revision,recorded:true,changed:false};
+      if(current){
+        const r=await tx.adminNotificationPreference.updateMany({where:{userId:actor.id,revision:dto.revision},data:{...terms,revision:{increment:1}}});
+        if(r.count!==1)throw new ConflictException('Preferences changed; reload before saving');
+      }else await tx.adminNotificationPreference.create({data:{userId:actor.id,revision:1,...terms}});
+      await tx.auditLog.create({data:{actorId:actor.id,actorName:actor.name,actorRole:actor.role,action:'auth.preferences.record',entityType:'admin_notification_preference',entityId:actor.id,detail:JSON.stringify({revision:dto.revision+1,...terms,delivery:'not_verified'})}});
+      return {revision:dto.revision+1,recorded:true,changed:true};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2028'].includes(e.code))throw new ConflictException('Preferences changed; reload before saving');throw e;}
   }
 
   async profile(userId:string) {

@@ -1,3 +1,4 @@
+import {AdminPreferenceDto} from './dto/admin-preference.dto';
 import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
@@ -34,6 +35,12 @@ export class AuthController {
 
   @Post('sessions/revoke-others') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
   revokeOtherSessions(@CurrentUser() user:JwtPayload){return this.authService.revokeOtherSessions(user);}
+
+
+  @Get('admin-preferences') @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
+  adminPreferences(@CurrentUser() user:JwtPayload){return this.authService.adminPreferences(user);}
+  @Post('admin-preferences') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
+  saveAdminPreferences(@CurrentUser() user:JwtPayload,@Body() dto:AdminPreferenceDto){return this.authService.saveAdminPreferences(user,dto);}
 
   @Get('me') @Header('Cache-Control','no-store')
   @UseGuards(JwtAuthGuard)
