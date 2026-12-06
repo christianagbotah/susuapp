@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {queryHubtelSandboxCollectionStatus} from './hubtel-sandbox-status-client';
+import {queryHubtelSandboxCollectionStatus,queryUnboundHubtelSandboxCollectionStatus} from './hubtel-sandbox-status-client';
 const i={provider:'hubtel',clientReference:'QA123',providerReference:'tx-1',totalP:1234,currency:'GHS',direction:'collection',purpose:'wallet_deposit',mode:'sandbox'};
 const config={mode:'sandbox' as const,account:'1000000001',apiId:'fixture-id',apiKey:'fixture-key'};
 const body=JSON.stringify({ResponseCode:'0000',Data:{Status:'Paid',TransactionId:'tx-1',ClientReference:'QA123',Amount:12.34,Currency:'GHS'}});
@@ -18,4 +18,12 @@ test('rejects production, foreign account path, invalid reference before transpo
 test('network errors, redirects, non-JSON, oversized bodies and mismatched proof cannot authorize payment',async()=>{
  const failures=[async()=>{throw Error('fixture internal error');},async()=>response(body,503),async()=>new Response(null,{status:302,headers:{Location:'https://other.example.invalid/'}}),async()=>new Response('x'.repeat(32769),{headers:{'content-type':'application/json'}}),async()=>new Response(body,{headers:{'content-type':'text/html'}}),async()=>response(body.replace('tx-1','foreign')),async()=>response(body.replace('12.34','12.35'))];
  for(const failure of failures)await assert.rejects(queryHubtelSandboxCollectionStatus(i,config,failure as typeof fetch));
+});
+
+test('ambiguous initiation recovery only queries original reference with explicit mock transport',async()=>{
+ const u={...i,providerReference:null};let calls=0;
+ const mock=(async(url,init)=>{calls++;assert.ok(String(url).endsWith('clientReference=QA123'));assert.equal(init?.method,'GET');return response();}) as typeof fetch;
+ await assert.rejects(queryHubtelSandboxCollectionStatus(u,config,mock));assert.equal(calls,0);
+ assert.equal((await queryUnboundHubtelSandboxCollectionStatus(u,config,mock)).providerReference,'tx-1');assert.equal(calls,1);
+ await assert.rejects(queryUnboundHubtelSandboxCollectionStatus(u,config,(async()=>response(body.replace('QA123','foreign'))) as typeof fetch));
 });

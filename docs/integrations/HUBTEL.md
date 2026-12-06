@@ -1,6 +1,6 @@
 # Hubtel integration contract (iSusuPro)
 
-Last reviewed: 2026-12-04  
+Last reviewed: 2026-12-06  
 Provider documentation revision: 27 Nov 2026  
 Status: adapter contract updated; sandbox/live acceptance and NestJS financial integration remain incomplete.
 
@@ -38,7 +38,8 @@ All calls use HTTP Basic authentication with API ID as username and API Key as p
 - If the initiation call times out or returns an inconclusive server response, retain a pending/unknown intent and reconcile by the same ClientReference. Never retry with a new reference until the original outcome is resolved.
 - A collection status of `Unpaid` is still pending; `Paid` is success; `Refunded` is a separate terminal refund state.
 - A payout response can remain pending; query the payout status service by ClientReference when the final callback is absent.
-- Compare the provider-confirmed amount and currency with the original intent before settlement.
+- Status responses use `currencyCode`, which the official example permits to be null. Missing or null currency remains a reconciliation exception; do not assume GHS from the intent. An unbound collection requires explicit matching original client reference and a distinct confirmed provider transaction ID. The new mock recovery workflow does not redispatch.
+- The provider's documented direct refund endpoint supports full mobile-money refunds within 45 days; partial refund review records are not evidence that Hubtel can execute partial refunds. Confirm supported payment types and provider acceptance before enabling actual refund execution.
 
 ## Callback security
 
@@ -91,3 +92,6 @@ Until these gates pass, `src/proxy.ts` must continue to block live payment, KYC 
 - https://developers.hubtel.com/docs/testing
 - https://developers.hubtel.com/docs/networking
 - https://developers.hubtel.com/openapi/sandbox-v1.json
+
+- https://developers.hubtel.com/docs/api/v1/transaction-status/get-transaction-status
+- https://developers.hubtel.com/docs/api/v1/transaction-status

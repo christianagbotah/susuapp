@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {prisma} from '../../data/persistence';
 import {paymentRehearsalAllowed,prepareSyntheticWalletCollection} from './payment-settlement-rehearsal';
+import {rehearseUnboundHubtelSettlement} from './provider-evidence-rehearsal';
 import {rehearseDurableHubtelDispatch} from './hubtel-dispatch-rehearsal';
 test('durable dispatch claim prevents concurrent and ambiguous redispatch',async()=>{
  assert.ok(paymentRehearsalAllowed(process.env));
@@ -26,5 +27,19 @@ test('durable dispatch claim prevents concurrent and ambiguous redispatch',async
   const pending=await prisma.paymentIntent.findUniqueOrThrow({where:{id:unknown.id}});assert.equal(pending.status,'processing');assert.equal(pending.providerReference,null);
   assert.equal(await prisma.paymentSettlement.count({where:{paymentIntentId:{in:[i.id,unknown.id]}}}),0);
   assert.equal((await prisma.wallet.findUniqueOrThrow({where:{id:walletId}})).balanceP,before.balanceP);
+  const recoveredRef='qa-recovery-'+unknown.clientReference;
+  const d={status:'Paid',transactionId:recoveredRef,clientReference:unknown.clientReference,amount:25,currencyCode:'GHS'};
+  const lookup=(data:unknown)=>(async(url,init)=>{assert.ok(String(url).endsWith('clientReference='+unknown.clientReference));assert.equal(init?.method,'GET');return new Response(JSON.stringify({responseCode:'0000',data}),{headers:{'content-type':'application/json'}});}) as typeof fetch;
+  for(const bad of [{...d,currencyCode:null},{...d,clientReference:undefined},{...d,amount:25.01},{...d,status:'Unpaid'}])await assert.rejects(rehearseUnboundHubtelSettlement(unknown.id,cfg,lookup(bad)));
+  assert.equal((await prisma.paymentIntent.findUniqueOrThrow({where:{id:unknown.id}})).providerReference,null);
+  assert.equal(await prisma.paymentSettlement.count({where:{paymentIntentId:unknown.id}}),0);
+  const results2=await Promise.allSettled([rehearseUnboundHubtelSettlement(unknown.id,cfg,lookup(d)),rehearseUnboundHubtelSettlement(unknown.id,cfg,lookup(d))]);
+  assert.ok(results2.some(r=>r.status==='fulfilled'));
+  const replay=await rehearseUnboundHubtelSettlement(unknown.id,cfg,lookup(d));assert.equal(replay.settlement.replayed,true);
+  assert.equal((await prisma.wallet.findUniqueOrThrow({where:{id:walletId}})).balanceP,before.balanceP+2500);
+  assert.equal(await prisma.paymentSettlement.count({where:{paymentIntentId:unknown.id}}),1);
+  assert.equal(await prisma.paymentProviderEvent.count({where:{paymentIntentId:unknown.id,statusCheckStatus:'verified'}}),1);
+  assert.equal((await rehearseDurableHubtelDispatch(owner,unknown.id,payer,cfg,timeout)).outcome,'not_dispatched');assert.equal(timeouts,1);
+
  }finally{await prisma.$disconnect();}
 });
