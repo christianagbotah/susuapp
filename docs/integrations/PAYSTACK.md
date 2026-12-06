@@ -1,0 +1,3 @@
+# Paystack sandbox verification foundation
+
+Current contract: https://paystack.com/docs/payments/webhooks/ and https://paystack.com/docs/api/transaction/. Require the timestamped `Paystack-Signature` header with a dedicated test webhook signing secret; do not downgrade to the legacy header. The authenticated callback only triggers a read-only verification request to the fixed provider endpoint. Require test domain, stable reference, exact integer pesewas and GHS. Never post from callback data alone. The adapter requires an explicit transport and is not registered as a public route. Store no raw provider payload or card data. Actual provider credentials, durable callback queue, independent sandbox acceptance and commercial authorization remain separate requirements.
