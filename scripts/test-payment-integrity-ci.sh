@@ -44,7 +44,7 @@ DO $$ BEGIN
   BEGIN UPDATE "PaymentIntent" SET status='processing' WHERE id='qa-payment-intent'; RAISE EXCEPTION 'Successful payment status regression permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN UPDATE "PaymentIntent" SET "providerReference"='hubtel-tx-replaced' WHERE id='qa-payment-intent'; RAISE EXCEPTION 'Payment provider reference replacement permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN DELETE FROM "PaymentIntent" WHERE id='qa-payment-intent'; RAISE EXCEPTION 'Payment intent deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
-  BEGIN TRUNCATE "PaymentIntent", "PaymentProviderEvent", "PaymentSettlement"; RAISE EXCEPTION 'Payment intent truncation permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN TRUNCATE "PaymentIntent", "PaymentProviderEvent", "PaymentSettlement", "PaymentRefundReview"; RAISE EXCEPTION 'Payment intent truncation permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN UPDATE "PaymentProviderEvent" SET "payloadHash"=repeat('e',64) WHERE id='qa-payment-event'; RAISE EXCEPTION 'Provider event payload rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN UPDATE "PaymentProviderEvent" SET "statusCheckStatus"='pending' WHERE id='qa-payment-event'; RAISE EXCEPTION 'Verified provider event status regression permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN DELETE FROM "PaymentProviderEvent" WHERE id='qa-payment-event'; RAISE EXCEPTION 'Provider event deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
@@ -122,6 +122,30 @@ DO $$ BEGIN
     IF SQLERRM<>'Payment success and settlement must commit together' THEN RAISE; END IF;
   END;
   IF EXISTS(SELECT 1 FROM "PaymentSettlement" WHERE id='qa-orphan-settlement') OR EXISTS(SELECT 1 FROM "Txn" WHERE id='qa-orphan-txn') OR EXISTS(SELECT 1 FROM "JournalEntry" WHERE id='qa-orphan-journal') OR (SELECT "balanceP" FROM "Wallet" WHERE id='qa-payment-wallet')<>11000 THEN RAISE EXCEPTION 'Rejected settlement leaked financial effects'; END IF;
+  -- Staff review records do not affect the original successful settlement, wallet or journals.
+  INSERT INTO "PaymentRefundReview"(id,"paymentIntentId","requestId","amountP","reasonCode","preparedBy")
+    SELECT 'qa-refund-partial','qa-payment-intent','qa-refund-review-0001',400,'customer_request',id FROM "User" WHERE role='admin' ORDER BY id LIMIT 1;
+  IF NOT EXISTS(SELECT 1 FROM "PaymentRefundReview" WHERE id='qa-refund-partial' AND status='pending') THEN RAISE EXCEPTION 'Refund review fixture missing'; END IF;
+  BEGIN
+    INSERT INTO "PaymentRefundReview"(id,"paymentIntentId","requestId","amountP","reasonCode","preparedBy")
+      SELECT 'qa-refund-overcap','qa-payment-intent','qa-refund-review-0002',601,'incorrect_amount',id FROM "User" WHERE role='admin' ORDER BY id LIMIT 1;
+    RAISE EXCEPTION 'Refund proposal exceeded original payment'; EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE "PaymentRefundReview" SET status='reviewed',"reviewedBy"="preparedBy","reviewedAt"=clock_timestamp(),"decisionCode"='evidence_reviewed' WHERE id='qa-refund-partial';
+    RAISE EXCEPTION 'Self review accepted'; EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  UPDATE "PaymentRefundReview" SET status='reviewed',"reviewedBy"=(SELECT id FROM "User" WHERE role='accountant' ORDER BY id LIMIT 1),"reviewedAt"=clock_timestamp(),"decisionCode"='evidence_reviewed' WHERE id='qa-refund-partial';
+  IF NOT EXISTS(SELECT 1 FROM "PaymentRefundReview" WHERE id='qa-refund-partial' AND status='reviewed') THEN RAISE EXCEPTION 'Independent review missing'; END IF;
+  BEGIN UPDATE "PaymentRefundReview" SET "amountP"=1 WHERE id='qa-refund-partial'; RAISE EXCEPTION 'Review amount rewrite accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN DELETE FROM "PaymentRefundReview" WHERE id='qa-refund-partial'; RAISE EXCEPTION 'Refund history deletion accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN TRUNCATE "PaymentRefundReview"; RAISE EXCEPTION 'Refund history truncation accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO "PaymentRefundReview"(id,"paymentIntentId","requestId","amountP","reasonCode","preparedBy")
+      SELECT 'qa-refund-unsettled','qa-payment-pending','qa-refund-review-0003',100,'customer_request',id FROM "User" WHERE role='admin' ORDER BY id LIMIT 1;
+    RAISE EXCEPTION 'Unsettled collection accepted'; EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  IF (SELECT "balanceP" FROM "Wallet" WHERE id='qa-payment-wallet')<>11000 OR NOT EXISTS(SELECT 1 FROM "PaymentIntent" WHERE id='qa-payment-intent' AND status='success') OR EXISTS(SELECT 1 FROM "PaymentRefundReview" WHERE id IN ('qa-refund-unsettled','qa-refund-overcap')) THEN RAISE EXCEPTION 'Refund review changed original settlement or leaked invalid record'; END IF;
   IF EXISTS(SELECT 1 FROM "PaymentSettlement" WHERE id='qa-payment-settlement-mismatch') THEN RAISE EXCEPTION 'Invalid settlement fixture survived'; END IF;
 END $$;
 SQL
