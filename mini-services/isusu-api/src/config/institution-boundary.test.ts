@@ -84,3 +84,13 @@ test('downgrade capacity review preserves existing users and branches',()=>{
  assert.equal(capacityReview('2',3,1).verified,false);
  assert.equal(capacityReview(2,3,-1).verified,false);
 });
+
+test('new payment routes have explicit trial and paid entitlement classification',()=>{
+ const starter=['core_savings','rotating_susu','basic_reports','audit_security','data_export','offline_capture','loans','field_agents'];
+ for(const [root,method,leaf] of [['integrations/payments',0,'my-wallet-payments'],['integrations/payments',0,'reconciliation-evidence'],['integrations/payments/refund-reviews',0,''],['integrations/payments/refund-reviews',1,''],['integrations/payments/refund-reviews',1,':id/decision']] as const)assert.equal(moduleAllows([...trialFeatures],'trial',root,method,leaf),true);
+ assert.equal(moduleAllows(starter,'paid','integrations/payments',0,'my-wallet-payments'),true);
+ assert.equal(moduleAllows(starter,'paid','integrations/payments',0,'reconciliation-evidence'),false);
+ assert.equal(moduleAllows(starter,'paid','integrations/payments/refund-reviews',1,''),false);
+ assert.equal(moduleAllows([...starter,'advanced_accounting'],'paid','integrations/payments/refund-reviews',1,':id/decision'),true);
+ for(const [root,method,leaf] of [['integrations/payments',0,'unknown'],['integrations/payments',1,'my-wallet-payments'],['integrations/payments/refund-reviews',1,'send-money'],['integrations/payments/refund-reviews',2,''],['integrations/payments',0,null]] as const)assert.equal(moduleAllows([...trialFeatures],'trial',root,method,leaf),false);
+});

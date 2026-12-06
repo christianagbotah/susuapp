@@ -42,8 +42,10 @@ export async function assertBoundSubscription(context:ExecutionContext):Promise<
  if(result.status===402)throw new HttpException('Institution subscription required',402);
  if(result.status===503)throw new ServiceUnavailableException('Institution subscription could not be verified');
  if(result.status!==200)throw new ForbiddenException('Institution subscription not authorized');
- const root=Reflect.getMetadata(PATH_METADATA,context.getClass());
+ const normalize=(p:unknown)=>typeof p==='string'?p.replace(/^\/+|\/+$/g,''):null;
+ const root=normalize(Reflect.getMetadata(PATH_METADATA,context.getClass()));
+ const leaf=normalize(Reflect.getMetadata(PATH_METADATA,context.getHandler()));
  const method=Reflect.getMetadata(METHOD_METADATA,context.getHandler());
- if(!moduleAllows(rows[0].modules,rows[0].state,root,method))
+ if(!moduleAllows(rows[0].modules,rows[0].state,root,method,leaf))
    throw new ForbiddenException('Feature is not included in the current subscription');
 }

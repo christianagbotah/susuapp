@@ -4,6 +4,7 @@ import {MetadataScanner,ModulesContainer} from '@nestjs/core';
 import {JwtAuthGuard} from './jwt-auth.guard';
 import {AuthController} from '../../modules/auth/auth.controller';
 import {HealthController} from '../../modules/health/health.controller';
+import {requiredSoftwareFeature} from '../../config/subscription-features';
 import {assertRouteCoverage,type RouteEvidence} from '../../config/route-coverage';
 
 /** Check actual registered controllers before the server starts listening.
@@ -32,6 +33,8 @@ export function auditRouteCoverage(app:INestApplication){
     const guards=[...classGuards,...(Reflect.getMetadata(GUARDS_METADATA,fn)??[])];
     const publicKind=ctor===AuthController&&handler==='login'&&method===RequestMethod.POST?'login':
       ctor===HealthController&&handler==='check'&&method===RequestMethod.GET?'health':null;
+    // Missing entitlement classifications are a release defect, not a tenant-only surprise.
+    if(publicKind===null&&requiredSoftwareFeature(root,method,leaf)===null)throw new Error('Protected API route has no reviewed subscription feature: '+ctor.name+':'+handler);
     evidence.push({controller:ctor.name,handler,path,method,publicKind,hasJwtGuard:guards.includes(JwtAuthGuard)});
    }
   }
