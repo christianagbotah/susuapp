@@ -585,6 +585,28 @@ s,r=call('GET','/auth/sessions',ama_token)
 check('23l REVOKED-SESSION-ABSENT',s==200 and all(x['id']!=third_id for x in r['sessions']))
 
 
+# Revoke every other active session while preserving the current and foreign sessions.
+s,r=login('0241234567');assert s==200
+fourth_token=r['accessToken']
+s,r=login('0241234567');assert s==200
+fifth_token=r['accessToken']
+s,r=call('GET','/auth/sessions',ama_token)
+assert s==200
+other_count=sum(not x['current'] for x in r['sessions'])
+s,r=call('POST','/auth/sessions/revoke-others',ama_token)
+check('23m BULK-REVOKE-EXACT',s==200 and r['revoked'] and r['currentPreserved'] and r['revokedCount']==other_count and other_count>=2)
+for token in [fourth_token,fifth_token]:
+    s,_=call('GET','/auth/me',token)
+    check('23n BULK-REVOKED-TOKEN-DENIED',s==401)
+s,r=call('GET','/auth/sessions',ama_token)
+check('23o BULK-PRESERVES-CURRENT',s==200 and len(r['sessions'])==1 and r['sessions'][0]['current'])
+s,_=call('GET','/auth/me',kt)
+check('23p BULK-PRESERVES-FOREIGN',s==200)
+s,r=call('POST','/auth/sessions/revoke-others',ama_token)
+check('23q BULK-REVOKE-REPLAY',s==200 and r['revokedCount']==0)
+s,_=call('POST','/auth/sessions/revoke-others')
+check('23r BULK-ANONYMOUS-DENIED',s==401)
+
 # Draft payroll arithmetic only: no salary payment or official return.
 path='/payroll/draft-calculation?period=2026-11&basicP=450000&cashAllowancesP=120000'
 s,r=call('GET',path,kwesi_token)

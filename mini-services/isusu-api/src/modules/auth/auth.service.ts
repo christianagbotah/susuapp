@@ -84,6 +84,22 @@ export class AuthService {
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2034','P2028'].includes(e.code))throw new ConflictException('Session changed; reload active sessions');throw e;}
   }
 
+
+  async revokeOtherSessions(user:JwtPayload){
+    try{return await prisma.$transaction(async tx=>{
+      const now=new Date(),actor=await this.sessionActor(tx,user,now);
+      const rows=await tx.authSession.findMany({where:{userId:actor.id,revokedAt:null,expiresAt:{gt:now}},orderBy:{id:'asc'},take:201});
+      let active:ReturnType<typeof activeSessionEvidence>;
+      try{active=activeSessionEvidence(rows,actor.id,user.jti!,now);}catch{throw new ConflictException('Complete active session evidence unavailable');}
+      const ids=active.filter(s=>!s.current).map(s=>s.id);
+      if(!ids.length)return {revoked:true,revokedCount:0,currentPreserved:true};
+      const changed=await tx.authSession.updateMany({where:{id:{in:ids},userId:actor.id,revokedAt:null,expiresAt:{gt:now}},data:{revokedAt:now}});
+      if(changed.count!==ids.length)throw new ConflictException('Sessions changed; reload before retrying');
+      await tx.auditLog.createMany({data:ids.map(id=>({actorId:actor.id,actorName:actor.name,actorRole:actor.role,action:'auth.session.revoke',entityType:'auth_session',entityId:id,detail:'Owner revoked other active sessions in one operation'}))});
+      return {revoked:true,revokedCount:changed.count,currentPreserved:true};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2034','P2028'].includes(e.code))throw new ConflictException('Sessions changed; reload before retrying');throw e;}
+  }
+
   async profile(userId:string) {
     const user=await this.store.findUserById(userId);
     if(!user) throw new UnauthorizedException('Invalid or expired session');

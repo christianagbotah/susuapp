@@ -12,14 +12,14 @@ import { AuthResult } from './auth.service';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Post('login')
+  @Post('login') @Header('Cache-Control','no-store')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login with phone + PIN, returns JWT' })
   async login(@Body() dto: LoginDto): Promise<AuthResult> {
     return this.authService.login(dto);
   }
 
-  @Post('logout')
+  @Post('logout') @Header('Cache-Control','no-store')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -32,7 +32,10 @@ export class AuthController {
   @Post('sessions/:id/revoke') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
   revokeSession(@CurrentUser() user:JwtPayload,@Param('id',new ParseUUIDPipe({version:'4'})) id:string){return this.authService.revokeOtherSession(user,id);}
 
-  @Get('me')
+  @Post('sessions/revoke-others') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
+  revokeOtherSessions(@CurrentUser() user:JwtPayload){return this.authService.revokeOtherSessions(user);}
+
+  @Get('me') @Header('Cache-Control','no-store')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get the authenticated user profile' })
