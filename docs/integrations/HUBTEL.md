@@ -1,6 +1,7 @@
 # Hubtel integration contract (iSusuPro)
 
-Last reviewed: 2026-12-06  
+Last reviewed: 2026-12-06
+
 Provider documentation revision: 27 Nov 2026  
 Status: adapter contract updated; sandbox/live acceptance and NestJS financial integration remain incomplete.
 
