@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Only the trusted main workflow may publish a synthetic preview archive.
+# No deployment, database seed, credential export or commercial authorization.
+set -euo pipefail
+umask 077
+[[ ${CI:-} == true && ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == christianagbotah/susuapp && ${GITHUB_REF:-} == refs/heads/main && ${GITHUB_EVENT_NAME:-} == workflow_dispatch && ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ && ${VERIFIED_RUN:-} =~ ^[0-9]{1,20}$ ]]
+[[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
+repo=$GITHUB_REPOSITORY
+sha=$GITHUB_SHA
+tag=preview-runtime-$sha
+d="$RUNNER_TEMP/isusu-durable-preview-$sha"
+check_ci(){
+  # A PR run, another branch, or a historical commit is never publication authority.
+  gh run view "$VERIFIED_RUN" -R "$repo" --json name,headSha,headBranch,event,conclusion,jobs |
+    python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["name"]=="Release verification" and r["headSha"]==sys.argv[1] and r["headBranch"]=="main" and r["event"] in ("push","workflow_dispatch") and r["conclusion"]=="success"; j={x["name"]:x["conclusion"] for x in r["jobs"]}; assert set(j)=={"domain","postgres-domain","web","commercial-web"} and all(x=="success" for x in j.values())' "$sha"
+  gh run list -R "$repo" --commit "$sha" --limit 100 --json name,headSha,headBranch,event,conclusion |
+    python3 -c 'import json,sys; names={r["name"] for r in json.load(sys.stdin) if r["headSha"]==sys.argv[1] and r["headBranch"]=="main" and r["event"] in ("push","workflow_dispatch") and r["conclusion"]=="success"}; required={"Release verification","Commercial security acceptance","Independent native client QA","Independent mobile QA binaries","Independent desktop client QA"}; assert required<=names, "Missing exact trusted main workflow acceptance"' "$sha"
+  [[ $(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha) == "$sha" ]]
+}
+case "${1:-}" in
+ prepare)
+  check_ci
+  [[ ! -e "$d" ]]; mkdir -m 700 "$d"
+  gh run download "$VERIFIED_RUN" -R "$repo" -n isusu-api-runtime -n isusu-web-runtime -D "$d"
+  python3 - "$d" <<'PY'
+import hashlib,pathlib,re,sys,shutil
+root=pathlib.Path(sys.argv[1])
+groups=[("isusu-api-runtime",{"isusu-api-runtime.tar.gz","isusu-preview.db"},"isusu-api-SHA256SUMS","isusu-api-runtime.tar.gz"),("isusu-web-runtime",{"isusu-web-runtime.tar.gz"},"isusu-web-SHA256SUMS","isusu-web-runtime.tar.gz")]
+def digest(p):
+    with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+out=root/"publish"
+out.mkdir(mode=0o700)
+lines=[]
+for group,expected,manifest,asset in groups:
+    folder=root/group
+    assert {p.name for p in folder.iterdir()}==expected|{manifest}
+    assert all(p.is_file() and not p.is_symlink() for p in folder.iterdir())
+    seen=set()
+    for row in (folder/manifest).read_text().splitlines():
+        m=re.fullmatch(r"([a-f0-9]{64})  ([A-Za-z0-9.-]+)",row)
+        assert m and m[2] in expected and m[2] not in seen
+        seen.add(m[2]);assert digest(folder/m[2])==m[1]
+    assert seen==expected
+    # The synthetic SQLite fixture must not be included in a durable public release.
+    shutil.copyfile(folder/asset,out/asset)
+    lines.append(digest(out/asset)+"  "+asset)
+(out/"RUNTIME-SHA256SUMS.txt").write_text("\n".join(lines)+"\n")
+print("Verified API/web runtime archives; no database fixture selected")
+PY
+  ;;
+ publish)
+  check_ci
+  cd "$d/publish"
+  [[ $(find . -maxdepth 1 -type f | wc -l) == 3 ]]
+  sha256sum -c RUNTIME-SHA256SUMS.txt
+  # Never replace an existing tag/release or publish a partially uploaded release.
+  # The API query succeeds even when no matching reference exists.
+  [[ $(gh api "repos/$repo/git/matching-refs/tags/$tag" --jq 'length') == 0 ]]
+  [[ $(gh api --paginate "repos/$repo/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .id" | wc -l) == 0 ]]
+  gh release create "$tag" -R "$repo" --target "$sha" --draft --prerelease --title "iSusuPro verified synthetic preview runtime ${sha:0:8}" --notes "Exact trusted main release verification run $VERIFIED_RUN. API and web runtime only; synthetic preview, no database, live payment or commercial deployment authority."
+  gh release upload "$tag" -R "$repo" isusu-api-runtime.tar.gz isusu-web-runtime.tar.gz RUNTIME-SHA256SUMS.txt
+  gh release view "$tag" -R "$repo" --json assets,isDraft,isPrerelease,tagName | python3 -c 'import json,sys,pathlib,hashlib; r=json.load(sys.stdin); assert r["isDraft"] and r["isPrerelease"] and r["tagName"]==sys.argv[1]; files={"isusu-api-runtime.tar.gz","isusu-web-runtime.tar.gz","RUNTIME-SHA256SUMS.txt"}; assert len(r["assets"])==len(files) and {x["name"] for x in r["assets"]}==files; 
+for a in r["assets"]:
+ p=pathlib.Path(a["name"]); assert a["size"]==p.stat().st_size
+ with p.open("rb") as f: assert a["digest"]=="sha256:"+hashlib.file_digest(f,"sha256").hexdigest()
+' "$tag"
+  check_ci
+  gh release edit "$tag" -R "$repo" --draft=false --prerelease
+  [[ $(gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha) == "$sha" ]]
+  echo "Durable synthetic preview release published; deployment remains a separate operation."
+  ;;
+ *) exit 1 ;;
+esac
