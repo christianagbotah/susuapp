@@ -59,7 +59,7 @@ PY
   [[ $(gh api --paginate "repos/$repo/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .id" | wc -l) == 0 ]]
   gh release create "$tag" -R "$repo" --target "$sha" --draft --prerelease --title "iSusuPro verified synthetic preview runtime ${sha:0:8}" --notes "Exact trusted main release verification run $VERIFIED_RUN. API and web runtime only; synthetic preview, no database, live payment or commercial deployment authority."
   gh release upload "$tag" -R "$repo" isusu-api-runtime.tar.gz isusu-web-runtime.tar.gz RUNTIME-SHA256SUMS.txt
-  gh release view "$tag" -R "$repo" --json assets,isDraft,isPrerelease,tagName | python3 -c 'import json,sys,pathlib,hashlib; r=json.load(sys.stdin); assert r["isDraft"] and r["isPrerelease"] and r["tagName"]==sys.argv[1]; files={"isusu-api-runtime.tar.gz","isusu-web-runtime.tar.gz","RUNTIME-SHA256SUMS.txt"}; assert len(r["assets"])==len(files) and {x["name"] for x in r["assets"]}==files; 
+  gh release view "$tag" -R "$repo" --json assets,isDraft,isPrerelease,tagName | python3 -c 'import json,sys,pathlib,hashlib; r=json.load(sys.stdin); assert r["isDraft"] and r["isPrerelease"] and r["tagName"]==sys.argv[1]; files={"isusu-api-runtime.tar.gz","isusu-web-runtime.tar.gz","RUNTIME-SHA256SUMS.txt"}; assert len(r["assets"])==len(files) and {x["name"] for x in r["assets"]}==files;
 for a in r["assets"]:
  p=pathlib.Path(a["name"]); assert a["size"]==p.stat().st_size
  with p.open("rb") as f: assert a["digest"]=="sha256:"+hashlib.file_digest(f,"sha256").hexdigest()
