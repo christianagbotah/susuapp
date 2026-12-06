@@ -22,8 +22,20 @@ const roots:Readonly<Record<string,SoftwareFeature>>=Object.freeze({
 /** Unknown controller roots or methods deny. Journal reports remain on the
  * basic reporting tier; journal creation/reversal is an advanced feature.
  * The exact mapping requires commercial/accountant acceptance before launch. */
-export function requiredSoftwareFeature(root:unknown,method:unknown):SoftwareFeature|null{
+export function requiredSoftwareFeature(root:unknown,method:unknown,leaf:unknown=undefined):SoftwareFeature|null{
  if(typeof root!=='string'||typeof method!=='number'||![0,1,2,3,4,5,6,7,8].includes(method))return null;
+ // A shared controller has both basic member history and advanced reconciliation.
+ if(root==='integrations/payments'){
+  if(method!==0)return null;
+  if(leaf==='my-wallet-payments')return 'core_savings';
+  if(leaf==='reconciliation-evidence')return 'advanced_accounting';
+  return null;
+ }
+ if(root==='integrations/payments/refund-reviews'){
+  if(method===0&&leaf==='')return 'advanced_accounting';
+  if(method===1&&(leaf===''||leaf===':id/decision'))return 'advanced_accounting';
+  return null;
+ }
  if(root==='journal')return method===0?'basic_reports':'advanced_accounting';
  return Object.hasOwn(roots,root)?roots[root]:null;
 }
@@ -35,8 +47,8 @@ export function verifiedSoftwareModules(modules:unknown,state:unknown):modules i
  if(state!=='paid')return false;
  return ['core_savings','rotating_susu','basic_reports','audit_security','data_export','offline_capture'].every(f=>modules.includes(f));
 }
-export function moduleAllows(modules:unknown,state:unknown,root:unknown,method:unknown){
- const feature=requiredSoftwareFeature(root,method);
+export function moduleAllows(modules:unknown,state:unknown,root:unknown,method:unknown,leaf:unknown=undefined){
+ const feature=requiredSoftwareFeature(root,method,leaf);
  return feature!==null&&verifiedSoftwareModules(modules,state)&&modules.includes(feature);
 }
 /** Capacity changes must preserve historical accounts. This is a read-only
