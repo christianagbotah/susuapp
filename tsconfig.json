@@ -41,6 +41,9 @@
     "mini-services",
     "examples",
     "capacitor.config.ts",
-    "src-tauri"
+    "src-tauri",
+    "skills",
+    "apps/mobile-native",
+    "apps/desktop-native"
   ]
 }

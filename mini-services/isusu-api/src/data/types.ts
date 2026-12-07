@@ -24,12 +24,14 @@ export interface Wallet {
   type: 'main' | 'savings';
   balance: number;
   currency: 'GHS';
+  status?:string;
+  isDefault?:boolean;
 }
 
 export interface Txn {
   id: string;
   userId: string;
-  type: 'deposit' | 'withdrawal' | 'transfer' | 'susu_contribution' | 'susu_payout' | 'loan_repayment' | 'loan_disbursement' | 'fee' | 'airtime' | 'bill';
+  type: 'deposit' | 'withdrawal' | 'transfer' | 'susu_contribution' | 'susu_payout' | 'loan_repayment' | 'loan_disbursement' | 'fee' | 'airtime' | 'bill' | 'individual_savings_save' | 'individual_savings_release' | 'internal_transfer_received';
   amount: number;
   currency: 'GHS';
   status: 'completed' | 'pending' | 'failed';
@@ -90,7 +92,7 @@ export interface Loan {
   purpose: string;
   creditScore: number;
   branch: string;
-  disbursementMethod: 'momo' | 'mtn' | 'telecel' | 'at' | 'bank';
+  disbursementMethod: 'momo' | 'mtn' | 'telecel' | 'at' | 'bank' | 'wallet';
   rejectionReason?: string;
   reviewedBy?: string;
   reviewDate?: string;
@@ -110,6 +112,7 @@ export interface ApiNotification {
 
 export interface JwtPayload {
   sub: string;
+  jti?: string;
   phone: string;
   role: Role;
   name: string;
@@ -174,6 +177,7 @@ export interface AuditEntryDto {
   entityType: string;
   entityId: string;
   detail?: Record<string, unknown>;
+  detailStatus?: 'withheld'|'absent'|'available'|'invalid';
   createdAt: string;
 }
 

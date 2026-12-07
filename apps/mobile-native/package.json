@@ -1,0 +1,23 @@
+{
+  "name": "isusupro-mobile-native-qa",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/api.test.mjs",
+    "export:qa": "expo export --platform android --output-dir dist-android && expo export --platform ios --output-dir dist-ios"
+  },
+  "dependencies": {
+    "expo": "57.0.34",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "expo-status-bar": "~57.0.1",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "@types/react": "~19.2.2"
+  }
+}

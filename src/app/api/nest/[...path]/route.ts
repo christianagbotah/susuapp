@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
  * Also self-heals: boots the NestJS service if it is not running.
  */
 
-const API_BASE = 'http://localhost:4000/api/v1';
+const API_BASE = process.env.ISUSU_API_BASE || 'http://127.0.0.1:4000/api/v1';
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
@@ -43,11 +43,11 @@ async function proxy(request: Request, ctx: Ctx): Promise<Response> {
     const text = await res.text();
     return new Response(text, {
       status: res.status,
-      headers: { 'Content-Type': res.headers.get('content-type') || 'application/json' },
+      headers: { 'Content-Type': res.headers.get('content-type') || 'application/json', 'Cache-Control':'no-store' },
     });
   } catch {
     return Response.json(
-      { statusCode: 503, message: 'iSusuPro API (NestJS) is not reachable. Run: cd mini-services/isusu-api && bun run dev' },
+      { statusCode: 503, message: 'iSusuPro service is temporarily unavailable' },
       { status: 503 },
     );
   }

@@ -1,0 +1,6 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {draftPensionReport,PensionStaff} from './tier2-report';
+const p=(id:string)=>({id,name:id,schemeName:'QA Scheme',schemeReference:id});
+const staff:PensionStaff[]=[{id:'a',staffCode:'A',name:'Sample A',memberships:[{memberId:'01',effectiveMonth:'2026-09',provider:p('one')},{memberId:'02',effectiveMonth:'2026-12',provider:p('two')}]},{id:'b',staffCode:'B',name:'Sample B',memberships:[]}];
+const earnings=[{staffId:'a',basicP:450000,cashAllowancesP:0},{staffId:'b',basicP:200000,cashAllowancesP:0}];
+test('historical scheme selection and unassigned contributions reconcile',()=>{const r=draftPensionReport('2026-11',staff,earnings);assert.equal(r.providers[0].provider.id,'one');assert.equal(r.totalTier2P,32500);assert.equal(r.unassignedTier2P,10000);assert.equal(r.providers[0].tier2P,22500);assert.equal(r.missingMembershipCount,1);assert.equal(r.status,'draft_not_approved');assert.equal(draftPensionReport('2026-12',staff,earnings).providers[0].provider.id,'two');});
+test('duplicate or unknown staff and unsupported pay periods rejected',()=>{assert.throws(()=>draftPensionReport('2026-11',staff,[earnings[0],earnings[0]]));assert.throws(()=>draftPensionReport('2026-11',staff,[{...earnings[0],staffId:'unknown'}]));assert.throws(()=>draftPensionReport('2027-01',staff,earnings));});

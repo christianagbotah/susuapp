@@ -12,9 +12,9 @@
  */
 
 export type PaymentProvider = 'hubtel' | 'paystack';
-export type PaymentMode = 'live' | 'simulation';
+export type PaymentMode = 'live' | 'sandbox' | 'simulation';
 export type MomoNetwork = 'MTN' | 'TELECEL' | 'AT';
-export type PaymentStatus = 'pending' | 'processing' | 'success' | 'failed' | 'cancelled';
+export type PaymentStatus = 'pending' | 'processing' | 'success' | 'failed' | 'cancelled' | 'refunded';
 
 export type PaymentPurpose =
   | 'wallet_deposit'
@@ -112,6 +112,7 @@ export interface PaymentIntent {
   metadata?: PaymentMetadata;
   createdAt: string;
   updatedAt: string;
+  lastProviderCheckAt?: string;
   settledAt?: string;
 }
 
@@ -129,7 +130,7 @@ export interface WebhookEvent {
 /* ---------- server-side gateway configuration ---------- */
 
 export interface StoredGatewayCredentials {
-  hubtel?: { clientId?: string; clientSecret?: string; apiKey?: string };
+  hubtel?: { apiId?: string; apiKey?: string; collectionAccount?: string; disbursementAccount?: string; clientId?: string; clientSecret?: string };
   paystack?: { secretKey?: string; publicKey?: string };
 }
 

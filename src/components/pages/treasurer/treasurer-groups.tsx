@@ -1,4 +1,5 @@
 'use client';
+import {CyclePlanPreview} from './cycle-plan-preview';
 
 import { useState } from 'react';
 import { useTreasurerStore } from '@/store/app-store';
@@ -48,18 +49,7 @@ export function TreasurerGroups() {
 
   // Real mutation — advances the group's round in the store (persistent state change)
   const handleStartNewRound = () => {
-    if (!selectedGroup) return;
-    if (selectedGroup.currentRound >= selectedGroup.totalRounds) {
-      toast.error('All rounds completed', {
-        description: `${selectedGroup.name} has finished all ${selectedGroup.totalRounds} rounds.`,
-      });
-      return;
-    }
-    const nextRound = selectedGroup.currentRound + 1;
-    startNewRound(selectedGroup.id);
-    toast.success(`Round ${nextRound} started for ${selectedGroup.name}`, {
-      description: 'Unpaid contributions were carried into the new round as pending.',
-    });
+    toast.error('Round rotation requires a verified payout and approved next-round schedule.');
   };
 
   // Get mock member data for the selected group
@@ -125,6 +115,8 @@ export function TreasurerGroups() {
 
   return (
     <div className="space-y-6">
+      <CyclePlanPreview/>
+      <p role="note" className="text-sm text-muted-foreground">The legacy group cards and member details below contain sample data. Use the server-verified planner for actual membership counts.</p>
       {/* Stats Row */}
       <div className="grid grid-cols-1 gap-3 lg:gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {statsCards.map((stat, i) => (
@@ -246,7 +238,7 @@ export function TreasurerGroups() {
 
       {/* Group Management Dialog */}
       <Dialog open={!!selectedGroupId} onOpenChange={(open) => { if (!open) setSelectedGroupId(null); }}>
-        <DialogContent className="mx-4 sm:mx-0 max-w-3xl max-h-[90vh] overflow-y-auto overscroll-contain">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto overscroll-contain">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Layers className="h-5 w-5 text-emerald-600" />

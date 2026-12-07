@@ -1,0 +1,1 @@
+{"$schema":"../gen/schemas/desktop-schema.json","identifier":"local-main","description":"Local bundled customer UI only; no remote capability","windows":["main"],"permissions":["core:default"]}

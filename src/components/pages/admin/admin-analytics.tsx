@@ -104,8 +104,8 @@ export function AdminAnalytics() {
           <h1 className="text-xl font-bold">Analytics & Reports</h1>
           <p className="text-sm text-muted-foreground">Platform performance overview</p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="flex gap-1 overflow-x-auto overscroll-x-contain scrollbar-hide">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 max-w-full gap-1 overflow-x-auto overscroll-x-contain scrollbar-hide">
             {dateRanges.map(range => (
               <Button key={range} size="sm" variant={selectedRange === range ? 'default' : 'outline'}
                 className={`text-xs ${selectedRange === range ? 'bg-emerald-600 hover:bg-emerald-700' : ''}`}
@@ -114,7 +114,7 @@ export function AdminAnalytics() {
               </Button>
             ))}
           </div>
-          <div className="flex gap-2 overflow-x-auto overscroll-x-contain scrollbar-hide">
+          <div className="flex min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain scrollbar-hide">
             <Button size="sm" variant="outline" className="text-xs min-h-[44px] shrink-0" onClick={handleExportPDF}>
               <Download className="mr-1 h-3 w-3" /> Export PDF
             </Button>
@@ -129,7 +129,7 @@ export function AdminAnalytics() {
       </div>
 
       {/* Key Metrics */}
-      <div className="grid grid-cols-2 gap-3 lg:gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 min-w-0 gap-3 min-[480px]:grid-cols-2 lg:gap-4 xl:grid-cols-4">
         {keyMetrics.map((m, i) => (
           <motion.div key={m.label} custom={i} variants={fadeUp} initial="hidden" animate="visible">
             <Card className="mobile-card">
@@ -138,9 +138,9 @@ export function AdminAnalytics() {
                   <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${m.color}`}>
                     <m.icon className="h-5 w-5" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs text-muted-foreground">{m.label}</p>
-                    <p className="text-lg font-bold">{m.value}</p>
+                    <p className="text-lg font-bold [overflow-wrap:anywhere]">{m.value}</p>
                     <p className="text-xs text-emerald-600 dark:text-emerald-400">{m.change}</p>
                   </div>
                 </div>
@@ -190,7 +190,7 @@ export function AdminAnalytics() {
       </motion.div>
 
       {/* Loan Portfolio + Collection Performance */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 min-w-0 gap-6 lg:grid-cols-2">
         {/* Loan Portfolio */}
         <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 }}>
           <Card className="h-full">
@@ -241,7 +241,7 @@ export function AdminAnalytics() {
       </div>
 
       {/* Branch Comparison + KYC Completion */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 min-w-0 gap-6 lg:grid-cols-2">
         {/* Branch Comparison */}
         <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 }}>
           <Card className="h-full">
@@ -300,7 +300,7 @@ export function AdminAnalytics() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-1 min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {branches.map(branch => (
                 <div
                   key={branch.id}
@@ -341,7 +341,7 @@ export function AdminAnalytics() {
 
       {/* Branch Detail Dialog */}
       <Dialog open={!!detailBranch} onOpenChange={() => setDetailBranch(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Branch Details</DialogTitle>
             <DialogDescription>Full performance metrics for this branch</DialogDescription>

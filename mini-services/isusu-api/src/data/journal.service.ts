@@ -1,5 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { prisma, toP, toGhs, Tx } from './persistence';
+import { prisma, toGhs, Tx } from './persistence';
+import {postingPermitted} from '../modules/journal/period-close';
+import {normalizeJournalPosting} from '../modules/journal/journal-posting';
+import {syntheticPayrollAccrualAllowed} from '../modules/payroll/accrual-posting';
 import { JournalEntryDto, JournalLineDto } from '../data/types';
 
 /**
@@ -9,38 +13,34 @@ import { JournalEntryDto, JournalLineDto } from '../data/types';
  */
 @Injectable()
 export class JournalService {
-  private async nextEntryNo(tx: Tx): Promise<string> {
-    const count = await tx.journalEntry.count();
-    return `JV-${1001 + count}`;
-  }
-
   async post(
     postedBy: string,
     memo: string,
     source: string,
     lines: JournalLineDto[],
-    postedByUserId?: string,
-    tx: Tx = prisma,
+    postedByUserId: string | undefined,
+    tx: Tx,
+    accrualDate?: Date,
   ): Promise<JournalEntryDto> {
-    const totalDebit = lines.reduce((s, l) => s + toP(l.debit ?? 0), 0);
-    const totalCredit = lines.reduce((s, l) => s + toP(l.credit ?? 0), 0);
-    if (totalDebit === 0 || totalCredit === 0) {
-      throw new BadRequestException('Journal entry needs both a debit and a credit side');
-    }
-    if (totalDebit !== totalCredit) {
-      throw new BadRequestException(
-        `Unbalanced journal entry: debits ₵${toGhs(totalDebit).toFixed(2)} != credits ₵${toGhs(totalCredit).toFixed(2)}`,
-      );
-    }
-    const entryNo = await this.nextEntryNo(tx);
+    let normalized:ReturnType<typeof normalizeJournalPosting>["lines"];
+    try { normalized=normalizeJournalPosting(postedBy,memo,source,lines).lines; }
+    catch { throw new BadRequestException('Invalid or unbalanced journal posting'); }
+    // UUID references avoid count-based collisions across simultaneous posts.
+    // Reversals share a deterministic unique entry number; the DB enforces once-only posting.
+    const entryNo = source.startsWith('reversal:') ? `JV-R-${source.slice(9)}` : `JV-${randomUUID()}`;
+    const now=new Date();
+    if(accrualDate!==undefined&&(!syntheticPayrollAccrualAllowed(process.env)||!source.startsWith('payroll_accrual:')||
+       !(accrualDate instanceof Date)||!Number.isFinite(+accrualDate)||accrualDate>now))
+      throw new BadRequestException('Historical posting is not authorized');
+    const date=accrualDate??now;
+    const closure=await tx.accountingPeriodClose.findFirst({where:{status:'closed'},orderBy:{cutoff:'desc'},select:{cutoff:true}});
+    if(!postingPermitted(date,closure?.cutoff??null))throw new BadRequestException('Accounting period is closed');
     const entry = await tx.journalEntry.create({
       data: {
-        entryNo, memo, source, postedBy,
+        entryNo, memo, source, postedBy, date,
         postedByUserId: postedByUserId ?? null,
         lines: {
-          create: lines.map((l) => ({
-            account: l.account, debitP: toP(l.debit ?? 0), creditP: toP(l.credit ?? 0), memo: l.memo,
-          })),
+          create: normalized,
         },
       },
       include: { lines: true },
@@ -49,15 +49,16 @@ export class JournalService {
   }
 
   async list(limit = 50): Promise<JournalEntryDto[]> {
+    if(!Number.isSafeInteger(limit)||limit<1)throw new BadRequestException('Invalid journal limit');
     const rows = await prisma.journalEntry.findMany({
-      orderBy: { date: 'desc' }, take: Math.min(limit, 200), include: { lines: true },
+      orderBy: [{ date: 'desc' },{id:'desc'}], take: Math.min(limit, 200), include: { lines: true },
     });
     return rows.map((e) => this.mapEntry(e));
   }
 
   /** Look up one entry by its human reference (JV-####) — 404-shaped NotFound. */
-  async findByEntryNo(entryNo: string): Promise<JournalEntryDto> {
-    const row = await prisma.journalEntry.findFirst({
+  async findByEntryNo(entryNo: string, tx: Tx = prisma): Promise<JournalEntryDto> {
+    const row = await tx.journalEntry.findFirst({
       where: { entryNo }, include: { lines: true },
     });
     if (!row) {
@@ -68,8 +69,8 @@ export class JournalService {
 
   /** The reversal entry for a reference, when one exists — the books are
    * append-only, so an entry may only be reversed once. */
-  async findReversal(entryNo: string): Promise<JournalEntryDto | null> {
-    const row = await prisma.journalEntry.findFirst({
+  async findReversal(entryNo: string, tx: Tx = prisma): Promise<JournalEntryDto | null> {
+    const row = await tx.journalEntry.findFirst({
       where: { source: `reversal:${entryNo}` }, include: { lines: true },
     });
     return row ? this.mapEntry(row) : null;

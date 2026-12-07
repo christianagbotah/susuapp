@@ -1,4 +1,5 @@
 'use client';
+import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState, useMemo } from 'react';
 import { useAdminExtendedStore } from '@/store/app-store';
@@ -90,17 +91,6 @@ const METHOD_LABELS: Record<string, string> = {
 
 const PIE_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4'];
 
-// Ghana PAYE Tax Bands 2024
-const PAYE_BANDS = [
-  { min: 0, max: 5880, rate: 0, label: 'First ₵ 5,880' },
-  { min: 5881, max: 7200, rate: 5, label: '₵ 5,881 – 7,200' },
-  { min: 7201, max: 8760, rate: 10, label: '₵ 7,201 – 8,760' },
-  { min: 8761, max: 46764, rate: 17.5, label: '₵ 8,761 – 46,764' },
-  { min: 46765, max: 238764, rate: 25, label: '₵ 46,765 – 238,764' },
-  { min: 238765, max: 605004, rate: 30, label: '₵ 238,765 – 605,004' },
-  { min: 605005, max: Infinity, rate: 35, label: 'Above ₵ 605,004' },
-];
-
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
   visible: (i: number) => ({
@@ -108,46 +98,15 @@ const fadeUp = {
   }),
 };
 
-// ─── Helper: compute PAYE ────────────────────────────────
-interface PAYEBandResult {
-  band: string;
-  rate: number;
-  taxableAmount: number;
-  tax: number;
-}
-
-function computePAYE(annualIncome: number): { bands: PAYEBandResult[]; totalAnnualTax: number; monthlyPAYE: number } {
-  const bands: PAYEBandResult[] = [];
-  let remaining = annualIncome;
-  let totalTax = 0;
-
-  for (const band of PAYE_BANDS) {
-    const taxable = Math.max(0, Math.min(remaining, band.max === Infinity ? remaining : band.max - band.min + 1));
-    const tax = (taxable * band.rate) / 100;
-    bands.push({
-      band: band.label,
-      rate: band.rate,
-      taxableAmount: taxable,
-      tax,
-    });
-    totalTax += tax;
-    remaining -= taxable;
-    if (remaining <= 0) break;
-  }
-
-  return { bands, totalAnnualTax: totalTax, monthlyPAYE: totalTax / 12 };
-}
-
 // ─── Component ────────────────────────────────────────────
 export function AdminTax() {
-  const { taxFilings, taxPayments, taxCalendar, submitTAXFiling } = useAdminExtendedStore();
+  const { taxFilings, taxPayments, taxCalendar } = useAdminExtendedStore();
 
   // ── State ──
   const [activeTab, setActiveTab] = useState('filings');
   const [filingTypeFilter, setFilingTypeFilter] = useState<string>('all');
   const [filingStatusFilter, setFilingStatusFilter] = useState<string>('all');
   const [selectedFiling, setSelectedFiling] = useState<TAXFiling | null>(null);
-  const [payeIncome, setPayeIncome] = useState<string>('72000');
 
   // ── Derived ──
   const filteredFilings = useMemo(() => {
@@ -200,13 +159,9 @@ export function AdminTax() {
     }));
   }, [taxPayments]);
 
-  // PAYE calculator
-  const payeResult = useMemo(() => computePAYE(Number(payeIncome) || 0), [payeIncome]);
-
-  // ── Handlers ──
-  const handleFile = (filingId: string) => {
-    submitTAXFiling(filingId);
-    toast.success('Filing submitted successfully');
+  // Sample filings are not authorized for submission.
+  const handleFile = (_filingId: string) => {
+    toast.error('No filing was submitted. Use reconciled payroll records and verified GRA submission procedures.');
   };
 
   // ── Urgency helper for calendar ──
@@ -229,6 +184,7 @@ export function AdminTax() {
   // ──────────────────────────────────────────────────────
   return (
     <div className="space-y-6">
+      <div role="note" className="rounded-lg border p-3 text-sm text-muted-foreground">Sample filing and payment history only. Not verified by GRA. No filing or payment is authorized or submitted here.</div>
       {/* ── Header ── */}
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
         <div className="flex items-center gap-3">
@@ -718,140 +674,19 @@ export function AdminTax() {
 
           {/* ────────── PAYE CALCULATOR TAB ────────── */}
           <TabsContent value="paye" className="space-y-4">
-            <div className="grid gap-4 lg:grid-cols-2">
-              {/* Input */}
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base font-semibold flex items-center gap-2">
-                    <Calculator className="h-4 w-4" /> Ghana PAYE Calculator
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="paye-income">Annual Taxable Income (₵)</Label>
-                    <Input
-                      id="paye-income"
-                      type="number"
-                      placeholder="e.g. 72000"
-                      value={payeIncome}
-                      onChange={(e) => setPayeIncome(e.target.value)}
-                      min={0}
-                    />
-                    <p className="text-xs text-muted-foreground">Enter gross annual income after SSNIT deductions</p>
-                  </div>
-
-                  <Separator />
-
-                  {/* Result Summary */}
-                  <div className="rounded-lg bg-muted p-4 space-y-3">
-                    <h4 className="font-semibold text-sm flex items-center gap-2">
-                      <Percent className="h-4 w-4" /> Tax Computation Summary
-                    </h4>
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Annual Taxable Income</span>
-                        <span className="font-medium">{formatGHS(Number(payeIncome) || 0)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Annual PAYE Tax</span>
-                        <span className="font-semibold text-red-600">{formatGHS(payeResult.totalAnnualTax)}</span>
-                      </div>
-                      <Separator />
-                      <div className="flex justify-between text-base">
-                        <span className="font-semibold">Monthly PAYE</span>
-                        <span className="font-bold text-lg text-emerald-600">{formatGHS(payeResult.monthlyPAYE)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Effective Rate */}
-                  <div className="rounded-lg border p-4">
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-muted-foreground">Effective Tax Rate</span>
-                      <span className="text-2xl font-bold">
-                        {Number(payeIncome) > 0 ? ((payeResult.totalAnnualTax / Number(payeIncome)) * 100).toFixed(1) : '0.0'}%
-                      </span>
-                    </div>
-                    <Progress
-                      value={Number(payeIncome) > 0 ? (payeResult.totalAnnualTax / Number(payeIncome)) * 100 : 0}
-                      className="h-2 mt-2"
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Band Breakdown */}
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base font-semibold flex items-center gap-2">
-                    <Receipt className="h-4 w-4" /> Tax Band Breakdown
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-0">
-                    {/* Header */}
-                    <div className="grid grid-cols-4 text-xs font-medium text-muted-foreground pb-2 border-b">
-                      <span>Band</span>
-                      <span className="text-center">Rate</span>
-                      <span className="text-right">Taxable</span>
-                      <span className="text-right">Tax</span>
-                    </div>
-
-                    {payeResult.bands.map((band, idx) => (
-                      <div
-                        key={idx}
-                        className={`grid grid-cols-4 py-2.5 text-sm border-b last:border-b-0 ${band.tax > 0 ? 'bg-muted/30' : ''}`}
-                      >
-                        <span className="text-xs text-muted-foreground truncate pr-2">{band.band}</span>
-                        <span className="text-center">
-                          <Badge variant={band.rate > 0 ? 'secondary' : 'outline'} className="text-xs">
-                            {band.rate}%
-                          </Badge>
-                        </span>
-                        <span className="text-right text-muted-foreground">{band.taxableAmount > 0 ? formatGHS(band.taxableAmount) : '—'}</span>
-                        <span className={`text-right font-semibold ${band.tax > 0 ? 'text-red-600' : 'text-muted-foreground'}`}>
-                          {band.tax > 0 ? formatGHS(band.tax) : '—'}
-                        </span>
-                      </div>
-                    ))}
-
-                    {/* Total */}
-                    <div className="grid grid-cols-4 py-3 text-sm font-bold mt-1">
-                      <span>Total</span>
-                      <span></span>
-                      <span className="text-right">{formatGHS(Number(payeIncome) || 0)}</span>
-                      <span className="text-right text-red-600">{formatGHS(payeResult.totalAnnualTax)}</span>
-                    </div>
-                  </div>
-
-                  <Separator className="my-4" />
-
-                  {/* Tax Bands Reference */}
-                  <div className="space-y-2">
-                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Ghana PAYE Tax Bands 2024</h4>
-                    <div className="text-xs text-muted-foreground space-y-1">
-                      {PAYE_BANDS.map((band, idx) => (
-                        <div key={idx} className="flex items-center gap-2">
-                          <ChevronRight className="h-3 w-3 shrink-0" />
-                          <span>{band.label} <span className="font-medium text-foreground">@ {band.rate}%</span></span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
+            <Card><CardContent className="p-4 space-y-2"><h3 className="font-semibold">Server-calculated PAYE</h3><p className="text-sm text-muted-foreground">The outdated local calculator has been retired. Use Administration → Payroll → Calculate draft salary for an individual estimate, or review the saved payroll run below for the reconciled monthly PAYE total. The current draft policy covers regular resident monthly payroll from September to December 2026 only.</p></CardContent></Card>
+            <PayrollRunReview role="admin"/>
           </TabsContent>
         </Tabs>
       </motion.div>
 
       {/* ── Filing Detail Dialog ── */}
       <Dialog open={!!selectedFiling} onOpenChange={() => setSelectedFiling(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5" />
-              {selectedFiling?.status === 'paid' ? 'Payment Receipt' : 'Filing Details'}
+              {selectedFiling?.status === 'paid' ? 'Sample payment record' : 'Sample filing details'}
             </DialogTitle>
             <DialogDescription>
               {selectedFiling?.period} - {selectedFiling && TAX_TYPE_LABELS[selectedFiling.taxType]}
@@ -915,7 +750,7 @@ export function AdminTax() {
                 </div>
                 {selectedFiling.graReceiptNumber && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">GRA Receipt No.</span>
+                    <span className="text-muted-foreground">Sample receipt reference</span>
                     <span className="font-mono text-xs">{selectedFiling.graReceiptNumber}</span>
                   </div>
                 )}
@@ -928,7 +763,7 @@ export function AdminTax() {
                     <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
                     <div>
                       <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-400">Payment Confirmed</p>
-                      <p className="text-xs text-emerald-700 dark:text-emerald-500">This filing has been paid and confirmed by GRA.</p>
+                      <p className="text-xs text-emerald-700 dark:text-emerald-500">Illustrative payment record only; no GRA confirmation.</p>
                     </div>
                   </div>
                 </>

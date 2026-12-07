@@ -23,6 +23,7 @@ import type {
   DisbursementRequest,
   MomoChargeRequest,
   PaymentIntent,
+  PaymentMode,
   PaymentProvider,
   ProviderResult,
 } from './types';
@@ -36,12 +37,12 @@ import { paystackAdapter, type PaystackCredentials } from './providers/paystack'
 export function generateReference(): string {
   const stamp = Date.now().toString(36).toUpperCase();
   const noise = Math.floor(Math.random() * 9000 + 1000);
-  return `ISU-${stamp}-${noise}`;
+  return `ISU${stamp}${noise}`;
 }
 
 async function pickProvider(explicit?: PaymentProvider | null): Promise<{
   provider: PaymentProvider;
-  mode: 'live' | 'simulation';
+  mode: PaymentMode;
   fees: { percent: number; flat: number };
 }> {
   if (explicit === 'hubtel' || explicit === 'paystack') {
@@ -56,7 +57,7 @@ async function pickProvider(explicit?: PaymentProvider | null): Promise<{
   // No active preference — prefer the first provider that is fully configured
   for (const candidate of ['hubtel', 'paystack'] as const) {
     const resolved = await resolveProvider(candidate);
-    if (resolved.mode === 'live') return { provider: resolved.provider, mode: resolved.mode, fees: resolved.fees };
+    if (resolved.mode !== 'simulation') return { provider: resolved.provider, mode: resolved.mode, fees: resolved.fees };
   }
   const fallback = await resolveProvider('hubtel'); // default aggregator for Ghana
   return { provider: fallback.provider, mode: fallback.mode, fees: fallback.fees };
@@ -104,17 +105,12 @@ export async function chargeMomo(
   createIntent(intent);
 
   let result: ProviderResult;
-  if (picked.mode === 'live') {
+  if (picked.mode !== 'simulation') {
     const cb = callbackUrl(options.origin, picked.provider);
+    const resolved = await resolveProvider(picked.provider);
     result = picked.provider === 'hubtel'
-      ? await hubtelAdapter.chargeMomo(req, {
-          clientId: (await resolveProvider('hubtel')).credentials.clientId ?? '',
-          clientSecret: (await resolveProvider('hubtel')).credentials.clientSecret ?? '',
-          apiKey: (await resolveProvider('hubtel')).credentials.apiKey,
-        } as HubtelCredentials, cb)
-      : await paystackAdapter.chargeMomo(req, {
-          secretKey: (await resolveProvider('paystack')).credentials.secretKey ?? '',
-        } as PaystackCredentials, cb);
+      ? await hubtelAdapter.chargeMomo(req, resolved.credentials as unknown as HubtelCredentials, cb, reference)
+      : await paystackAdapter.chargeMomo(req, resolved.credentials as unknown as PaystackCredentials, cb);
   } else {
     result = simulatedCharge(picked.provider, reference);
     scheduleSimulatedResolution(intent);
@@ -122,7 +118,7 @@ export async function chargeMomo(
 
   return updateIntent(reference, {
     providerReference: result.providerReference || null,
-    status: result.status,
+    status: picked.mode!=='simulation'&&result.status==='success'?'processing':result.status,
     message: result.message,
   }) ?? intent;
 }
@@ -166,14 +162,14 @@ export async function disburse(
   createIntent(intent);
 
   let result: ProviderResult;
-  if (picked.mode === 'live') {
+  if (picked.mode !== 'simulation') {
     const cb = callbackUrl(options.origin, picked.provider);
     const resolved = await resolveProvider(picked.provider);
     if (picked.provider === 'hubtel') {
       const creds = resolved.credentials as unknown as HubtelCredentials;
       result = req.channel === 'momo'
-        ? await hubtelAdapter.disburseMomo(req, creds, cb)
-        : await hubtelAdapter.disburseBank(req, req.bank!, creds, cb);
+        ? await hubtelAdapter.disburseMomo(req, creds, cb, reference)
+        : await hubtelAdapter.disburseBank(req, req.bank!, creds, cb, reference);
     } else {
       const creds = resolved.credentials as unknown as PaystackCredentials;
       result = req.channel === 'momo'
@@ -196,24 +192,67 @@ export async function disburse(
 /* VERIFICATION (polling)                                              */
 /* ------------------------------------------------------------------ */
 
+function providerAmountMatches(intent: PaymentIntent, provider: PaymentProvider, raw: unknown): boolean {
+  const data = (raw as any)?.Data ?? (raw as any)?.data ?? {};
+  const amount = provider === 'hubtel' ? (data.Amount ?? data.amount) : data.amount;
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return false;
+  const scaled = provider === 'hubtel' ? amount * 100 : amount;
+  const pesewas = Math.round(scaled);
+  const tolerance = provider === 'hubtel' ? Math.min(0.000001, Math.max(1,Math.abs(scaled))*Number.EPSILON*2) : 0;
+  const currency = data.Currency ?? data.currency;
+  if (currency !== undefined && currency !== 'GHS' || provider === 'paystack' && currency !== 'GHS') return false;
+  // The legacy adapter submits principal only. Fee-bearing collections cannot be certified.
+  return Number.isSafeInteger(pesewas) && pesewas<=2147483647 && Math.abs(scaled-pesewas)<=tolerance && intent.fee===0 && pesewas===Math.round(intent.amount*100);
+}
+function providerIdentityMatches(intent: PaymentIntent, result: ProviderResult): boolean {
+  if(result.provider!==intent.provider || !result.providerReference || result.providerReference===intent.reference) return false;
+  const data=(result.raw as any)?.Data ?? (result.raw as any)?.data ?? {};
+  if(intent.provider==='hubtel'){
+    const client=data.ClientReference??data.clientReference;
+    if(client!==undefined && client!==intent.reference)return false;
+    if(intent.providerReference && intent.providerReference!==intent.reference && result.providerReference!==intent.providerReference)return false;
+    // An unbound transaction requires an explicit matching client reference.
+    return Boolean(intent.providerReference && intent.providerReference!==intent.reference) || client===intent.reference;
+  }
+  return typeof data.reference==='string' && data.reference===intent.providerReference && result.providerReference===intent.providerReference;
+}
+
 export async function verifyIntent(reference: string): Promise<PaymentIntent | null> {
   const intent = getByReferenceSafe(reference);
   if (!intent) return null;
+  if (intent.mode === 'simulation' || !['pending', 'processing'].includes(intent.status)) return intent;
 
-  // Terminal states never change; pending/processing in live mode → ask the provider
-  if (intent.mode === 'live' && (intent.status === 'pending' || intent.status === 'processing') && intent.providerReference) {
-    const resolved = await resolveProvider(intent.provider);
-    let result: ProviderResult | null = null;
-    if (intent.provider === 'hubtel') {
-      result = await hubtelAdapter.verify(intent.direction, intent.providerReference, resolved.credentials as unknown as HubtelCredentials);
-    } else {
-      result = await paystackAdapter.verify(intent.direction, intent.providerReference, resolved.credentials as unknown as PaystackCredentials);
-    }
-    if (result.status !== intent.status) {
-      return updateIntent(reference, { status: result.status, message: result.message });
-    }
+  const now = Date.now();
+  const createdAt = Date.parse(intent.createdAt);
+  const minAgeMs = intent.provider === 'hubtel' ? 5 * 60_000 : 30_000;
+  const minIntervalMs = 30_000;
+  const lastCheck = intent.lastProviderCheckAt ? Date.parse(intent.lastProviderCheckAt) : NaN;
+  if (Number.isFinite(createdAt) && now - createdAt < minAgeMs) return intent;
+  if (Number.isFinite(lastCheck) && now - lastCheck < minIntervalMs) return intent;
+
+  const resolved = await resolveProvider(intent.provider);
+  if(resolved.mode!==intent.mode)return intent;
+  let result: ProviderResult;
+  if (intent.provider === 'hubtel') {
+    result = await hubtelAdapter.verify(intent.direction, intent.reference, resolved.credentials as unknown as HubtelCredentials);
+  } else {
+    if (!intent.providerReference) return updateIntent(reference, { lastProviderCheckAt: new Date(now).toISOString() }) ?? intent;
+    result = await paystackAdapter.verify(intent.direction, intent.providerReference, resolved.credentials as unknown as PaystackCredentials);
   }
-  return intent;
+
+  if(!result.ok || !providerIdentityMatches(intent,result))return updateIntent(intent.reference,{lastProviderCheckAt:new Date(now).toISOString(),message:'Provider identity or status unconfirmed; settlement withheld'}) ?? intent;
+  let status = result.status;
+  let message = result.message;
+  if (result.ok && (status === 'success' || status === 'refunded') && !providerAmountMatches(intent, intent.provider, result.raw)) {
+    status = 'processing';
+    message = 'Provider status amount did not match the intent; settlement withheld';
+  }
+  return updateIntent(reference, {
+    providerReference: result.providerReference || intent.providerReference,
+    status,
+    message,
+    lastProviderCheckAt: new Date(now).toISOString(),
+  }) ?? intent;
 }
 
 function getByReferenceSafe(reference: string): PaymentIntent | null {
@@ -230,51 +269,59 @@ export async function handleWebhook(
   headers: Headers,
 ): Promise<{ received: boolean; matched: boolean; reason?: string }> {
   const resolved = await resolveProvider(provider);
-
-  let valid = false;
-  let reason: string | undefined;
-  if (provider === 'paystack') {
-    const check = paystackAdapter.verifyWebhook(rawBody, headers, resolved.credentials as unknown as PaystackCredentials);
-    valid = check.valid;
-    reason = check.reason;
-  } else {
-    const check = hubtelAdapter.verifyWebhook(rawBody, headers, resolved.credentials as unknown as HubtelCredentials);
-    valid = check.valid;
-    reason = check.reason;
-  }
-  if (!valid) return { received: false, matched: false, reason };
+  if (resolved.mode === 'simulation') return { received: false, matched: false, reason: 'provider is not configured' };
 
   let parsed: any;
   try { parsed = JSON.parse(rawBody); } catch { return { received: false, matched: false, reason: 'malformed JSON' }; }
+  const check = provider === 'paystack'
+    ? paystackAdapter.verifyWebhook(rawBody, headers, resolved.credentials as unknown as PaystackCredentials)
+    : hubtelAdapter.verifyWebhook(rawBody, headers, resolved.credentials as unknown as HubtelCredentials);
+  if (!check.valid) return { received: false, matched: false, reason: check.reason };
 
-  const event: string = parsed?.event ?? (provider === 'hubtel' ? 'transaction.status' : 'unknown');
-  const data = parsed?.data ?? {};
-  const ref: string | undefined = data.clientReference ?? data.reference ?? data.transfer_code;
-  const intent = ref ? findByAnyReference(ref) : null;
+  const data = parsed?.Data ?? parsed?.data ?? {};
+  const event = String(parsed?.event ?? parsed?.Event ?? (provider === 'hubtel' ? 'transaction.status' : 'unknown'));
+  const ref = data.ClientReference ?? data.clientReference ?? data.reference ?? data.transfer_code ??
+    parsed?.ClientReference ?? parsed?.clientReference;
+  const intent = typeof ref === 'string' ? findByAnyReference(ref) : null;
 
   recordWebhookEvent({
-    id: `wh-${Date.now()}-${Math.floor(Math.random() * 9999)}`,
+    id: 'wh-' + Date.now() + '-' + Math.floor(Math.random() * 9999),
     provider,
     event,
-    reference: intent?.reference ?? ref,
+    reference: intent?.reference ?? (typeof ref === 'string' ? ref : undefined),
     simulated: false,
-    payloadPreview: rawBody.slice(0, 500),
+    payloadPreview: JSON.stringify({ event, reference: typeof ref === 'string' ? ref : null }).slice(0, 500),
     receivedAt: new Date().toISOString(),
   });
-
-  if (!intent) return { received: true, matched: false, reason: 'no matching intent' };
-
-  let status: PaymentIntent['status'] = 'processing';
-  const s = String(data.status ?? '').toLowerCase();
-  if (['success', 'paid', 'completed', 'delivered'].includes(s)) status = 'success';
-  else if (['failed', 'declined', 'reversed', 'rejected', 'error'].includes(s)) status = 'failed';
-  else if (['abandoned', 'cancelled', 'expired', 'timeout'].includes(s)) status = 'cancelled';
-
-  if (status !== intent.status) {
-    updateIntent(intent.reference, {
-      status,
-      message: `Webhook ${event} → ${status}`,
-    });
+  if (!intent || intent.provider!==provider || intent.mode!==resolved.mode) return { received: true, matched: false, reason: 'no matching provider intent' };
+  if (['success', 'failed', 'cancelled', 'refunded'].includes(intent.status)) {
+    return { received: true, matched: true, reason: 'intent already terminal' };
   }
+
+  let verification: ProviderResult;
+  if (provider === 'hubtel') {
+    // Hubtel v1 callbacks have no production signature contract. Never trust
+    // callback status; verify the ClientReference against authenticated status API.
+    verification = await hubtelAdapter.verify(intent.direction, intent.reference, resolved.credentials as unknown as HubtelCredentials);
+  } else {
+    const providerReference = String(data.reference ?? data.transfer_code ?? intent.providerReference ?? '');
+    if (!providerReference) return { received: true, matched: true, reason: 'provider reference missing' };
+    verification = await paystackAdapter.verify(intent.direction, providerReference, resolved.credentials as unknown as PaystackCredentials);
+  }
+
+  if (!verification.ok || verification.status === 'processing' || verification.status === 'pending') {
+    return { received: true, matched: true, reason: 'authenticated provider status is not final' };
+  }
+  if(!providerIdentityMatches(intent,verification))return {received:true,matched:true,reason:'provider transaction identity did not match the payment intent'};
+  if ((verification.status === 'success' || verification.status === 'refunded') &&
+      !providerAmountMatches(intent, provider, verification.raw)) {
+    return { received: true, matched: true, reason: 'provider amount did not match the payment intent' };
+  }
+
+  updateIntent(intent.reference, {
+    providerReference: verification.providerReference || intent.providerReference,
+    status: verification.status,
+    message: 'Provider status verified: ' + verification.status,
+  });
   return { received: true, matched: true };
 }

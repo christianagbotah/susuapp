@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import {AffordabilityPreview} from './affordability-preview';
 import { useLoanOfficerStore } from '@/store/staff-stores';
 import { formatGHS, formatDate, getInitials } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,7 +43,7 @@ const clampAiScore = (value: unknown): number => {
 };
 
 export function LoanOfficerAppraisals() {
-  const { user, appraisals, applications, saveAppraisal, advanceStage } = useLoanOfficerStore();
+  const { user, appraisals, applications, saveAppraisal, advanceStage, refreshPipeline } = useLoanOfficerStore();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [detail, setDetail] = useState<LoanAppraisal | null>(null);
   const [activeApp, setActiveApp] = useState<LoanApplication | null>(null);
@@ -67,7 +68,7 @@ export function LoanOfficerAppraisals() {
     existingOutstanding: '',
   });
 
-  const toAppraise = applications.filter(a => ['field_visit', 'appraisal', 'documents_pending'].includes(a.stage));
+  const toAppraise = applications.filter(a => ['field_visit', 'appraisal'].includes(a.stage));
 
   const openFor = (app: LoanApplication) => {
     const existing = appraisals.find(v => v.applicationId === app.id);
@@ -193,14 +194,16 @@ export function LoanOfficerAppraisals() {
   const maxTotal = 25;
   const grade = total >= 21 ? 'A' : total >= 17 ? 'B' : total >= 13 ? 'C' : total >= 9 ? 'D' : 'E';
 
-  const handleSave = () => {
-    if (!activeApp) return;
+  const [saving,setSaving]=useState(false);
+  const handleSave = async () => {
+    if (!activeApp||saving) return;
     if (!location.trim() || !notes.trim()) {
       toast.error('Business location and field notes are required for the appraisal file.');
       return;
     }
     const recAmount = Number(amount) || activeApp.amount;
-    saveAppraisal({
+    setSaving(true);
+    const saved=await saveAppraisal({
       id: `vcg-${activeApp.id}`,
       applicationId: activeApp.id,
       applicantName: activeApp.applicantName,
@@ -220,17 +223,18 @@ export function LoanOfficerAppraisals() {
           }
         : {}),
     });
-    if (recommendation !== 'reject') {
-      advanceStage(activeApp.id, 'recommended');
-    }
-    toast.success(`5C appraisal saved — ${activeApp.applicantName}`, {
-      description: `Score ${total}/${maxTotal} (Grade ${grade}) · ${recommendation === 'approve' ? 'Recommended to Branch Manager' : recommendation === 'reduce_amount' ? 'Reduced amount proposed' : 'Marked for rejection'}${aiSuggestion?.rationale ? ' · AI rationale saved to credit file' : ''}`,
-    });
+    if(!saved){setSaving(false);toast.error('Appraisal not confirmed by the server');return;}
+    let handedOff=false;
+    if(recommendation==='approve'&&activeApp.stage==='appraisal')handedOff=await advanceStage(activeApp.id,'recommended');
+    setSaving(false);
+    toast.success('5C appraisal recorded by server',{description:handedOff?'Branch review request created.':recommendation==='reduce_amount'?'A revised contractual quote is required before branch review.':'Appraisal saved. No branch review handoff confirmed.'});
     setDialogOpen(false);
   };
 
   return (
     <div className="space-y-5">
+      <Button variant="outline" onClick={async()=>{if(!await refreshPipeline())toast.error('Server pipeline unavailable');}}>Refresh server pipeline</Button>
+      <p className="text-xs text-muted-foreground">Initial sample or cached view is not approval evidence.</p>
       {/* Saved appraisals */}
       <h2 className="flex items-center gap-2 text-lg font-semibold"><UserSearch className="h-5 w-5 text-amber-500" /> Completed 5C Appraisals</h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -325,6 +329,7 @@ export function LoanOfficerAppraisals() {
             <DialogDescription>Score each criterion 1–5. Ghana susu applicants: weigh susu discipline under Character & Capacity.</DialogDescription>
           </DialogHeader>
           <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
+            {activeApp?.loanId&&<AffordabilityPreview key={activeApp.loanId} loanId={activeApp.loanId}/>}
             {/* AI 5C assist */}
             <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/60 p-3 dark:border-amber-700 dark:bg-amber-900/10">
               <div className="flex items-center justify-between gap-2">
@@ -478,14 +483,14 @@ export function LoanOfficerAppraisals() {
           </div>
           <DialogFooter>
             <Button variant="outline" className="min-h-[44px]" onClick={() => setDialogOpen(false)}>Cancel</Button>
-            <Button className="min-h-[44px] bg-amber-600 hover:bg-amber-700 touch-manipulation" onClick={handleSave}><Save className="mr-2 h-4 w-4" /> Save Appraisal</Button>
+            <Button className="min-h-[44px] bg-amber-600 hover:bg-amber-700 touch-manipulation" onClick={handleSave} disabled={saving}><Save className="mr-2 h-4 w-4" /> Save Appraisal</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Appraisal detail dialog */}
       <Dialog open={!!detail} onOpenChange={() => setDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Appraisal Details</DialogTitle>
             <DialogDescription>Completed 5C assessment and field visit findings</DialogDescription>

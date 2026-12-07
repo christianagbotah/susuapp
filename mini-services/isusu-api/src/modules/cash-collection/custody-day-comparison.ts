@@ -1,0 +1,23 @@
+import {intakeDay} from './intake-reconciliation';
+import {custodyKinds} from './custody-evidence';
+type CustodyRow={id:string;sourceReference:string;kind:string;day:string;branch:string;tellerId:string;status:string;observedP:number;countedP:number|null;varianceP:number|null;reviewedBy:string|null;reviewedAt:Date|null;createdAt:Date};
+type Intake={day:string;branch:string;tellerId:string;expectedP:number;receiptCount:number;snapshotHash:string};
+type IntakeReview={tellerId:string;branch:string;day:string;expectedP:number;receiptCount:number;snapshotHash:string;countedP:number;varianceP:number;status:string;reviewedBy:string|null;reviewedAt:Date|null;createdAt:Date};
+const minor=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=2147483647;
+export function custodyDayComparison(day:string,branch:string,tellerId:string,records:CustodyRow[],intake:Intake|null,reviews:IntakeReview[],now=new Date()){
+ const {end}=intakeDay(day,now);if(!branch||!tellerId||records.length>500||reviews.length>500)throw Error('Evidence limit or identity invalid');
+ const reasons=new Set<string>(),ids=new Set<string>(),refs=new Set<string>();if(end>now)reasons.add('day_not_complete');
+ const validReview=(r:{reviewedBy:string|null;reviewedAt:Date|null;createdAt:Date})=>!!r.reviewedBy&&r.reviewedBy!==tellerId&&!!r.reviewedAt&&Number.isFinite(+r.createdAt)&&Number.isFinite(+r.reviewedAt)&&r.reviewedAt>=r.createdAt&&r.reviewedAt<=now;
+ let opening:number[]=[],closing:number[]=[],toVault=0,fromVault=0,matchedHandoffs=0;
+ for(const r of records){if(!r.id||!r.sourceReference||ids.has(r.id)||refs.has(r.sourceReference)||r.day!==day||r.branch!==branch||r.tellerId!==tellerId||!custodyKinds.includes(r.kind as never)||!minor(r.observedP)||!Number.isFinite(+r.createdAt)||r.createdAt>now)throw Error('Invalid recorded custody identity');ids.add(r.id);refs.add(r.sourceReference);
+  if(r.kind==='vault_count')continue; // This is a drawer comparison, never a vault balance.
+  if(r.status!=='matched'||r.countedP!==r.observedP||r.varianceP!==0||!validReview(r)){reasons.add('unresolved_drawer_observation');continue;}
+  if(r.kind==='drawer_opening_count')opening.push(r.observedP);else if(r.kind==='drawer_closing_count')closing.push(r.observedP);else{if(r.observedP===0)throw Error('Invalid zero handoff');matchedHandoffs++;if(r.kind==='drawer_to_vault_handoff')toVault+=r.observedP;else fromVault+=r.observedP;}
+ }
+ if(opening.length!==1)reasons.add('unique_matched_opening_required');if(closing.length!==1)reasons.add('unique_matched_closing_required');
+ if(!intake||intake.day!==day||intake.branch!==branch||intake.tellerId!==tellerId||!minor(intake.expectedP)||!Number.isSafeInteger(intake.receiptCount)||intake.receiptCount<0||intake.receiptCount>2000||!/^[a-f0-9]{64}$/.test(intake.snapshotHash)||(intake.receiptCount===0)!==(intake.expectedP===0))reasons.add('intake_evidence_unavailable');
+ else if(intake.receiptCount>0){const current=reviews.filter(r=>r.snapshotHash===intake.snapshotHash&&r.status!=='rejected');if(current.length!==1||!current.some(r=>r.day===day&&r.branch===branch&&r.tellerId===tellerId&&r.status==='matched'&&r.expectedP===intake.expectedP&&r.receiptCount===intake.receiptCount&&r.countedP===intake.expectedP&&r.varianceP===0&&validReview(r)))reasons.add('current_matched_intake_review_required');}
+ let arithmetic:null|{openingP:number;intakeP:number;fromVaultP:number;toVaultP:number;expectedClosingP:number;observedClosingP:number;differenceP:number}=null;
+ if(!reasons.size&&intake){const expected=opening[0]+intake.expectedP+fromVault-toVault;if(!minor(expected)||!minor(fromVault)||!minor(toVault))reasons.add('drawer_arithmetic_out_of_bounds');else arithmetic={openingP:opening[0],intakeP:intake.expectedP,fromVaultP:fromVault,toVaultP:toVault,expectedClosingP:expected,observedClosingP:closing[0],differenceP:closing[0]-expected};}
+ return {scope:'recorded_drawer_comparison_only',authorization:'not_authorized',day,branch,tellerId,asOf:now.toISOString(),observationCount:records.length,matchedHandoffs,coverage:arithmetic?(arithmetic.differenceP===0?'candidate_match':'candidate_difference'):'incomplete',reasons:[...reasons].sort(),arithmetic,limitations:['Arithmetic compares recorded matched opening/closing counts, journal-linked accepted intake and matched handoff observations only.','Recording timestamps do not prove physical movement sequence; unrecorded cash, opening-float authority, counterparty vault custody and external settlements are not established.','Not a drawer or vault subledger, transfer approval, balance certification or journal adjustment.']};
+}

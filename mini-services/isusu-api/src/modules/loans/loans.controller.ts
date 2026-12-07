@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
+import type {JwtPayload} from '../../data/types';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -6,7 +7,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LoansService } from './loans.service';
 import {
-  AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto,
+  ExternalPayoutPrepareDto, ExternalPayoutDecisionDto, ImpairmentPreviewDto, AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
 } from './dto/loan.dto';
 
 @ApiTags('Loans')
@@ -22,16 +23,36 @@ export class LoansController {
     return this.loans.listFor(user as never);
   }
 
+  @Get('quote-preview')
+  @Roles('customer')
+  @ApiOperation({summary:'Read-only indicative quotation from the same calculation as the loan application'})
+  quotePreview(@Query() dto:QuoteLoanDto){return this.loans.previewQuote(dto);}
+
+  @Get('portfolio-monitoring') @Header('Cache-Control','no-store') @Roles('admin','accountant','compliance_officer')
+  portfolioMonitoring(){return this.loans.portfolioMonitoring();}
+
+  @Post('impairment-preview') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('admin','accountant')
+  impairmentPreview(@Body() dto:ImpairmentPreviewDto){return this.loans.impairmentPreview(dto);}
+
   @Get('pipeline')
   @Roles('loan_officer', 'branch_manager', 'admin')
   @ApiOperation({ summary: 'Officer pipeline — applications, appraisals and BM decisions' })
-  pipeline() {
-    return this.loans.pipeline();
+  pipeline(@CurrentUser() user:{sub:string;role:string}) {
+    return this.loans.pipeline(user as never);
+  }
+
+  @Get('approval-queue') @Header('Cache-Control','no-store') @Roles('branch_manager','admin')
+  approvalQueue(@CurrentUser() user:{sub:string;role:string}){return this.loans.approvalQueue(user as never);}
+
+  @Get(':id/schedule')
+  @ApiOperation({summary:'Contractual installment schedule and repayment receipts; legacy exceptions are explicit'})
+  schedule(@CurrentUser() user:{sub:string;role:string},@Param('id') id:string) {
+    return this.loans.scheduleFor(id,user as never);
   }
 
   @Post('apply')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Apply for a loan (instant products disburse immediately)' })
+  @ApiOperation({ summary: 'Submit a loan application for review' })
   apply(@CurrentUser() user: { sub: string; name: string; phone: string; role: string }, @Body() dto: ApplyLoanDto) {
     return this.loans.apply(user as never, dto);
   }
@@ -44,12 +65,31 @@ export class LoansController {
     return this.loans.review(id, user as never, dto);
   }
 
+
+  @Get(':id/external-payout-reviews') @Header('Cache-Control','no-store') @Roles('admin','accountant')
+  externalPayoutReviews(@Param('id') id:string){return this.loans.externalPayoutReviews(id);}
+  @Post(':id/external-payout-reviews') @Header('Cache-Control','no-store') @Roles('admin')
+  prepareExternalPayout(@Param('id') id:string,@CurrentUser() user:JwtPayload,@Body() dto:ExternalPayoutPrepareDto){return this.loans.prepareExternalPayoutReview(id,user,dto);}
+  @Post(':id/external-payout-reviews/:reviewId/decision') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('accountant')
+  decideExternalPayout(@Param('id') id:string,@Param('reviewId') reviewId:string,@CurrentUser() user:JwtPayload,@Body() dto:ExternalPayoutDecisionDto){return this.loans.decideExternalPayoutReview(id,reviewId,user,dto.decision);}
+
   @Post(':id/disburse')
   @HttpCode(HttpStatus.OK)
   @Roles('admin')
   @ApiOperation({ summary: 'Disburse an approved loan — credits the wallet, posts the journal, writes audit' })
   disburse(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: DisburseLoanDto) {
     return this.loans.disburse(id, user as never, dto);
+  }
+
+  @Get(':id/repayments/:requestId') @Header('Cache-Control','no-store') @Roles('customer')
+  repaymentReceipt(@CurrentUser() user:{sub:string;role:string},@Param('id') id:string,@Param('requestId',new ParseUUIDPipe({version:'4'})) requestId:string){return this.loans.repaymentReceipt(id,requestId,user as never);}
+
+  @Post(':id/repay-wallet')
+  @HttpCode(HttpStatus.OK)
+  @Roles('customer')
+  @ApiOperation({ summary: 'Repay own loan from available internal wallet balance' })
+  repay(@CurrentUser() user: {sub:string;name:string;role:string}, @Param('id') id: string, @Body() dto: RepayLoanDto) {
+    return this.loans.repayWallet(id,user as never,dto);
   }
 
   @Post(':id/advance')
@@ -59,6 +99,9 @@ export class LoansController {
   advance(@CurrentUser() user: { sub: string; name: string; role: string }, @Param('id') id: string, @Body() dto: AdvanceLoanDto) {
     return this.loans.advance(id, user as never, dto.stage);
   }
+
+  @Post(':id/affordability-preview') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('loan_officer','branch_manager')
+  affordability(@CurrentUser() user:{sub:string;role:string},@Param('id') id:string,@Body() dto:AffordabilityDto){return this.loans.affordability(id,user as never,dto);}
 
   @Post(':id/appraise')
   @HttpCode(HttpStatus.OK)

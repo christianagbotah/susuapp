@@ -409,7 +409,7 @@ export function AdminKYCVerification() {
   // ---- Render: Detail Dialog ----
   const renderDetailDialog = () => (
     <Dialog open={!!detailRecord} onOpenChange={() => setDetailRecord(null)}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain ">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-emerald-600" />
@@ -731,7 +731,7 @@ export function AdminKYCVerification() {
         setRejectReason('');
       }}
     >
-      <DialogContent className="max-w-md mx-4 sm:mx-0">
+      <DialogContent className="max-w-md ">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-red-600">
             <XCircleIcon className="h-5 w-5" /> Reject KYC Verification

@@ -139,7 +139,7 @@ export interface Loan {
   nextPaymentDate: string;
   startDate: string;
   endDate: string;
-  disbursementMethod: 'momo' | 'bank';
+  disbursementMethod: 'momo' | 'bank' | 'wallet';
   disbursementProvider?: string;
   disbursementNumber?: string;
   purpose: string;
@@ -169,7 +169,7 @@ export interface LoanPayment {
   amount: number;
   date: string;
   status: 'completed' | 'pending' | 'failed';
-  method: 'momo' | 'bank' | 'agent';
+  method: 'momo' | 'bank' | 'agent' | 'wallet';
   principal: number;
   interest: number;
   penalty?: number;
@@ -274,7 +274,7 @@ export interface WithdrawalRequest {
 export interface Transaction {
   id: string;
   userId: string;
-  type: 'deposit' | 'withdrawal' | 'transfer' | 'susu_contribution' | 'susu_payout' | 'loan_disbursement' | 'loan_repayment' | 'agent_commission' | 'fee';
+  type: 'deposit' | 'withdrawal' | 'transfer' | 'susu_contribution' | 'susu_payout' | 'loan_disbursement' | 'loan_repayment' | 'agent_commission' | 'fee' | 'individual_savings_save' | 'individual_savings_release' | 'internal_transfer_received';
   amount: number;
   currency: string;
   status: 'completed' | 'pending' | 'failed' | 'reversed';

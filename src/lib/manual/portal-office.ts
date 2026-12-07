@@ -26,14 +26,14 @@ export const accountantGroup: ManualGroup = {
     {
       id: 'ledger',
       title: 'Ledger',
-      summary: 'The double-entry journal: post, review and reverse entries with JV references.',
+      summary: 'The recorded double-entry journal and source reconciliation evidence.',
       screenshot: '/manual/accountant-ledger.jpg',
       overview: [
-        'Every money event in iSusuPro lands here as a double-entry journal item — debit account, credit account, amount, narration, reference and status. System-generated entries are marked Auto (JV-…); manual entries start as Draft.',
-        'Post Journal Entry records a manual double entry; the system refuses an unbalanced entry (debits must equal credits). Posted entries are append-only — corrections are made by a reversal entry, never by editing history, so the audit trail stays intact.',
+        'Every money event in iSusuPro lands here as a double-entry journal item — debit account, credit account, amount, narration, reference and status. Recorded entries retain their source and JV references.',
+        'Direct manual posting and reversals are unavailable pending independently authorized source-linked corrections. Posted entries remain append-only.',
       ],
       actions: [
-        { label: 'Post Journal Entry', description: 'Records a manual double entry: debit account (Dr), credit account (Cr), amount and narration. An entry that does not balance is rejected outright.', variant: 'primary' },
+        { label: 'Load journal trial balance', description: 'Checks complete recorded journal arithmetic; balanced totals do not certify underlying source evidence.', variant: 'primary' },
         { label: 'Journal Entry Detail', description: 'Opens one JV with its Dr/Cr lines, narration, reference, posting status and who posted it.', variant: 'ghost' },
         { label: 'Reversed', description: 'Marks entries cancelled by a later reversal entry (append-only) — the original stays visible so the history is honest.', variant: 'outline' },
       ],
@@ -73,16 +73,14 @@ export const accountantGroup: ManualGroup = {
       ],
     },
     {
-      id: 'settings',
-      title: 'Settings',
-      summary: 'Accountant profile, PIN and notification preferences.',
-      screenshot: '/manual/accountant-settings.jpg',
-      overview: [
-        'Your accountant profile (name, phone, email, assigned branch), your 6-digit PIN, and which alerts you receive.',
-      ],
+      id: 'settings', title: 'Settings',
+      summary: 'Recorded account profile, active sessions and local appearance.',
+      overview: ['Load the read-only recorded profile and active sessions for the signed-in staff account. Role labels are not confirmation that every workflow is authorized.', 'Profile edits, PIN changes, notifications, biometric authentication, multi-factor enrollment, automatic payout settings and target changes are unavailable from this page.'],
       actions: [
-        { label: 'Save Changes', description: 'Saves your profile and alert preferences.', variant: 'primary' },
-        { label: 'Update PIN', description: 'Change your PIN with current + new + confirm.', variant: 'default' },
+        {label:'Load account profile',description:'Retrieve the recorded account details from the authentication server.',variant:'outline'},
+        {label:'Load active sessions',description:'Retrieve active sessions belonging to this account.',variant:'outline'},
+        {label:'Revoke session',description:'Confirm revocation of another session and refresh the list.',variant:'outline'},
+        {label:'Toggle appearance',description:'Switch the local light or dark appearance.',variant:'outline'},
       ],
     },
   ],
@@ -90,85 +88,43 @@ export const accountantGroup: ManualGroup = {
 
 /** Compliance Officer Portal chapter. */
 export const complianceGroup: ManualGroup = {
-  id: 'compliance-officer',
-  title: 'Compliance Portal',
-  subtitle: 'AML alerts, STR filings and Bank of Ghana returns for compliance officers',
+  id: 'compliance-officer', title: 'Compliance Portal',
+  subtitle: 'Recorded operational evidence and illustrative regulatory workspaces',
   pages: [
     {
-      id: 'dashboard',
-      title: 'Dashboard',
-      summary: 'Compliance pulse: open AML alerts, STR pipeline and BoG return deadlines.',
-      overview: [
-        'The compliance dashboard is the risk desk: open AML alerts with trigger rules, the STR register status, and BoG return completion against due dates.',
-        'Each alert shows the customer, amount involved, suspicious pattern, risk level and who it is assigned to — triage the high-risk ones first. The AI triage brief on the dashboard proposes which alerts deserve attention today.',
-      ],
+      id: 'dashboard', title: 'Dashboard',
+      summary: 'Recorded operational review history, loan monitoring and recent server audit records.',
+      overview: ['The dashboard retrieves recorded counts across collections, teller comparisons, physical custody, opening balances, statement comparisons, period closures and chart reviews.', 'These counts include historical records; they are not an unresolved AML queue, verified KYC results, regulatory submissions or certified accounts. Zero records do not prove control effectiveness. Recent audit records are bounded snapshots, not a complete trail.'],
       actions: [
-        { label: 'AML Alert Detail', description: 'Opens one alert: trigger rule, amount involved, suspicious pattern, risk level, assignment and status.', variant: 'ghost' },
-        { label: 'Open', description: 'Filters the alert list to open items — your working queue.', variant: 'outline' },
+        {label:'Load control review evidence',description:'Retrieves the current recorded status counts without substituting examples or transmitting confidential cases to an AI service.',variant:'outline'},
+        {label:'Refresh audit records',description:'Refreshes the recent server-recorded audit snapshot. Raw detail is restricted.',variant:'outline'},
+        {label:'Load portfolio monitoring',description:'Loads contractual loan monitoring evidence, not an approved impairment or write-off decision.',variant:'outline'},
       ],
-      screenshot: '/manual/compliance-officer-dashboard.jpg',
-      tips: [
-        'Alerts age badly — an AML alert untriaged after 48 hours is itself a finding at BoG inspection.',
-      ],
+      tips:['Regulatory workflow readiness remains unverified. Do not infer filing or acceptance from recorded operational reviews.'],
     },
     {
-      id: 'aml-alerts',
-      title: 'AML Alerts',
-      summary: 'Investigate anti-money-laundering alerts and file suspicious transactions.',
-      screenshot: '/manual/compliance-officer-aml-alerts.jpg',
-      overview: [
-        'AML alerts are raised automatically by trigger rules — structuring just under reporting thresholds, rapid in-and-out movements, unusual patterns for the customer\'s profile. Each alert carries the customer, amount involved, suspicious pattern and risk level.',
-        'Investigate the pattern, then either close the alert or escalate it by filing a Suspicious Transaction Report with the Financial Intelligence Centre. Everything is logged: who handled it, when, and what they decided.',
-      ],
-      actions: [
-        { label: 'File Suspicious Transaction Report', description: 'Escalates the alert to an STR filing with the FIC — grounds for suspicion and the pattern are attached. The alert becomes part of the STR register.', variant: 'primary' },
-        { label: 'Grounds for suspicion', description: 'Your written grounds for the filing — required, specific, and quoted on the report. Vague grounds weaken the filing.', variant: 'outline' },
-      ],
-      tips: [
-        'Never tip off the customer that an STR was filed on them — this is itself an offence under the AML Act.',
-      ],
+      id:'aml-alerts',title:'AML Alerts',summary:'Illustrative AML examples only.',
+      overview:['Sample alerts demonstrate the intended interface. They are not generated by a verified monitoring or screening service. No real case investigation, decision, escalation or STR submission is available.'],
+      actions:[{label:'Review',description:'View an illustrative case without submitting a decision.',variant:'ghost'}],
+      tips:['Do not enter real customer data. Actual AML policies and reporting require qualified independent review.'],
     },
     {
-      id: 'str-reports',
-      title: 'STR Register',
-      summary: 'The register of suspicious transaction reports: filed, linked records, status.',
-      screenshot: '/manual/compliance-officer-str-reports.jpg',
-      overview: [
-        'Every STR filed with the Financial Intelligence Centre is kept in the register with the suspicion category, narrative, amount involved, reported date, filing status and the linked records behind it.',
-        'The register is your evidence of compliance at inspection — every alert that became a filing, and every filing\'s outcome.',
-      ],
-      actions: [
-        { label: 'STR / SAR Detail', description: 'Opens one report: category, narrative, amount, filed-with, reported date, status and the linked alert/transaction records.', variant: 'ghost' },
-      ],
+      id:'str-reports',title:'STR Register',summary:'Illustrative report examples, not actual filings.',
+      overview:['Example report statuses and references are synthetic. No FIC submission, acknowledgement or regulatory evidence is established by this page.'],
     },
     {
-      id: 'bog-returns',
-      title: 'BoG Returns',
-      summary: 'Bank of Ghana NBFRI returns: completion, due dates and submission.',
-      screenshot: '/manual/compliance-officer-bog-returns.jpg',
-      overview: [
-        'Non-Bank Financial Institution returns due to the Bank of Ghana are tracked here — return type, reporting period, due date, completion progress, status and preparer.',
-        'Update completion as figures are gathered; submit before the due date. Notes capture anything the reviewer needs to know about a period.',
-      ],
-      actions: [
-        { label: 'Update completion', description: 'Advances the return\'s completion progress and records status — Draft, In progress, Submitted. Due dates and late filings are flagged automatically.', variant: 'primary' },
-        { label: 'BoG Return Detail', description: 'Opens the return: type, period, completion, prepared by and submission status.', variant: 'ghost' },
-      ],
-      tips: [
-        'Late NBFRI filings carry penalties — the due-date column is your deadline list; work backwards from it.',
-      ],
+      id:'bog-returns',title:'BoG Returns',summary:'Illustrative return examples and calendar, not verified obligations.',
+      overview:['The sample return types, dates and completion figures are not an approved regulatory calendar. No submission, acknowledgement or external synchronization is enabled. Confirm actual obligations with qualified compliance reviewers.'],
     },
     {
-      id: 'settings',
-      title: 'Settings',
-      summary: 'Compliance officer profile, PIN and notification preferences.',
-      screenshot: '/manual/compliance-officer-settings.jpg',
-      overview: [
-        'Your compliance officer profile (name, phone, email, assigned branch), your 6-digit PIN, and which alerts you receive.',
-      ],
+      id: 'settings', title: 'Settings',
+      summary: 'Recorded account profile, active sessions and local appearance.',
+      overview: ['Load the read-only recorded profile and active sessions for the signed-in staff account. Role labels are not confirmation that every workflow is authorized.', 'Profile edits, PIN changes, notifications, biometric authentication, multi-factor enrollment, automatic payout settings and target changes are unavailable from this page.'],
       actions: [
-        { label: 'Save Changes', description: 'Saves your profile and alert preferences.', variant: 'primary' },
-        { label: 'Update PIN', description: 'Change your PIN with current + new + confirm.', variant: 'default' },
+        {label:'Load account profile',description:'Retrieve the recorded account details from the authentication server.',variant:'outline'},
+        {label:'Load active sessions',description:'Retrieve active sessions belonging to this account.',variant:'outline'},
+        {label:'Revoke session',description:'Confirm revocation of another session and refresh the list.',variant:'outline'},
+        {label:'Toggle appearance',description:'Switch the local light or dark appearance.',variant:'outline'},
       ],
     },
   ],

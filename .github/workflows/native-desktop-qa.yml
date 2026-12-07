@@ -1,0 +1,48 @@
+name: Independent desktop client QA
+
+concurrency:
+  group: isusupro-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+on:
+  pull_request:
+    paths: ['apps/desktop-native/**','apps/mobile-native/src/api.ts','.github/workflows/native-desktop-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundle: nsis
+          - os: macos-latest
+            bundle: dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/desktop-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/desktop-native/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-native/src-tauri
+      - run: npm ci
+      - run: npm run typecheck && npm run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri -- build --bundles ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: independent-desktop-qa-${{ matrix.bundle }}
+          path: |
+            apps/desktop-native/src-tauri/target/release/bundle/**/*.exe
+            apps/desktop-native/src-tauri/target/release/bundle/**/*.dmg
+          if-no-files-found: error

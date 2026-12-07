@@ -6,7 +6,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * The Next.js app is SERVER-DEPENDENT (API routes + NestJS backend + Prisma),
  * so the native shell is a thin WebView that loads the hosted deployment:
  *
- *   APP_SERVER_URL=https://isusupro.com bun run cap:sync
+ *   APP_SERVER_URL=https://isusu-demo.lightworldtech.com bun run cap:sync
  *
  * • `server.url` points the WebView at the live server (bridge + plugins inject).
  * • `webDir: 'dist'` holds a branded bootstrap/offline shell (scripts/build-native-shell.mjs)
@@ -22,18 +22,21 @@ import type { CapacitorConfig } from '@capacitor/cli';
  *   CI: .github/workflows/build-mobile.yml builds the APK/AAB automatically
  *
  * Dev against a local server (Android emulator):
- *   APP_SERVER_URL=http://10.0.2.2:3000 bun run cap:sync
+ *   ISUSU_NATIVE_DEV=1 APP_SERVER_URL=http://10.0.2.2:3000 bun run cap:sync
  *
  * Ghana-specific notes:
- *   - targetSdk 35 (Google Play requirement, Capacitor 8)
- *   - Offline-first agents: USSD *713# always works; queued collections sync
- *     through the server once the WebView reconnects.
+ *   - targetSdk 36 (configured Android build)
+ *   - Offline financial capture and USSD are not certified or enabled.
  */
 
 const serverUrl =
   process.env.APP_SERVER_URL ||
   process.env.CAP_SERVER_URL ||
-  'https://isusupro.com';
+  'https://isusu-demo.lightworldtech.com';
+
+const parsed = new URL(serverUrl);
+const localDev = process.env.ISUSU_NATIVE_DEV === '1' && ['localhost','127.0.0.1','10.0.2.2'].includes(parsed.hostname) && parsed.protocol === 'http:';
+if ((!localDev && parsed.protocol !== 'https:') || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw new Error('Invalid native server origin');
 
 const config: CapacitorConfig = {
   appId: 'com.isusupro.ghana',
@@ -49,9 +52,9 @@ const config: CapacitorConfig = {
   },
   server: {
     androidScheme: 'https',
-    url: serverUrl,
+    url: parsed.origin,
     // Allow http:// dev servers (e.g. http://10.0.2.2:3000 on the emulator)
-    cleartext: serverUrl.startsWith('http://'),
+    cleartext: localDev,
   },
   plugins: {
     SplashScreen: {

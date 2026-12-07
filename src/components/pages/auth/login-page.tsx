@@ -17,7 +17,7 @@ import { Switch } from '@/components/ui/switch';
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { useNavigationStore, useCustomerStore } from '@/store/app-store';
+import { useNavigationStore, useCustomerStore, useAgentStore, useAdminStore, useTreasurerStore } from '@/store/app-store';
 import { setApiToken } from '@/lib/api-client';
 import {
   useBranchManagerStore,
@@ -71,9 +71,18 @@ const staffAccounts = demoAccounts.filter((a) => !['ama', 'kwame', 'patricia', '
 // portal header and user-dependent actions show the logged-in staff member
 // (not the hardcoded seed user). Works for BOTH login paths — API and demo —
 // so a seed persona never outlives the session that replaced it.
-function syncStaffIdentity(portal: PortalId, name: string, phone?: string) {
-  const patch = { name, ...(phone ? { phone } : {}) };
+function syncStaffIdentity(portal: PortalId, name: string, phone?: string, id?: string) {
+  const patch = { name, ...(phone ? { phone } : {}), ...(id ? { id } : {}) };
   switch (portal) {
+    case 'agent':
+      useAgentStore.setState(s=>({user:{...s.user,...patch}}));
+      break;
+    case 'treasurer':
+      useTreasurerStore.setState(s=>({user:{...s.user,...patch}}));
+      break;
+    case 'admin':
+      useAdminStore.setState(s=>({user:{...s.user,...patch}}));
+      break;
     case 'branch-manager':
       useBranchManagerStore.getState().setUser(patch);
       break;
@@ -93,7 +102,7 @@ function syncStaffIdentity(portal: PortalId, name: string, phone?: string) {
       useComplianceStore.getState().setUser(patch);
       break;
     default:
-      // customer / agent / treasurer / admin — no staff store to sync
+      // Customer identity is adopted explicitly in applyApiSession.
       break;
   }
 }
@@ -171,33 +180,26 @@ export function LoginPage() {
    * server-authoritative data. Best-effort hydration — demo data stays on
    * failure so the portal still works offline. */
   const applyApiSession = async (
-    data: { accessToken: string; user: { name: string; phone?: string; role?: string } },
+    data: { accessToken: string; user: { id: string; name: string; phone?: string; role?: string } },
     fallbackPortal: PortalId,
   ) => {
     const portal = apiRoleToPortal(data.user.role) ?? fallbackPortal;
     setApiToken(data.accessToken);
     setPortal(portal);
-    syncStaffIdentity(portal, data.user.name, data.user.phone);
+    syncStaffIdentity(portal, data.user.name, data.user.phone,data.user.id);
     if (portal === 'customer') {
+      useCustomerStore.setState(cs=>({user:{...cs.user,id:data.user.id,name:data.user.name,phone:data.user.phone??cs.user.phone},wallets:[]}));
       // Server-authoritative wallet: the API is the books of record now.
       try {
-        const wallets = await apiFetch<Array<{ id: string; userId: string; type: string; balance: number; currency: string }>>(
+        const wallets = await apiFetch<Array<{ id: string; userId: string; type: string; balance: number; currency: string;status?: import('@/lib/types').Wallet['status'];isDefault?:boolean }>>(
           '/api/v1/wallets',
           { headers: { Authorization: `Bearer ${data.accessToken}` } },
         );
-        if (Array.isArray(wallets) && wallets.length) {
-          useCustomerStore.setState((cs) => ({
-            // Adopt the authenticated identity too — the seed user (Ama)
-            // must not show when Kwame is the one logged in.
-            user: { ...cs.user, name: data.user.name, phone: data.user.phone ?? cs.user.phone },
-            wallets: cs.wallets.map((w) => {
-              const server = wallets.find((sw) => sw.type === w.type);
-              return server ? { ...w, balance: server.balance } : w;
-            }),
-          }));
+        if(Array.isArray(wallets)&&wallets.every(w=>w.userId===data.user.id)){
+          useCustomerStore.setState({wallets:wallets.map(w=>({...w,type:w.type as import('@/lib/types').Wallet['type'],status:w.status??'frozen',isDefault:w.isDefault??false}))});
         }
       } catch {
-        /* wallet hydration is best-effort — demo balances remain */
+        /* Keep wallets unavailable rather than displaying seed balances. */
       }
     } else if (portal === 'accountant') {
       // The server's double-entry books replace the demo ledger when reachable.
@@ -240,7 +242,7 @@ export function LoginPage() {
 
     try {
       // 1) Try the NestJS backend directly
-      const data = await apiFetch<{ accessToken: string; user: { name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
+      const data = await apiFetch<{ accessToken: string; user: { id: string; name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: normalizedPhone, pin }),
@@ -258,7 +260,7 @@ export function LoginPage() {
         const matchedDemo = demoAccounts.find(
           (a) => !a.live && a.phone === normalizedPhone,
         );
-        if (matchedDemo && pin === DEMO_PIN) {
+        if (process.env.NODE_ENV !== 'production' && matchedDemo && pin === DEMO_PIN) {
           setSelectedId(matchedDemo.id);
           await demoLogin(true, matchedDemo.portal, matchedDemo);
           return;
@@ -270,7 +272,7 @@ export function LoginPage() {
       try {
         const started = await ensureBackendStarted();
         if (started) {
-          const data = await apiFetch<{ accessToken: string; user: { name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
+          const data = await apiFetch<{ accessToken: string; user: { id: string; name: string; phone?: string; role?: string } }>('/api/v1/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ phone: normalizedPhone, pin }),
@@ -282,7 +284,12 @@ export function LoginPage() {
         /* fall through to demo */
       }
       // 3) Offline → demo mode
-      await demoLogin(true);
+      if (process.env.NODE_ENV !== 'production' && pin === DEMO_PIN && demoAccounts.some(a => a.phone === normalizedPhone)) {
+        await demoLogin(true);
+      } else {
+        setIsLoading(false);
+        toast.error('Sign-in service unavailable. Please reconnect and retry.');
+      }
     }
   };
 
@@ -353,7 +360,7 @@ export function LoginPage() {
             transition={{ delay: 0.18, duration: 0.5, ease: 'easeOut' as const }}
             className="mt-3 max-w-sm text-sm leading-relaxed text-white/65"
           >
-            Daily susu collections, micro-loans, MoMo floats and BoG-compliant reporting — one platform for branches, agents and their customers.
+            Designed for susu collections, microfinance, branch operations and statutory reporting. This is a synthetic-data testing release.
           </motion.p>
 
           <motion.ul
@@ -363,9 +370,9 @@ export function LoginPage() {
             className="mt-10 space-y-4 text-sm"
           >
             {[
-              { icon: ShieldCheck, text: 'Licensed by Bank of Ghana — BoG/MFI/2024/001' },
-              { icon: Lock, text: 'Bank-grade 256-bit encryption on every transaction' },
-              { icon: Smartphone, text: 'MTN MoMo · Telecel Cash · AT Money · USSD *713#' },
+              { icon: ShieldCheck, text: 'Regulatory acceptance required before live operations' },
+              { icon: Lock, text: 'Role-based access and server-side session controls' },
+              { icon: Smartphone, text: 'Payment integrations disabled in this preview' },
               { icon: Users, text: 'Built for susu groups, agents and branch teams' },
             ].map(({ icon: Icon, text }) => (
               <li key={text} className="flex items-center gap-3 text-white/85">
@@ -385,9 +392,9 @@ export function LoginPage() {
           className="relative z-10 grid grid-cols-3 gap-4 border-t border-white/10 pt-6"
         >
           {[
-            { value: '50k+', label: 'Members' },
-            { value: '₵12M+', label: 'Monthly susu volume' },
-            { value: '16', label: 'Regions covered' },
+            { value: 'QA', label: 'Testing environment' },
+            { value: 'Sample', label: 'Financial records' },
+            { value: 'Ghana', label: 'Target market' },
           ].map((stat) => (
             <div key={stat.label}>
               <p className="text-xl font-bold tracking-tight text-emerald-300">{stat.value}</p>
@@ -430,6 +437,8 @@ export function LoginPage() {
                   Sign in to your iSusuPro account to continue
                 </p>
 
+                <div role="note" className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">QA preview — sample accounts only. Do not enter real customer, staff or payment information. Financial operations are disabled.<a href="/plans" className="mt-2 block font-medium underline">Explore proposed subscription packages</a></div>
+
                 {/* Phone Number with +233 prefix */}
                 <motion.div variants={formFieldVariants} className="mt-6 space-y-2">
                   <Label htmlFor="phone" className="text-sm font-medium">Phone Number</Label>
@@ -457,13 +466,15 @@ export function LoginPage() {
                 {/* PIN with individual digit boxes */}
                 <motion.div variants={formFieldVariants} className="mt-5 space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label className="flex items-center gap-1.5 text-sm font-medium">
+                    <Label htmlFor="login-pin" className="flex items-center gap-1.5 text-sm font-medium">
                       <Lock className="h-3.5 w-3.5" />
                       6-Digit PIN
                     </Label>
                     <button
                       type="button"
-                      onClick={() => setShowPin(!showPin)}
+                      onClick={() => setShowPin(value => !value)}
+                      aria-label={showPin ? "Hide PIN" : "Show PIN"}
+                      aria-pressed={showPin}
                       className="flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                     >
                       {showPin ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
@@ -472,6 +483,8 @@ export function LoginPage() {
                   </div>
                   <div className="flex justify-center">
                     <InputOTP
+                      id="login-pin"
+                      inputMode="numeric"
                       maxLength={6}
                       value={pin}
                       onChange={setPin}
@@ -480,13 +493,13 @@ export function LoginPage() {
                     >
                       {[0, 1, 2].map((i) => (
                         <InputOTPGroup key={i}>
-                          <InputOTPSlot index={i} className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
+                          <InputOTPSlot index={i} mask={!showPin} aria-hidden="true" className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
                         </InputOTPGroup>
                       ))}
                       <InputOTPSeparator />
                       {[3, 4, 5].map((i) => (
                         <InputOTPGroup key={i}>
-                          <InputOTPSlot index={i} className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
+                          <InputOTPSlot index={i} mask={!showPin} aria-hidden="true" className="h-11 w-9 first:rounded-lg last:rounded-lg text-base font-semibold sm:w-10" />
                         </InputOTPGroup>
                       ))}
                     </InputOTP>
@@ -587,7 +600,7 @@ export function LoginPage() {
             <Separator className="mx-auto mb-4 w-16" />
             <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <Shield className="h-3 w-3" />
-              Licensed by Bank of Ghana &bull; BoG/MFI/2024/001
+              Preview only &bull; No real financial transactions
             </p>
             <p className="mt-1 text-[10px] text-muted-foreground/60">
               Powered by iSusuPro &copy; {new Date().getFullYear()}

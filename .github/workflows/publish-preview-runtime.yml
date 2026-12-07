@@ -1,0 +1,35 @@
+name: Publish verified synthetic preview runtime
+on:
+  workflow_dispatch:
+    inputs:
+      verification_run:
+        description: Successful Release verification run for the current main commit
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: isusupro-durable-preview-publisher
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'christianagbotah/susuapp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check exact trusted main verification and package checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_RUN: ${{ inputs.verification_run }}
+        run: bash scripts/ops/publish-synthetic-preview.sh prepare
+      - name: Publish only verified runtime archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_RUN: ${{ inputs.verification_run }}
+        run: bash scripts/ops/publish-synthetic-preview.sh publish

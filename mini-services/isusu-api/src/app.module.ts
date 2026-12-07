@@ -12,6 +12,18 @@ import { SusuModule } from './modules/susu/susu.module';
 import { LoansModule } from './modules/loans/loans.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { JournalModule } from './modules/journal/journal.module';
+import {RefundReviewController} from './modules/integrations/refund-review.controller';
+import {PaymentReconciliationController} from './modules/integrations/payment-reconciliation.controller';
+import {HubtelReadinessController} from './modules/integrations/hubtel-readiness.controller';
+import {StatementMatchController} from './modules/reconciliation/statement-match.controller';
+import {Tier3Controller} from './modules/payroll/tier3.controller';
+import { Tier2Controller } from './modules/payroll/tier2.controller';
+import {AccrualPostingController} from './modules/payroll/accrual-posting.controller';
+import { PayrollRunController } from './modules/payroll/payroll-run.controller';
+import { PayrollController } from './modules/payroll/payroll.controller';
+import {CustodyEvidenceController} from './modules/cash-collection/custody-evidence.controller';
+import {IntakeReconciliationController} from './modules/cash-collection/intake-reconciliation.controller';
+import {CashCollectionController} from './modules/cash-collection/cash-collection.controller';
 import { AuditModule } from './modules/audit/audit.module';
 
 @Module({
@@ -29,6 +41,6 @@ import { AuditModule } from './modules/audit/audit.module';
   JournalModule,
   AuditModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController,PayrollController,Tier2Controller,Tier3Controller,PayrollRunController,AccrualPostingController,StatementMatchController,HubtelReadinessController,PaymentReconciliationController,RefundReviewController,CashCollectionController,IntakeReconciliationController,CustodyEvidenceController],
 })
 export class AppModule {}

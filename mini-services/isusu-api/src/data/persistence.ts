@@ -1,4 +1,5 @@
 import { PrismaClient, Prisma } from '@prisma/client';
+import {exactPesewas} from './money';
 
 // ============================================================
 // Prisma persistence helpers for the iSusuPro API.
@@ -23,12 +24,9 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
 /** Interactive transaction client — passed through store/journal calls for atomic money flows. */
 export type Tx = Prisma.TransactionClient;
 
-/** GHS (float, 2dp) -> pesewas (int). Rounding is banker-safe for 2dp money. */
+/** GHS (2dp) -> exact pesewas. Reject invalid precision before persistence. */
 export function toP(ghs: number): number {
-  if (!Number.isFinite(ghs)) throw new Error('Invalid money amount');
-  const p = Math.round(ghs * 100);
-  if (p < 0) throw new Error('Money amounts must be non-negative');
-  return p;
+  return exactPesewas(ghs);
 }
 
 /** pesewas (int) -> GHS float (2dp). */

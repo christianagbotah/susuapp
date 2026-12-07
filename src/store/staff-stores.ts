@@ -7,14 +7,14 @@
 'use client';
 
 import { create } from 'zustand';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, getApiToken } from '@/lib/api-client';
 import { persist } from 'zustand/middleware';
 import {
   mockStaff, mockLoanApprovals, mockBranchTargets,
   mockLoanApplications, mockAppraisals, mockPortfolio,
-  mockTellerDrawer, mockCounterQueue, mockVaultTransfers, mockEODLines,
+  mockTellerDrawer, mockCounterQueue, mockEODLines,
   mockSupervisedAgents, mockRoutes, mockSpotChecks,
-  mockLedgerEntries, mockChartOfAccounts, mockStatements, mockReconciliations,
+  mockChartOfAccounts, mockStatements, mockReconciliations,
   mockAMLAlerts, mockSTRs, mockBOGReturns,
 } from '@/lib/staff-data';
 import type {
@@ -51,7 +51,8 @@ interface BranchManagerState {
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
-  decideApproval: (id: string, decision: 'approved' | 'rejected') => void;
+  refreshApprovals: () => Promise<boolean>;
+  decideApproval: (id: string, decision: 'approved' | 'rejected', reason?: string) => Promise<boolean>;
   /** Officer-recommended applications arrive here for the BM's decision. */
   receiveApproval: (req: LoanApprovalRequest) => void;
   updateStaffStatus: (id: string, status: StaffMember['status']) => void;
@@ -68,39 +69,13 @@ export const useBranchManagerStore = create<BranchManagerState>()(
       targets: mockBranchTargets,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      decideApproval: async (id, decision) => {
-        // Server-first for API-created applications: the decision is recorded
-        // in the audit trail server-side. Demo requests 404 → local only.
-        const req0 = get().approvals.find((a) => a.id === id);
-        if (req0?.loanId) {
-          try {
-            await apiFetch(`/api/v1/loans/${req0.loanId}/bm-decision`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ decision: decision === 'approved' ? 'approve' : 'reject' }),
-            });
-          } catch (err) {
-            const status = (err as { status?: number }).status;
-            if (status && status !== 404) {
-              // Server rejected the decision (already decided / no request)
-              return;
-            }
-          }
-        }
-        set((s) => ({
-          approvals: s.approvals.map((a) => (a.id === id ? { ...a, status: decision } : a)),
-        }));
-        // The decision flows back into the officer's pipeline so the officer
-        // and the loan book stay in step with the manager's call.
-        const req = get().approvals.find((a) => a.id === id);
-        if (!req?.applicationId) return;
-        useLoanOfficerStore.setState((s) => ({
-          applications: s.applications.map((a) =>
-            a.id === req.applicationId && a.stage !== 'disbursed'
-              ? { ...a, stage: decision === 'approved' ? ('approved' as const) : ('rejected' as const) }
-              : a
-          ),
-        }));
+      refreshApprovals:async()=>{try{const rows=await apiFetch<LoanApprovalRequest[]>('/api/v1/loans/approval-queue');if(!Array.isArray(rows)||rows.some(r=>!r.loanId||!r.applicationId))throw Error();set({approvals:rows});return true;}catch{set({approvals:[]});return false;}},
+      decideApproval: async (id, decision, reason) => {
+        const req=get().approvals.find(a=>a.id===id);
+        if(!req?.loanId||req.status!=='pending_bm')return false;
+        try{const r=await apiFetch<{loanId:string;stage:string}>(`/api/v1/loans/${encodeURIComponent(req.loanId)}/bm-decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision:decision==='approved'?'approve':'reject',reason})});if(r.loanId!==req.loanId||r.stage!==decision)return false;}catch{return false;}
+        set(s=>({approvals:s.approvals.map(a=>a.id===id?{...a,status:decision}:a)}));
+        useLoanOfficerStore.setState(s=>({applications:s.applications.map(a=>a.id===req.applicationId?{...a,stage:decision}:a)}));return true;
       },
       receiveApproval: (req) => set((s) => ({
         approvals: [req, ...s.approvals],
@@ -112,7 +87,7 @@ export const useBranchManagerStore = create<BranchManagerState>()(
         targets: [{ ...target, id: `tgt-${Date.now()}` }, ...s.targets],
       })),
     }),
-    { name: 'isusupro-bm' }
+    { name:'isusupro-bm',version:1,partialize:s=>({activePage:s.activePage}),migrate:()=>({activePage:'dashboard'}) }
   )
 );
 
@@ -126,10 +101,11 @@ interface LoanOfficerState {
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
-  advanceStage: (id: string, stage: LoanApplication['stage']) => void;
+  refreshPipeline: () => Promise<boolean>;
+  advanceStage: (id: string, stage: LoanApplication['stage']) => Promise<boolean>;
   /** Customer-channel intake: a newly submitted application enters the pipeline. */
   receiveApplication: (app: LoanApplication) => void;
-  saveAppraisal: (appraisal: LoanAppraisal) => void;
+  saveAppraisal: (appraisal: LoanAppraisal) => Promise<boolean>;
   recordFollowUp: (id: string, arrearsDays: number) => void;
 }
 
@@ -143,101 +119,19 @@ export const useLoanOfficerStore = create<LoanOfficerState>()(
       portfolio: mockPortfolio,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
+      refreshPipeline:async()=>{try{const rows=await apiFetch<(LoanApplication&{appraisal?:Omit<LoanAppraisal,'id'|'applicationId'|'applicantName'>})[]>('/api/v1/loans/pipeline');if(!Array.isArray(rows)||rows.some(r=>!r.id||!r.loanId))throw Error();set({applications:rows.map(({appraisal,...r})=>({...r,branch:r.branch??''})),appraisals:rows.flatMap(r=>r.appraisal?[{...r.appraisal,id:'server-'+r.id,applicationId:r.id,applicantName:r.applicantName}]:[])});return true;}catch{set({applications:[],appraisals:[]});return false;}},
       advanceStage: async (id, stage) => {
-        const app0 = get().applications.find((a) => a.id === id);
-        // Server-first: the pipeline state machine (stage order, BM handoff
-        // at 'recommended') is enforced server-side for API applications.
-        if (app0?.loanId) {
-          try {
-            await apiFetch(`/api/v1/loans/${app0.loanId}/advance`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ stage }),
-            });
-          } catch (err) {
-            const status = (err as { status?: number }).status;
-            if (status && status !== 404) {
-              // Server refused the transition (order violation / terminal) —
-              // keep the local pipeline in step with the server and stop.
-              return;
-            }
-          }
-        }
-        set((s) => ({
-          applications: s.applications.map((a) => (a.id === id ? { ...a, stage } : a)),
-        }));
-        if (stage !== 'recommended') return;
-        // Hand off to the branch manager: a recommended application becomes a
-        // pending BM approval request, scored from the officer's 5C appraisal.
-        const app = get().applications.find((a) => a.id === id);
-        if (!app || !app.loanId) return;
-        const bm = useBranchManagerStore.getState();
-        if (bm.approvals.some((r) => r.loanId === app.loanId)) return; // already handed off
-        const appraisal = get().appraisals.find((vc) => vc.applicationId === app.id);
-        const scores = appraisal
-          ? [appraisal.character, appraisal.capacity, appraisal.capital, appraisal.collateral, appraisal.conditions]
-          : null;
-        const appraisalScore = scores
-          ? Math.round((scores.reduce((sum, c) => sum + c, 0) / scores.length) * 20)
-          : 60;
-        const creditGrade =
-          appraisalScore >= 80 ? 'A' : appraisalScore >= 70 ? 'B' : appraisalScore >= 60 ? 'C' : appraisalScore >= 50 ? 'D' : 'E';
-        const monthlyDeduction = Math.round((app.amount / Math.max(1, app.tenorMonths)) * 100) / 100;
-        bm.receiveApproval({
-          id: `lar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          applicationId: app.id,
-          loanId: app.loanId,
-          applicantName: app.applicantName,
-          applicantId: 'usr-001',
-          productName: app.productName,
-          amount: app.amount,
-          tenorMonths: app.tenorMonths,
-          interestRate: 8,
-          officerRecommendation: (appraisal?.recommendation === 'reject' ? 'reject' : appraisal?.recommendation === 'reduce_amount' ? 'review' : 'approve') as LoanApprovalRequest['officerRecommendation'],
-          officerName: get().user.name,
-          appraisalScore,
-          creditGrade,
-          status: 'pending_bm',
-          requestDate: new Date().toISOString().split('T')[0],
-          purpose: app.purpose,
-          monthlyDeduction,
-        });
+        const app=get().applications.find(a=>a.id===id);if(!app?.loanId)return false;
+        try{const r=await apiFetch<{id:string;loanId:string;stage:string}>(`/api/v1/loans/${encodeURIComponent(app.loanId)}/advance`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stage})});if(r.id!==id||r.loanId!==app.loanId||r.stage!==stage)return false;}catch{return false;}
+        set(s=>({applications:s.applications.map(a=>a.id===id?{...a,stage}:a)}));return true;
       },
       receiveApplication: (app) => set((s) => ({
         applications: [app, ...s.applications],
       })),
       saveAppraisal: async (appraisal) => {
-        const app = get().applications.find((a) => a.id === appraisal.applicationId);
-        if (app?.loanId) {
-          try {
-            await apiFetch(`/api/v1/loans/${app.loanId}/appraise`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                character: appraisal.character, capacity: appraisal.capacity,
-                capital: appraisal.capital, collateral: appraisal.collateral,
-                conditions: appraisal.conditions,
-                fieldVisitDate: appraisal.fieldVisitDate,
-                businessLocation: appraisal.businessLocation,
-                notes: appraisal.notes,
-                recommendation: appraisal.recommendation,
-                recommendedAmount: appraisal.recommendedAmount,
-                aiRationale: appraisal.aiRationale,
-                aiFlags: appraisal.aiFlags ? JSON.stringify(appraisal.aiFlags) : undefined,
-              }),
-            });
-          } catch {
-            /* demo application or offline — local save below */
-          }
-        }
-        set((s) => {
-          const exists = s.appraisals.some((a) => a.id === appraisal.id);
-          return {
-            appraisals: exists
-              ? s.appraisals.map((a) => (a.id === appraisal.id ? appraisal : a))
-              : [appraisal, ...s.appraisals],
-          };
-        });
+        const app=get().applications.find(a=>a.id===appraisal.applicationId);if(!app?.loanId)return false;
+        try{const r=await apiFetch<{id:string;loanId:string;appraisal?:{recommendation:string;capacity:number}}>(`/api/v1/loans/${encodeURIComponent(app.loanId)}/appraise`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({character:appraisal.character,capacity:appraisal.capacity,capital:appraisal.capital,collateral:appraisal.collateral,conditions:appraisal.conditions,fieldVisitDate:appraisal.fieldVisitDate,businessLocation:appraisal.businessLocation,notes:appraisal.notes,recommendation:appraisal.recommendation,recommendedAmount:appraisal.recommendedAmount,aiRationale:appraisal.aiRationale,aiFlags:appraisal.aiFlags?JSON.stringify(appraisal.aiFlags):undefined})});if(r.id!==app.id||r.loanId!==app.loanId||r.appraisal?.recommendation!==appraisal.recommendation||r.appraisal.capacity!==appraisal.capacity)return false;}catch{return false;}
+        set(s=>({appraisals:s.appraisals.some(a=>a.id===appraisal.id)?s.appraisals.map(a=>a.id===appraisal.id?appraisal:a):[appraisal,...s.appraisals]}));return true;
       },
       recordFollowUp: (id, arrearsDays) => set((s) => ({
         portfolio: s.portfolio.map((p) =>
@@ -255,7 +149,7 @@ export const useLoanOfficerStore = create<LoanOfficerState>()(
         ),
       })),
     }),
-    { name: 'isusupro-lo' }
+    { name:'isusupro-lo',version:1,partialize:s=>({activePage:s.activePage}),migrate:()=>({activePage:'dashboard'}) }
   )
 );
 
@@ -270,10 +164,6 @@ interface TellerState {
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
-  processNext: (id: string, status: CounterTransaction['status']) => void;
-  serveCustomer: (tx: Omit<CounterTransaction, 'id' | 'queueNo' | 'time' | 'status'>) => void;
-  requestTransfer: (tx: Omit<VaultTransfer, 'id' | 'status' | 'date' | 'requestedBy'>) => void;
-  markTransferStatus: (id: string, status: VaultTransfer['status']) => void;
   countCash: (notes: { note: number; count: number }[]) => void;
   setEODCounted: (id: string, counted: number) => void;
 }
@@ -285,46 +175,10 @@ export const useTellerStore = create<TellerState>()(
       activePage: 'dashboard',
       drawer: mockTellerDrawer,
       queue: mockCounterQueue,
-      transfers: mockVaultTransfers,
+      transfers: [],
       eodLines: mockEODLines,
       setActivePage: (page) => set({ activePage: page }),
       setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      processNext: (id, status) => set((s) => ({
-        queue: s.queue.map((q) => (q.id === id ? { ...q, status } : q)),
-      })),
-      serveCustomer: (tx) => set((s) => {
-        const maxQueue = s.queue.reduce((m, q) => Math.max(m, q.queueNo), 0);
-        const now = new Date();
-        const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        return {
-          queue: [{ ...tx, id: `cqx-${Date.now()}`, queueNo: maxQueue + 1, time, status: 'completed' }, ...s.queue],
-          drawer: {
-            ...s.drawer,
-            cashIn: tx.type === 'withdrawal' ? s.drawer.cashIn : s.drawer.cashIn + tx.amount,
-            cashOut: tx.type === 'withdrawal' ? s.drawer.cashOut + tx.amount : s.drawer.cashOut,
-            expectedBalance:
-              tx.type === 'withdrawal'
-                ? s.drawer.expectedBalance - tx.amount
-                : s.drawer.expectedBalance + tx.amount,
-          },
-        };
-      }),
-      requestTransfer: (tx) => set((s) => ({
-        transfers: [{ ...tx, id: `vtx-${Date.now()}`, status: 'requested', date: '2026-10-25', requestedBy: s.user.name }, ...s.transfers],
-      })),
-      markTransferStatus: (id, status) => set((s) => ({
-        transfers: s.transfers.map((t) =>
-          t.id === id
-            ? {
-                ...t,
-                status,
-                // Dual-control audit trail: record who approved (or advanced)
-                // the movement once it leaves 'requested'.
-                approvedBy: status === 'requested' ? t.approvedBy : (t.approvedBy ?? s.user.name),
-              }
-            : t
-        ),
-      })),
       countCash: (notes) => set((s) => {
         const counted = notes.reduce((sum, n) => sum + n.note * n.count, 0);
         return {
@@ -482,9 +336,7 @@ interface AccountantState {
   setActivePage: (page: string) => void;
   /** Merge the logged-in staff persona into the store user (keeps other fields). */
   setUser: (patch: Partial<User>) => void;
-  /** Pull the server's double-entry books (GET /journal) into the ledger.
-   * Server rows replace the previous sync; demo rows the server doesn't
-   * carry are kept for history. Returns false when the API is unreachable. */
+  /** Replace the recent journal list from the server; clear it on failure. */
   hydrateFromServer: () => Promise<boolean>;
   postEntry: (input: JournalPostInput) => Promise<JournalOpResult>;
   reverseEntry: (id: string) => Promise<JournalOpResult>;
@@ -497,7 +349,7 @@ export const useAccountantStore = create<AccountantState>()(
     (set, get) => ({
       user: staffUser('accountant', 'Esi Nyarko', 'esi.nyarko@isusupro.com', '026 501 7743', 'Head Office, Accra'),
       activePage: 'dashboard',
-      ledger: mockLedgerEntries,
+      ledger: [],
       coa: mockChartOfAccounts,
       statements: mockStatements,
       reconciliations: mockReconciliations,
@@ -507,7 +359,7 @@ export const useAccountantStore = create<AccountantState>()(
       hydrateFromServer: async () => {
         try {
           const entries = await apiFetch<ServerJournalEntry[]>('/api/v1/journal?limit=50');
-          if (!Array.isArray(entries) || entries.length === 0) return false;
+          if (!Array.isArray(entries)) throw Error('Invalid journal response');
           // A server entry with source "reversal:JV-1004" marks JV-1004 reversed.
           const reversedRefs = new Set(
             entries
@@ -515,157 +367,22 @@ export const useAccountantStore = create<AccountantState>()(
               .map((e) => (e.source ?? '').slice('reversal:'.length)),
           );
           const rows = entries.flatMap((e) => serverEntryToRows(e, reversedRefs));
-          const serverRefs = new Set(rows.map((r) => r.reference));
-          set((s) => ({
-            ledger: [
-              ...rows,
-              ...s.ledger.filter((r) => !r.id.startsWith('srv-') && !serverRefs.has(r.reference)),
-            ],
-            serverSynced: true,
-          }));
+          set({ledger:rows,serverSynced:true});
           return true;
         } catch {
-          return false; // offline / no session — the demo ledger stays
+          set({ledger:[],serverSynced:false});
+          return false; // no stale or synthetic records substituted
         }
       },
-      // Server-first manual post: balance is enforced server-side and the post
-      // lands in the audit trail with the accountant's JWT-resolved identity.
-      // 404/network (demo mode) → local double-entry post below.
-      postEntry: async (input) => {
-        const narration = input.narration.trim() || 'Manual journal entry';
-        const requestedRef = input.reference?.trim();
-        try {
-          const entry = await apiFetch<ServerJournalEntry>('/api/v1/journal', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              memo: narration,
-              lines: [
-                { account: `${input.debitAccountCode} ${input.debitAccountName}`.trim(), debit: input.amount, credit: 0 },
-                { account: `${input.creditAccountCode} ${input.creditAccountName}`.trim(), debit: 0, credit: input.amount },
-              ],
-            }),
-          });
-          const rows = serverEntryToRows(entry, new Set());
-          set((s) => ({
-            ledger: [...rows, ...s.ledger],
-            coa: s.coa.map((acc) => {
-              if (acc.code === input.debitAccountCode) return { ...acc, balance: acc.balance + input.amount };
-              if (acc.code === input.creditAccountCode) return { ...acc, balance: acc.balance - input.amount };
-              return acc;
-            }),
-          }));
-          return { ok: true, mode: 'server', reference: entry.entryNo };
-        } catch (err) {
-          const status = (err as { status?: number }).status;
-          if (status && status !== 404) {
-            // The server saw and refused the post (unbalanced/validation/role) —
-            // never fake a balanced-looking entry locally in that case.
-            return { ok: false, mode: 'server', error: (err as Error).message || 'The server rejected this journal entry.' };
-          }
-        }
-        // Demo fallback: one journal (shared reference) -> one debit row + one credit row,
-        // plus matching CoA balance deltas so the ledger and CoA stay in step.
-        const reference = requestedRef || nextJournalReference(get().ledger);
-        const stamp = Date.now();
-        const today = ledgerToday();
-        set((s) => {
-          const debitRow: LedgerEntry = {
-            id: `le-${stamp}-dr`, date: today, reference,
-            accountCode: input.debitAccountCode, accountName: input.debitAccountName,
-            debit: input.amount, credit: 0,
-            narration, postedBy: s.user.name, status: 'posted',
-          };
-          const creditRow: LedgerEntry = {
-            id: `le-${stamp}-cr`, date: today, reference,
-            accountCode: input.creditAccountCode, accountName: input.creditAccountName,
-            debit: 0, credit: input.amount,
-            narration, postedBy: s.user.name, status: 'posted',
-          };
-          return {
-            ledger: [debitRow, creditRow, ...s.ledger],
-            coa: s.coa.map((acc) => {
-              if (acc.code === input.debitAccountCode) return { ...acc, balance: acc.balance + input.amount };
-              if (acc.code === input.creditAccountCode) return { ...acc, balance: acc.balance - input.amount };
-              return acc;
-            }),
-          };
-        });
-        return { ok: true, mode: 'demo', reference };
-      },
-      // Server-first reversal: the books stay append-only — the server posts a
-      // mirrored entry and the local rows are marked 'reversed' for display.
-      // Demo rows the server doesn't know (404) reverse locally as before.
-      reverseEntry: async (id) => {
-        const target = get().ledger.find((l) => l.id === id);
-        if (!target) return { ok: false, mode: 'demo', error: 'Entry not found.' };
-        if (target.status !== 'posted') return { ok: false, mode: 'demo', error: 'Only posted entries can be reversed.' };
-        try {
-          const rev = await apiFetch<ServerJournalEntry>(
-            `/api/v1/journal/${encodeURIComponent(target.reference)}/reverse`,
-            { method: 'POST' },
-          );
-          const rows = serverEntryToRows(rev, new Set());
-          set((s) => ({
-            ledger: [
-              ...rows,
-              ...s.ledger.map((l) => (l.reference === target.reference ? { ...l, status: 'reversed' as const } : l)),
-            ],
-            coa: s.coa.map((acc) => {
-              const mirror = rows.find((m) => m.accountCode === acc.code);
-              return mirror ? { ...acc, balance: acc.balance + mirror.debit - mirror.credit } : acc;
-            }),
-          }));
-          return { ok: true, mode: 'server', reference: rev.entryNo };
-        } catch (err) {
-          const status = (err as { status?: number }).status;
-          if (status && status !== 404) {
-            return { ok: false, mode: 'server', error: (err as Error).message || 'The server rejected this reversal.' };
-          }
-        }
-        // Demo fallback: mirror every posted row of the journal (debit↔credit) under a
-        // `<ref>-REV` reference, mark the original rows 'reversed', and undo the CoA deltas.
-        const stamp = Date.now();
-        const today = ledgerToday();
-        const revReference = `${target.reference}-REV`;
-        set((s) => {
-          const journal = s.ledger.filter((l) => l.reference === target.reference && l.status === 'posted');
-          const mirrors: LedgerEntry[] = journal.map((l, i) => ({
-            id: `le-${stamp}-rev${i + 1}`, date: today, reference: revReference,
-            accountCode: l.accountCode, accountName: l.accountName,
-            debit: l.credit, credit: l.debit,
-            narration: `Reversal: ${l.narration}`,
-            postedBy: s.user.name, status: 'posted',
-          }));
-          return {
-            ledger: [
-              ...mirrors,
-              ...s.ledger.map((l) => (l.reference === target.reference ? { ...l, status: 'reversed' as const } : l)),
-            ],
-            coa: s.coa.map((acc) => {
-              const mirror = mirrors.find((m) => m.accountCode === acc.code);
-              return mirror ? { ...acc, balance: acc.balance + mirror.debit - mirror.credit } : acc;
-            }),
-          };
-        });
-        return { ok: true, mode: 'demo', reference: revReference };
-      },
-      finalizeStatement: (id) => set((s) => ({
-        statements: s.statements.map((st) => (st.id === id ? { ...st, status: 'final' } : st)),
-      })),
-      resolveUnmatched: (recId, description) => set((s) => ({
-        reconciliations: s.reconciliations.map((r) =>
-          r.id === recId
-            ? {
-                ...r,
-                unmatchedItems: r.unmatchedItems.filter((i) => i.description !== description),
-                status: r.unmatchedItems.length <= 1 ? 'reconciled' : r.status,
-              }
-            : r
-        ),
-      })),
+      // Never allow client-originated direct manual journals or reversals.
+      postEntry: async () => ({ok:false,mode:'server',error:'Independent source-linked journal approval required'}),
+      reverseEntry: async () => ({ok:false,mode:'server',error:'Independent source-linked reversal approval required'}),
+      // Sample statements cannot be finalized without authoritative server approval.
+      finalizeStatement: () => undefined,
+      // Sample statement items cannot be resolved or posted locally.
+      resolveUnmatched: () => undefined,
     }),
-    { name: 'isusupro-acc' }
+    { name: 'isusupro-acc', partialize: (state) => ({activePage:state.activePage}), merge: (persisted,current) => ({...current,activePage:typeof (persisted as Partial<AccountantState>|undefined)?.activePage==='string'?(persisted as Partial<AccountantState>).activePage!:current.activePage}) }
   )
 );
 
@@ -703,41 +420,22 @@ export const useComplianceStore = create<ComplianceState>()(
       auditSynced: false,
       setActivePage: (page) => set({ activePage: page }),
       hydrateAudit: async () => {
+        const token=getApiToken();set({auditTrail:[],auditSynced:false});
+        if(!token)return false;
         try {
-          const rows = await apiFetch<ServerAuditEntry[]>('/api/v1/audit?limit=100');
-          if (!Array.isArray(rows)) return false;
+          const rows = await apiFetch<ServerAuditEntry[]>('/api/v1/audit?limit=100',{headers:{Authorization:'Bearer '+token}});
+          if(getApiToken()!==token||!Array.isArray(rows)||rows.length>100||rows.some(r=>!r||typeof r.id!=='string'||typeof r.action!=='string'||typeof r.actorRole!=='string'||!Number.isFinite(Date.parse(r.createdAt))))return false;
           set({ auditTrail: rows, auditSynced: true });
           return true;
-        } catch {
-          return false; // offline / no session — demo dashboards stay
-        }
+        } catch {return false;}
       },
-      setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch } })),
-      updateAlertStatus: (id, status) => set((s) => ({
-        alerts: s.alerts.map((a) => (a.id === id ? { ...a, status, assignedTo: s.user.name } : a)),
-      })),
-      fileSTR: (data) => set((s) => ({
-        strs: [
-          {
-            ...data,
-            id: `str-${Date.now()}`,
-            filedDate: '2026-10-25',
-            status: 'filed',
-            reference: `FIC/STR/2026/0${900 + s.strs.length + 1}`,
-          },
-          ...s.strs,
-        ],
-        alerts: s.alerts.map((a) => (a.id === data.alertId ? { ...a, status: 'closed_str_filed' } : a)),
-      })),
-      updateSTRStatus: (id, status) => set((s) => ({
-        strs: s.strs.map((r) => (r.id === id ? { ...r, status } : r)),
-      })),
-      updateReturnProgress: (id, completion) => set((s) => ({
-        bogReturns: s.bogReturns.map((r) =>
-          r.id === id ? { ...r, completion, status: completion >= 100 ? 'submitted' : 'in_progress' } : r
-        ),
-      })),
+      setUser: (patch) => set((s) => ({ user: { ...s.user, ...patch },...(patch.id&&patch.id!==s.user.id?{auditTrail:[],auditSynced:false}:{}) })),
+      // Sample cases cannot establish a real regulatory decision or submission.
+      updateAlertStatus: () => undefined,
+      fileSTR: () => undefined,
+      updateSTRStatus: () => undefined,
+      updateReturnProgress: () => undefined,
     }),
-    { name: 'isusupro-comp' }
+    { name: 'isusupro-comp', version: 1, partialize: (s) => ({activePage:s.activePage}), migrate: () => ({activePage:'dashboard'}) }
   )
 );

@@ -1,8 +1,21 @@
 'use client';
 
+import { DocumentActions } from '@/components/shared/document-actions';
+import {Tier3Registry} from '@/components/pages/shared/tier3-registry';
+import {Tier3Estimate} from '@/components/pages/shared/tier3-estimate';
+import {StatementComparison} from '@/components/pages/shared/statement-comparison';
+import {StatementReviewHistory} from '@/components/pages/shared/statement-review-history';
+import {JournalStatementComparison} from '@/components/pages/shared/journal-statement-comparison';
+import {AccountCatalogReview} from '@/components/pages/shared/account-catalog-review';
+import {AccountingPeriodClose} from '@/components/pages/shared/accounting-period-close';
+import {OpeningBalanceReview} from '@/components/pages/shared/opening-balance-review';
+import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
+
 import { useState, useMemo } from 'react';
 import { useAdminExtendedStore } from '@/store/app-store';
 import { formatGHS, formatDate } from '@/lib/formatters';
+import {apiFetch} from '@/lib/api-client';
+import {Tier2Management} from './tier2-management';
 import { motion } from 'framer-motion';
 import {
   Users, Wallet, Banknote, PlayCircle, CheckCircle, Eye,
@@ -88,6 +101,24 @@ export function AdminPayroll() {
 
   // ---- Local State ----
   const [activeTab, setActiveTab] = useState('runs');
+  const [draftOpen,setDraftOpen]=useState(false);
+  const [draftPeriod,setDraftPeriod]=useState('2026-11');
+  const [draftBasic,setDraftBasic]=useState('');
+  const [draftAllowance,setDraftAllowance]=useState('');
+  const [draftBusy,setDraftBusy]=useState(false);
+  const [draftResult,setDraftResult]=useState<Record<string,number>|null>(null);
+  const [draftError,setDraftError]=useState('');
+  async function calculateDraft(){
+    setDraftResult(null);setDraftError('');
+    const minor=(value:string)=>/^\d+(\.\d{1,2})?$/.test(value)?Math.round(Number(value)*100):NaN;
+    const basicP=minor(draftBasic),cashAllowancesP=minor(draftAllowance||'0');
+    if(!Number.isSafeInteger(basicP)||!Number.isSafeInteger(cashAllowancesP)){setDraftError('Enter nonnegative amounts to two decimal places.');return;}
+    setDraftBusy(true);
+    try{const params=new URLSearchParams({period:draftPeriod,basicP:String(basicP),cashAllowancesP:String(cashAllowancesP)});const r=await apiFetch<Record<string,number>>('/api/v1/payroll/draft-calculation?'+params);setDraftResult(r);}
+    catch{setDraftError('Calculation not confirmed. Check the period and pension earnings range or consult payroll support.');}
+    finally{setDraftBusy(false);}
+  }
+
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
   const [empStatusFilter, setEmpStatusFilter] = useState('all');
@@ -159,18 +190,11 @@ export function AdminPayroll() {
 
   // ---- Handlers ----
   const handleApprove = () => {
-    if (approveDialog) {
-      approvePayrollRun(approveDialog.id);
-      toast.success(`Payroll run for ${approveDialog.period} approved successfully`);
-      setApproveDialog(null);
-    }
+    toast.error('Payroll approval requires a server-persisted, reviewed pay run. Sample runs cannot be approved.');
   };
 
   const handleProcessPayment = () => {
-    if (payDialog) {
-      toast.success(`Payment processing initiated for ${payDialog.period}`);
-      setPayDialog(null);
-    }
+    toast.error('Salary payments require an approved pay run and verified provider settlement. No payment was initiated.');
   };
 
   const handleViewPayslips = (run: PayrollRun) => {
@@ -213,6 +237,18 @@ export function AdminPayroll() {
 
   return (
     <div className="space-y-6">
+      <Card><CardContent className="space-y-3 p-3 sm:p-4"><p className="text-sm font-semibold">Payroll preparation</p><p className="text-sm text-muted-foreground">Existing employee records and pay runs are sample data, not approved payroll. Use the server-calculated draft estimate for regular resident employees; no payment, filing or approval is performed.</p><Button variant="outline" className="max-w-full whitespace-normal h-auto min-h-10" onClick={()=>{setDraftResult(null);setDraftError('');setDraftOpen(true);}}>Calculate draft salary</Button></CardContent></Card>
+      <Dialog open={draftOpen} onOpenChange={setDraftOpen}><DialogContent className="max-w-xl"><DialogHeader><DialogTitle>Draft Ghana payroll calculation</DialogTitle><DialogDescription>September–December 2026 only. Regular monthly resident employee, cash salary and allowances, basic earnings between ₵587.80 and ₵69,000.00. Excludes special tax treatment and reliefs.</DialogDescription></DialogHeader><div className="space-y-3"><label className="block text-sm">Pay month<Input type="month" min="2026-09" max="2026-12" value={draftPeriod} disabled={draftBusy} onChange={e=>{setDraftPeriod(e.target.value);setDraftResult(null);}}/></label><label className="block text-sm">Basic salary (₵)<Input inputMode="decimal" value={draftBasic} disabled={draftBusy} onChange={e=>{setDraftBasic(e.target.value);setDraftResult(null);}}/></label><label className="block text-sm">Taxable cash allowances (₵)<Input inputMode="decimal" value={draftAllowance} disabled={draftBusy} onChange={e=>{setDraftAllowance(e.target.value);setDraftResult(null);}}/></label>{draftError&&<p role="alert" className="text-sm text-destructive">{draftError}</p>}{draftResult&&<div className="rounded-lg border p-3 space-y-2">{[['Gross pay','grossP'],['Employee pension','employeePensionP'],['Chargeable income','taxableP'],['PAYE','payeP'],['Net pay','netP'],['Employer pension','employerPensionP'],['SSNIT remittance','tier1P'],['Tier 2 remittance','tier2P'],['Total employer cost','employerCostP']].map(([label,key])=><div key={key} className="flex flex-wrap justify-between gap-2 text-sm"><span>{label}</span><span className="font-semibold">{formatGHS(draftResult[key]/100)}</span></div>)}<p className="text-xs text-muted-foreground">Draft only — statutory review and payroll approval still required.</p></div>}</div><DialogFooter><Button variant="outline" onClick={()=>setDraftOpen(false)}>Close</Button><Button disabled={draftBusy} onClick={()=>void calculateDraft()}>{draftBusy?'Calculating…':'Calculate'}</Button></DialogFooter></DialogContent></Dialog>
+      <PayrollRunReview role="admin"/>
+      <AccountCatalogReview role="admin"/>
+      <AccountingPeriodClose role="admin"/>
+      <OpeningBalanceReview role="admin"/>
+      <StatementComparison role="admin"/>
+      <JournalStatementComparison role="admin"/>
+      <StatementReviewHistory role="admin"/>
+      <Tier3Estimate/>
+      <Tier3Registry role="admin"/>
+      <Tier2Management/>
       {/* ===== Summary Stats Row ===== */}
       <div className="grid grid-cols-2 gap-3 lg:gap-4 sm:grid-cols-4">
         {summaryCards.map((card, i) => (
@@ -696,7 +732,7 @@ export function AdminPayroll() {
 
       {/* ===== APPROVE PAYROLL RUN DIALOG ===== */}
       <Dialog open={!!approveDialog} onOpenChange={() => setApproveDialog(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-blue-600">
               <BadgeCheck className="h-5 w-5" /> Approve Payroll Run
@@ -749,7 +785,7 @@ export function AdminPayroll() {
 
       {/* ===== PROCESS PAYMENT DIALOG ===== */}
       <Dialog open={!!payDialog} onOpenChange={() => setPayDialog(null)}>
-        <DialogContent className="max-w-md mx-4 sm:mx-0">
+        <DialogContent className="max-w-md ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-emerald-600">
               <CreditCard className="h-5 w-5" /> Process Payment
@@ -792,7 +828,7 @@ export function AdminPayroll() {
 
       {/* ===== RUN PAYSLIPS DIALOG ===== */}
       <Dialog open={!!showRunPayslips} onOpenChange={() => setShowRunPayslips(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Receipt className="h-5 w-5" /> Payslips - {showRunPayslips?.period}
@@ -843,7 +879,7 @@ export function AdminPayroll() {
 
       {/* ===== PAYSLIP DETAIL DIALOG ===== */}
       <Dialog open={!!selectedPayslip} onOpenChange={() => setSelectedPayslip(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Receipt className="h-5 w-5" /> Payslip Details
@@ -852,6 +888,34 @@ export function AdminPayroll() {
           </DialogHeader>
           {selectedPayslip && (
             <div className="space-y-5">
+              <DocumentActions title="Payslip" rows={[
+                  ['Employee', selectedPayslip.employeeName],
+                  ['Position', selectedPayslip.position],
+                  ['Department', selectedPayslip.department],
+                  ['Period', selectedPayslip.period],
+                  ['Pay date', formatDate(selectedPayslip.payDate)],
+                  ['Sample status', selectedPayslip.status],
+                  ['Basic salary', formatGHS(selectedPayslip.basicSalary)],
+                  ['Housing allowance', formatGHS(selectedPayslip.housingAllowance)],
+                  ['Transport allowance', formatGHS(selectedPayslip.transportAllowance)],
+                  ['Other allowances', formatGHS(selectedPayslip.otherAllowances)],
+                  ['Overtime', formatGHS(selectedPayslip.overtimePay)],
+                  ['Bonus', formatGHS(selectedPayslip.bonus)],
+                  ['Gross pay', formatGHS(selectedPayslip.grossPay)],
+                  ['SSNIT employee (sample)', formatGHS(selectedPayslip.ssnitEmployee)],
+                  ['Tier 2 employee (sample)', formatGHS(selectedPayslip.tier2Employee)],
+                  ['PAYE', formatGHS(selectedPayslip.payeTax)],
+                  ['NHF deduction (sample)', formatGHS(selectedPayslip.nhfDeduction)],
+                  ['Other deductions', formatGHS(selectedPayslip.otherDeductions)],
+                  ['Loan deduction', formatGHS(selectedPayslip.loanDeduction)],
+                  ['Total deductions', formatGHS(selectedPayslip.totalDeductions)],
+                  ['Net pay', formatGHS(selectedPayslip.netPay)],
+                  ['SSNIT employer (sample)', formatGHS(selectedPayslip.ssnitEmployer)],
+                  ['Tier 2 employer (sample)', formatGHS(selectedPayslip.tier2Employer)],
+                  ['Employer contributions', formatGHS(selectedPayslip.ssnitEmployer + selectedPayslip.tier2Employer)],
+                  ['Total cost to company', formatGHS(selectedPayslip.grossPay + selectedPayslip.ssnitEmployer + selectedPayslip.tier2Employer)]
+                ]} />
+
               {/* Employee Info Header */}
               <div className="flex items-center gap-3">
                 <Avatar className="h-12 w-12">
@@ -1008,7 +1072,7 @@ export function AdminPayroll() {
 
       {/* ===== EMPLOYEE DETAIL DIALOG ===== */}
       <Dialog open={!!detailEmployee} onOpenChange={() => setDetailEmployee(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Employee Details</DialogTitle>
             <DialogDescription>Full employee profile and compensation information</DialogDescription>

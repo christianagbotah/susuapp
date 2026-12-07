@@ -11,7 +11,7 @@ import path from 'path';
  * starts the API automatically via its `dev` script.
  */
 
-const API_HEALTH = 'http://localhost:4000/api/v1/health';
+const API_HEALTH = (process.env.ISUSU_API_BASE || 'http://127.0.0.1:4000/api/v1') + '/health';
 const API_DIR = path.join(process.cwd(), 'mini-services', 'isusu-api');
 const API_LOG = path.join(API_DIR, 'api.log');
 
@@ -28,6 +28,7 @@ export async function isBackendUp(timeoutMs = 800): Promise<boolean> {
 }
 
 export function spawnBackend(): void {
+  if (process.env.NODE_ENV === 'production') return;
   // Avoid double-spawn within 30s
   if (spawning || Date.now() - lastSpawnAt < 30_000) return;
   spawning = true;
@@ -52,6 +53,7 @@ export function spawnBackend(): void {
 
 export async function ensureBackend(maxWaitMs = 25000): Promise<{ running: boolean }> {
   if (await isBackendUp()) return { running: true };
+  if (process.env.NODE_ENV === 'production') return { running: false };
   spawnBackend();
   const deadline = Date.now() + maxWaitMs;
   while (Date.now() < deadline) {

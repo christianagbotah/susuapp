@@ -1,83 +1,45 @@
 'use client';
 
 import { useState } from 'react';
+import {JournalTrialBalance} from './journal-trial-balance';
+import {SourceReconciliation} from './source-reconciliation';
+import {WalletLiability} from './wallet-liability';
 import { useAccountantStore } from '@/store/staff-stores';
 import { formatGHS, formatDate } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
-import { BookOpen, Plus, Undo2, Check, Search, Filter, RefreshCw, CloudCheck, CloudOff } from 'lucide-react';
+import { BookOpen, Search, Filter, RefreshCw, CloudCheck, CloudOff } from 'lucide-react';
 import type { LedgerEntry } from '@/lib/types';
 
 export function AccountantLedger() {
-  const { ledger, coa, postEntry, reverseEntry, serverSynced, hydrateFromServer } = useAccountantStore();
+  const { ledger: recentLedger, serverSynced, hydrateFromServer } = useAccountantStore();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | LedgerEntry['status']>('all');
-  const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<LedgerEntry | null>(null);
-  const [form, setForm] = useState({ amount: '', debitAccount: '', creditAccount: '', narration: '', reference: '' });
   const [syncing, setSyncing] = useState(false);
 
+  const ledger = serverSynced ? recentLedger : [];
   const filtered = ledger.filter(l =>
     (statusFilter === 'all' || l.status === statusFilter) &&
     `${l.reference} ${l.accountName} ${l.accountCode} ${l.narration}`.toLowerCase().includes(query.toLowerCase())
   );
 
-  const totalDebit = ledger.filter(l => l.status !== 'reversed').reduce((s, l) => s + l.debit, 0);
-  const totalCredit = ledger.filter(l => l.status !== 'reversed').reduce((s, l) => s + l.credit, 0);
+  const totalDebit = ledger.filter(l => l.status !== 'draft').reduce((s, l) => s + l.debit, 0);
+  const totalCredit = ledger.filter(l => l.status !== 'draft').reduce((s, l) => s + l.credit, 0);
   const balanced = totalDebit === totalCredit;
-
-  const handlePost = async () => {
-    const debitAcc = coa.find(a => a.code === form.debitAccount);
-    const creditAcc = coa.find(a => a.code === form.creditAccount);
-    if (!debitAcc) { toast.error('Select a debit account.'); return; }
-    if (!creditAcc) { toast.error('Select a credit account.'); return; }
-    if (debitAcc.code === creditAcc.code) { toast.error('Debit and credit accounts must be different — a journal moves value between two accounts.'); return; }
-    const amount = Number(form.amount);
-    if (!(amount > 0)) { toast.error('Enter an amount greater than 0.'); return; }
-    const refInput = form.reference.trim();
-    const result = await postEntry({
-      reference: refInput || undefined,
-      narration: form.narration.trim() || 'Manual journal entry',
-      amount,
-      debitAccountCode: debitAcc.code,
-      debitAccountName: debitAcc.name,
-      creditAccountCode: creditAcc.code,
-      creditAccountName: creditAcc.name,
-    });
-    if (!result.ok) {
-      // The server saw and refused the post — nothing was recorded anywhere.
-      toast.error('Journal entry rejected', { description: result.error });
-      return;
-    }
-    toast.success(`Journal entry posted${result.mode === 'server' ? ' — server books' : ' — demo mode (local only)'}`, {
-      description: `${result.reference ? `${result.reference} · ` : ''}Dr ${debitAcc.name} / Cr ${creditAcc.name} · ${formatGHS(amount)}`,
-    });
-    setOpen(false);
-    setForm({ amount: '', debitAccount: '', creditAccount: '', narration: '', reference: '' });
-  };
-
-  const handleReverse = async (entry: LedgerEntry) => {
-    const result = await reverseEntry(entry.id);
-    if (!result.ok) {
-      toast.error('Reversal failed', { description: result.error });
-      return;
-    }
-    toast.info(`Entry ${entry.reference} reversed${result.mode === 'server' ? ` — reversal ${result.reference} posted to the server books` : ' — reversal journal created locally.'}`);
-  };
 
   const handleSync = async () => {
     setSyncing(true);
     const ok = await hydrateFromServer();
     setSyncing(false);
     if (ok) toast.success('Ledger synced from the server books (GET /journal).');
-    else toast.info('Server books not reachable — demo ledger kept.', { description: 'Sign in via the API and try again.' });
+    else toast.info('Server journal unavailable — no current report.', { description: 'Sign in via the API and try again.' });
   };
 
   const statusBadge = (s: LedgerEntry['status']) => ({
@@ -88,6 +50,10 @@ export function AccountantLedger() {
 
   return (
     <div className="space-y-5">
+      <JournalTrialBalance />
+      <SourceReconciliation />
+      <WalletLiability />
+      <p role="note" className="rounded-lg border bg-muted/40 p-3 text-sm">Direct manual posting and reversals are unavailable until independently authorized, source-linked accounting corrections are implemented. Recorded journal history is read-only.</p>
       {/* Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
@@ -106,9 +72,6 @@ export function AccountantLedger() {
             <SelectItem value="reversed">Reversed</SelectItem>
           </SelectContent>
         </Select>
-        <Button className="min-h-[44px] touch-manipulation" onClick={() => setOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" /> Post Journal Entry
-        </Button>
         <Button variant="outline" className="min-h-[44px] touch-manipulation" onClick={handleSync} disabled={syncing}>
           <RefreshCw className={`mr-2 h-4 w-4 ${syncing ? 'animate-spin' : ''}`} /> Sync
         </Button>
@@ -118,11 +81,11 @@ export function AccountantLedger() {
       <div className="flex items-center gap-2">
         {serverSynced ? (
           <Badge className="gap-1 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-            <CloudCheck className="h-3 w-3" /> Synced from server books
+            <CloudCheck className="h-3 w-3" /> Recent server journal entries
           </Badge>
         ) : (
           <Badge variant="outline" className="gap-1 text-muted-foreground">
-            <CloudOff className="h-3 w-3" /> Demo ledger — Sign in via the API to sync
+            <CloudOff className="h-3 w-3" /> Server journal not loaded — no displayed evidence
           </Badge>
         )}
       </div>
@@ -133,11 +96,11 @@ export function AccountantLedger() {
           <div className="flex items-center gap-3">
             <BookOpen className={`h-8 w-8 ${balanced ? 'text-emerald-500' : 'text-red-500'}`} />
             <div>
-              <p className="text-sm font-semibold">{balanced ? 'Ledger is balanced' : 'Ledger out of balance'}</p>
+              <p className="text-sm font-semibold">{ledger.length===0?'No displayed journal evidence':balanced ? 'Displayed entries balance' : 'Displayed entries out of balance'}</p>
               <p className="text-xs text-muted-foreground">Dr {formatGHS(totalDebit)} · Cr {formatGHS(totalCredit)}</p>
             </div>
           </div>
-          <Badge className={statusBadge(balanced ? 'posted' : 'draft')}>{balanced ? 'Debits = Credits' : 'Investigate difference'}</Badge>
+          <Badge className={statusBadge(balanced ? 'posted' : 'draft')}>{ledger.length===0?'No evidence':balanced ? 'Debits = Credits' : 'Investigate difference'}</Badge>
         </CardContent>
       </Card>
 
@@ -158,7 +121,7 @@ export function AccountantLedger() {
                   <th className="px-4 py-2.5 text-right font-medium">Debit</th>
                   <th className="px-4 py-2.5 text-right font-medium">Credit</th>
                   <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Action</th>
+
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -181,13 +144,7 @@ export function AccountantLedger() {
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold">{l.debit > 0 ? formatGHS(l.debit) : '—'}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold">{l.credit > 0 ? formatGHS(l.credit) : '—'}</td>
                     <td className="px-4 py-2.5"><Badge className={`text-[10px] capitalize ${statusBadge(l.status)}`}>{l.status}</Badge></td>
-                    <td className="px-4 py-2.5 text-right">
-                      {l.status === 'posted' && (
-                        <Button size="sm" variant="ghost" className="h-8 min-h-0 text-xs text-red-600 touch-manipulation" onClick={(e) => { e.stopPropagation(); void handleReverse(l); }}>
-                          <Undo2 className="mr-1 h-3.5 w-3.5" /> Reverse
-                        </Button>
-                      )}
-                    </td>
+
                   </tr>
                 ))}
               </tbody>
@@ -213,11 +170,7 @@ export function AccountantLedger() {
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{l.reference} · {formatDate(l.date)} · {l.narration}</p>
                 <div className="mt-2 flex items-center justify-between">
                   <span className="text-sm font-bold">{l.debit > 0 ? `Dr ${formatGHS(l.debit)}` : `Cr ${formatGHS(l.credit)}`}</span>
-                  {l.status === 'posted' && (
-                    <Button size="sm" variant="ghost" className="h-8 min-h-0 text-xs text-red-600" onClick={(e) => { e.stopPropagation(); void handleReverse(l); }}>
-                      Reverse
-                    </Button>
-                  )}
+
                 </div>
               </div>
             ))}
@@ -225,59 +178,9 @@ export function AccountantLedger() {
         </CardContent>
       </Card>
 
-      {/* Post entry dialog */}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Post Journal Entry</DialogTitle>
-            <DialogDescription>Double-entry posting — one amount, one debit account, one credit account. Accountant authority: ledger.post.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Reference</Label>
-                <Input placeholder="Auto (JV-…)" value={form.reference} onChange={e => setForm(f => ({ ...f, reference: e.target.value }))} className="min-h-[44px]" />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Amount (₵)</Label>
-                <Input type="number" placeholder="0.00" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} className="min-h-[44px]" />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Debit account (Dr)</Label>
-                <Select value={form.debitAccount} onValueChange={v => setForm(f => ({ ...f, debitAccount: v }))}>
-                  <SelectTrigger className="min-h-[44px]"><SelectValue placeholder="Select" /></SelectTrigger>
-                  <SelectContent>
-                    {coa.map(a => <SelectItem key={a.code} value={a.code}>{a.code} — {a.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Credit account (Cr)</Label>
-                <Select value={form.creditAccount} onValueChange={v => setForm(f => ({ ...f, creditAccount: v }))}>
-                  <SelectTrigger className="min-h-[44px]"><SelectValue placeholder="Select" /></SelectTrigger>
-                  <SelectContent>
-                    {coa.map(a => <SelectItem key={a.code} value={a.code}>{a.code} — {a.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Narration</Label>
-              <Input placeholder="e.g. MoMo float transfer to GCB operation account" value={form.narration} onChange={e => setForm(f => ({ ...f, narration: e.target.value }))} className="min-h-[44px]" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" className="min-h-[44px]" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button className="min-h-[44px] touch-manipulation" onClick={handlePost}><Check className="mr-2 h-4 w-4" /> Post Entry</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {/* Entry detail dialog */}
       <Dialog open={!!detail} onOpenChange={() => setDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Journal Entry Detail</DialogTitle>
             <DialogDescription>General ledger posting — {detail?.reference}</DialogDescription>
@@ -321,11 +224,7 @@ export function AccountantLedger() {
                 <p className="text-xs text-muted-foreground">Narration</p>
                 <p className="text-sm">{detail.narration}</p>
               </div>
-              {detail.status === 'posted' && (
-                <Button variant="outline" className="w-full min-h-[40px] text-red-600 touch-manipulation" onClick={() => { void handleReverse(detail); setDetail(null); }}>
-                  <Undo2 className="mr-2 h-4 w-4" /> Reverse Entry
-                </Button>
-              )}
+
             </div>
           )}
         </DialogContent>

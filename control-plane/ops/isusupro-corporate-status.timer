@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh iSusuPro aggregate corporate status every two minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/2:00
+AccuracySec=10s
+Persistent=true
+Unit=isusupro-corporate-status.service
+
+[Install]
+WantedBy=timers.target

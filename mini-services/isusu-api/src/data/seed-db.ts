@@ -4,6 +4,7 @@
 // All demo accounts use PIN 123456 (bcrypt-hashed, never stored plain).
 // ============================================================
 import * as bcrypt from 'bcryptjs';
+import {planCycle} from '../modules/susu/cycle-plan';
 import { prisma, toP } from './persistence';
 
 const DEMO_PIN = '123456';
@@ -24,9 +25,22 @@ function daysAhead(n: number): string {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production' || process.env.ISUSU_ALLOW_DEMO_SEED !== '1') {
+    throw new Error('Demo seed requires explicit opt-in and a non-production database');
+  }
+  // PostgreSQL fixture seeding is only permitted against the disposable CI service.
+  const dbUrl=process.env.DATABASE_URL??'';
+  if(/^postgres(?:ql)?:/i.test(dbUrl)) {
+    const url=new URL(dbUrl);
+    if(process.env.CI!=='true'||url.hostname!=='127.0.0.1'||url.port!=='5432'||url.pathname!=='/isusu_ci'||url.username!=='isusu_ci'||url.searchParams.get('schema')!=='public') throw new Error('PostgreSQL demo seed restricted to isolated CI fixture');
+  }
+  if(await prisma.accountCatalogReview.count()||await prisma.statementComparisonReview.count()||await prisma.cashCustodyEvidence.count()||await prisma.openingBalanceReview.count()||await prisma.accountingPeriodClose.count()||await prisma.individualSavingsReceipt.count()||await prisma.internalTransferReceipt.count()||await prisma.cashCollection.count()||await prisma.cashIntakeReconciliation.count()||await prisma.payrollAccrualPosting.count())throw new Error('Refusing to reseed a database with accounting cutoff evidence');
+  if(await prisma.auditLog.count())throw new Error('Refusing to reseed a database with recorded audit history');
   console.log('Seeding iSusuPro database…');
 
   // Wipe in FK-safe order
+  await prisma.statementComparisonReview.deleteMany();
+  await prisma.accountCatalogReview.deleteMany();
   await prisma.journalLine.deleteMany();
   await prisma.journalEntry.deleteMany();
   await prisma.auditLog.deleteMany();
@@ -34,17 +48,38 @@ async function main() {
   await prisma.loanAppraisal.deleteMany();
   await prisma.loanApplication.deleteMany();
   await prisma.txn.deleteMany();
+  await prisma.loanRepayment.deleteMany();
   await prisma.loan.deleteMany();
   await prisma.loanProduct.deleteMany();
   await prisma.contribution.deleteMany();
+  await prisma.susuPayoutReceipt.deleteMany();
+  await prisma.susuPayoutDraft.deleteMany();
+  await prisma.susuCycleAuthorization.deleteMany();
+  await prisma.susuCycleDraft.deleteMany();
+  await prisma.susuMembership.deleteMany();
   await prisma.susuGroup.deleteMany();
   await prisma.wallet.deleteMany();
   await prisma.apiNotification.deleteMany();
+  await prisma.tier2Membership.deleteMany();
+  await prisma.tier2Provider.deleteMany();
+  await prisma.payrollDraftCorrection.deleteMany();
+  await prisma.payrollDraftRun.deleteMany();
+  await prisma.payrollSalaryAmendment.deleteMany();
+  await prisma.payrollSalaryVersion.deleteMany();
+  await prisma.payrollEligibilityVersion.deleteMany();
+  await prisma.payrollStatutoryIdentityVersion.deleteMany();
+  await prisma.tier3PeriodReview.deleteMany();
+  await prisma.tier3ElectionReview.deleteMany();
+  await prisma.tier3SchemeReview.deleteMany();
+  await prisma.tier3Election.deleteMany();
+  await prisma.tier3Scheme.deleteMany();
+  await prisma.payrollStaff.deleteMany();
+  await prisma.authSession.deleteMany();
   await prisma.user.deleteMany();
 
   // ---- Users (one per portal — matches the client demo list) ----
   const usersData = [
-    { id: 'usr-001', name: 'Ama Mensah', email: 'ama.mensah@gmail.com', phone: '0241234567', role: 'customer', kycLevel: 'full', memberSince: '2024-03-15', location: 'Accra, Greater Accra' },
+    { id: 'usr-001', name: 'Ama Mensah', email: 'ama.mensah@gmail.com', phone: '0241234567', role: 'customer', kycLevel: 'full', memberSince: '2024-03-15', location: 'Accra, Greater Accra', branch: 'Accra Central' },
     { id: 'usr-002', name: 'Kwame Asante', email: 'kwame.asante@yahoo.com', phone: '0209876543', role: 'customer', kycLevel: 'basic', memberSince: '2024-06-20', location: 'Kumasi, Ashanti' },
     { id: 'usr-003', name: 'Patricia Ampah', email: 'pat.ampah@gmail.com', phone: '0246677889', role: 'treasurer', kycLevel: 'full', memberSince: '2023-06-10', location: 'Accra, Greater Accra', branch: 'Accra Central' },
     { id: 'usr-004', name: 'Emmanuel Osei', email: 'emma.osei@gmail.com', phone: '0265566778', role: 'agent', kycLevel: 'full', memberSince: '2023-08-15', location: 'Accra, Greater Accra', branch: 'Accra Central' },
@@ -97,6 +132,19 @@ async function main() {
       { id: 'grp-002', name: 'Kaneshie Traders Union', description: 'Weekly susu group for Kaneshie traders', contributionFrequency: 'weekly', contributionAmountP: toP(3000), memberCount: 8, currentRound: 4, totalRounds: 8, nextPayoutDate: daysAhead(9), myRole: 'treasurer', status: 'active' },
     ],
   });
+  await prisma.susuMembership.createMany({data:[{groupId:"grp-001",userId:"usr-001",role:"member"},{groupId:"grp-002",userId:"usr-001",role:"member"},{groupId:"grp-002",userId:"usr-003",role:"treasurer"}]});
+  // Reconciled synthetic group for cycle planning regression only.
+  await prisma.susuGroup.create({data:{id:'grp-cycle-qa',name:'Synthetic cycle QA',description:'Synthetic fixture; not an approved savings product',contributionFrequency:'weekly',contributionAmountP:1250,memberCount:2,currentRound:1,totalRounds:2,status:'active'}});
+  await prisma.susuMembership.createMany({data:[{groupId:'grp-cycle-qa',userId:'usr-001',role:'member'},{groupId:'grp-cycle-qa',userId:'usr-002',role:'member'},{groupId:'grp-cycle-qa',userId:'usr-003',role:'treasurer'}]});
+  // Disposable CI-only fixture: prior schedule review, actual collections exercised by API tests.
+  if(process.env.CI==='true'){
+    const firstPeriod=new Date().toISOString().slice(0,10),members=['usr-001','usr-002'];
+    await prisma.susuGroup.create({data:{id:'grp-payout-qa',name:'Synthetic funded round QA',description:'CI-only payout reconciliation fixture',contributionFrequency:'daily',contributionAmountP:100,memberCount:2,currentRound:1,totalRounds:2,status:'active'}});
+    await prisma.susuMembership.createMany({data:[{groupId:'grp-payout-qa',userId:members[0],role:'member'},{groupId:'grp-payout-qa',userId:members[1],role:'member'},{groupId:'grp-payout-qa',userId:'usr-003',role:'treasurer'}]});
+    const snapshot=planCycle({members,order:members,memberCount:2,totalRounds:2,frequency:'daily',amountP:100,firstPeriod,periodsPerRound:1,today:daysAgo(1).toISOString().slice(0,10)});
+    const draft=await prisma.susuCycleDraft.create({data:{groupId:'grp-payout-qa',revision:1,status:'reviewed',preparedBy:'usr-003',reviewedBy:'usr-009',reviewedAt:new Date(),reviewNote:'Synthetic schedule evidence',snapshotJson:JSON.stringify(snapshot)}});
+    await prisma.susuCycleAuthorization.create({data:{groupId:'grp-payout-qa',draftId:draft.id,authorizedBy:'usr-011',note:'Synthetic schedule only'}});
+  }
   await prisma.contribution.createMany({
     data: [
       { id: 'sc-001', groupId: 'grp-001', groupName: 'Makola Market Women', memberId: 'usr-001', memberName: 'Ama Mensah', amountP: toP(500), date: daysAgo(2, 9), status: 'paid', collectedByName: 'Self Payment', round: 11 },

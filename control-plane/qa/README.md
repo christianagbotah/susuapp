@@ -1,0 +1,5 @@
+# Embedded PostgreSQL migration checks
+
+From the repository root, run `npm ci --prefix control-plane/qa --ignore-scripts` then `npm test --prefix control-plane/qa`. This creates an ephemeral in-memory PGlite database; no server credentials, network listener, production data or real provisioning. The script reads the exact versioned SQL files and the corresponding SQL assertions in `scripts/test-control-plane-ci.sh`. It supplies only a synthetic request used by those assertions. PGlite checks SQL syntax and single-session data constraints; actual multi-connection concurrency, PostgreSQL role isolation, API startup, database server deployment and release artifact checks still require the existing full CI suite. Do not run a resource-heavy test on a constrained production host. No test dependency belongs in a deployed application runtime.
+
+The harness also runs the actual JavaScript orchestration and report adapters against the embedded database, verifies six persistent stage claims, exact replay without duplicate work, and both completed and review-required reporting states. Stage callbacks remain synthetic.

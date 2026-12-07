@@ -886,7 +886,7 @@ export function CustomerReferrals() {
           Referral Detail Dialog
           ============================== */}
       <Dialog open={!!referralDetail} onOpenChange={() => setReferralDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Referral Details</DialogTitle>
             <DialogDescription>

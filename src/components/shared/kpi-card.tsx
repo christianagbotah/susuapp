@@ -64,7 +64,7 @@ export function KpiCard({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay: index * 0.1 }}
-      className="h-full"
+      className="h-full min-w-0"
     >
       <Card
         onClick={interactive ? onClick : undefined}
@@ -83,7 +83,7 @@ export function KpiCard({
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 space-y-1">
               <p className="truncate text-xs text-muted-foreground lg:text-sm">{title}</p>
-              <p className={cn('truncate text-base font-bold lg:text-xl', valueClassName)}>{value}</p>
+              <p className={cn('break-words [overflow-wrap:anywhere] text-base font-bold lg:text-xl', valueClassName)}>{value}</p>
               {sub && (
                 <p className={cn('truncate text-[11px] line-clamp-1', subClassName ?? 'text-muted-foreground')}>
                   {sub}

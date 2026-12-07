@@ -905,7 +905,7 @@ export function CustomerAirtime() {
           Top-up Detail Dialog
           ============================== */}
       <Dialog open={!!topupDetail} onOpenChange={() => setTopupDetail(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain mx-4 sm:mx-0">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain ">
           <DialogHeader>
             <DialogTitle>Top-up Details</DialogTitle>
             <DialogDescription>

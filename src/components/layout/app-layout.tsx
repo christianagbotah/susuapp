@@ -118,7 +118,6 @@ import { AgentDashboard } from '@/components/pages/agent/agent-dashboard';
 import { AgentCollections } from '@/components/pages/agent/agent-collections';
 import { AgentCustomers } from '@/components/pages/agent/agent-customers';
 import { AgentCommissions } from '@/components/pages/agent/agent-commissions';
-import { AgentSettings } from '@/components/pages/agent/agent-settings';
 import { AdminDashboard } from '@/components/pages/admin/admin-dashboard';
 import { AdminUsers } from '@/components/pages/admin/admin-users';
 import { AdminLoans } from '@/components/pages/admin/admin-loans';
@@ -133,7 +132,6 @@ import { TreasurerGroups } from '@/components/pages/treasurer/treasurer-groups';
 import { TreasurerPayouts } from '@/components/pages/treasurer/treasurer-payouts';
 import { TreasurerMembers } from '@/components/pages/treasurer/treasurer-members';
 import { TreasurerReports } from '@/components/pages/treasurer/treasurer-reports';
-import { TreasurerSettings } from '@/components/pages/treasurer/treasurer-settings';
 // New module imports
 import { AdminPayroll } from '@/components/pages/admin/admin-payroll';
 import { AdminSSNIT } from '@/components/pages/admin/admin-ssnit';
@@ -517,7 +515,7 @@ function MobileDrawerContent({ portal, activePage, user, onNavigate, setLogoutDi
 
       {/* Nav Items */}
       <ScrollArea className="flex-1 min-h-0">
-        <nav className="px-3 space-y-0.5 pb-4">
+        <nav aria-label="Mobile portal navigation" className="px-3 space-y-0.5 pb-4">
           {navItems.map((item) => {
             const isActive = activePage === item.id;
             const Icon = item.icon;
@@ -569,7 +567,7 @@ function PageTransition({ children, pageKey }: { children: React.ReactNode; page
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -6 }}
         transition={{ duration: 0.2, ease: 'easeOut' as const }}
-        className="h-full"
+        className="h-full min-w-0 w-full"
       >
         {children}
       </motion.div>
@@ -581,6 +579,7 @@ function PageTransition({ children, pageKey }: { children: React.ReactNode; page
 export function AppLayout() {
   const { currentPortal, sidebarOpen, toggleSidebar, setSidebarOpen, logout } = useNavigationStore();
   const { theme, setTheme } = useTheme();
+  const pageScrollRef = React.useRef<HTMLDivElement>(null);
 
   // Get store data (all hooks must be called unconditionally)
   const customerStore = useCustomerStore();
@@ -712,7 +711,7 @@ export function AppLayout() {
   }
 
   // Store resolution
-  const storeMap: Record<string, { activePage: string; user: { name: string; email?: string; phone?: string; branch?: string }; setActivePage: (page: string) => void }> = {
+  const storeMap: Record<string, { activePage: string; user: { id: string; name: string; email?: string; phone?: string; branch?: string }; setActivePage: (page: string) => void }> = {
     customer: customerStore,
     agent: agentStore,
     admin: adminStore,
@@ -763,6 +762,10 @@ export function AppLayout() {
       setSidebarOpen(false);
       return;
     }
+    // Selecting the current menu item should also return to its beginning.
+    if (page === activePage) {
+      pageScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
     store.setActivePage(page);
     setSidebarOpen(false);
   };
@@ -792,7 +795,7 @@ export function AppLayout() {
           case 'collections': return <AgentCollections />;
           case 'customers': return <AgentCustomers />;
           case 'commissions': return <AgentCommissions />;
-          case 'settings': return <AgentSettings />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <AgentDashboard />;
         }
       case 'admin':
@@ -818,7 +821,7 @@ export function AppLayout() {
           case 'payouts': return <TreasurerPayouts />;
           case 'members': return <TreasurerMembers />;
           case 'reports': return <TreasurerReports />;
-          case 'settings': return <TreasurerSettings />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <TreasurerDashboard />;
         }
       case 'branch-manager':
@@ -827,7 +830,7 @@ export function AppLayout() {
           case 'staff': return <BranchManagerStaff />;
           case 'loan-approvals': return <BranchManagerLoanApprovals />;
           case 'targets': return <BranchManagerTargets />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <BranchManagerDashboard />;
         }
       case 'loan-officer':
@@ -836,7 +839,7 @@ export function AppLayout() {
           case 'pipeline': return <LoanOfficerPipeline />;
           case 'appraisals': return <LoanOfficerAppraisals />;
           case 'portfolio': return <LoanOfficerPortfolio />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <LoanOfficerDashboard />;
         }
       case 'teller':
@@ -845,7 +848,7 @@ export function AppLayout() {
           case 'counter': return <TellerCounter />;
           case 'reconciliation': return <TellerReconciliation />;
           case 'vault': return <TellerVault />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <TellerDashboard />;
         }
       case 'field-supervisor':
@@ -854,7 +857,7 @@ export function AppLayout() {
           case 'agents': return <FieldSupervisorAgents />;
           case 'routes': return <FieldSupervisorRoutes />;
           case 'spot-checks': return <FieldSupervisorSpotChecks />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <FieldSupervisorDashboard />;
         }
       case 'accountant':
@@ -863,7 +866,7 @@ export function AppLayout() {
           case 'ledger': return <AccountantLedger />;
           case 'statements': return <AccountantStatements />;
           case 'reconciliation': return <AccountantReconciliation />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <AccountantDashboard />;
         }
       case 'compliance-officer':
@@ -872,7 +875,7 @@ export function AppLayout() {
           case 'aml-alerts': return <ComplianceAmlAlerts />;
           case 'str-reports': return <ComplianceStrReports />;
           case 'bog-returns': return <ComplianceBogReturns />;
-          case 'settings': return <StaffSettings portal={currentPortal} userName={user.name} userEmail={user.email ?? ''} userPhone={user.phone ?? ''} branch={user.branch ?? ''} />;
+          case 'settings': return <StaffSettings portal={currentPortal} userId={user.id} />;
           default: return <ComplianceDashboard />;
         }
       default: return <LoginPage />;
@@ -883,7 +886,7 @@ export function AppLayout() {
   const hasBottomNav = bottomTabs.length > 0;
 
   return (
-    <div className="flex h-[100dvh] overflow-hidden bg-background">
+    <div className="flex h-[100dvh] w-full max-w-full overflow-hidden bg-background">
       {/* ============ Desktop Sidebar (lg+) ============ */}
       <aside
         className={`hidden lg:flex lg:flex-col border-r bg-sidebar shrink-0 transition-[width] duration-200 ease-linear ${
@@ -1045,11 +1048,15 @@ export function AppLayout() {
           </div>
         </div>
 
+        <div role="note" className="shrink-0 border-b border-amber-200 bg-amber-50 px-3 py-1 text-center text-[11px] font-medium leading-tight text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">QA preview · Sample data only · Financial operations disabled</div>
+
         {/* ---- Page Content ---- */}
-        <div className={`flex-1 overflow-y-auto no-pull-refresh ${
+        {/* A fresh scroll viewport for every portal/page identity prevents stale
+            offsets and outgoing page animations from shifting incoming content. */}
+        <div key={`${currentPortal}:${activePage}`} ref={pageScrollRef} data-testid="portal-scroll" className={`flex-1 min-w-0 w-full max-w-full overflow-y-auto overflow-x-hidden scroll-auto [overflow-anchor:none] no-pull-refresh ${
           hasBottomNav ? 'pb-20 lg:pb-0' : ''
         }`}>
-          <div className="px-4 py-5 md:px-6 md:py-6 lg:px-8 lg:py-6 xl:px-10 max-w-7xl mx-auto w-full">
+          <div data-testid="portal-page" data-page={activePage} className="isusu-page-content min-w-0 px-3 py-4 md:px-6 md:py-6 lg:px-8 lg:py-6 xl:px-10 max-w-7xl mx-auto w-full">
             {/* Desktop page title (shown in top bar on mobile) */}
             <h2 className="hidden lg:block font-semibold text-xl mb-5">{pageTitle}</h2>
             <PageTransition pageKey={activePage}>
