@@ -7,6 +7,8 @@ on:
   pull_request:
     paths: ['apps/mobile-native/**','.github/workflows/native-client-qa.yml']
   workflow_dispatch:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
