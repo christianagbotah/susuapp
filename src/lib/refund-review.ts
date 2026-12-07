@@ -12,3 +12,14 @@ export function validateRefundSnapshot(r:RefundSnapshot){
  }
  return r;
 }
+
+export type RefundAction={kind:'prepare';reference:string;amountP:number;reasonCode:string;requestId:string}|{kind:'decision';id:string;decision:'reviewed'|'rejected'};
+export function confirmRefundAction(snapshot:RefundSnapshot,action:RefundAction,result:{id:string;status:string;authorization:string}){
+ if(!result||result.authorization!=='not_authorized'||typeof result.id!=='string'||!result.id||!['pending','reviewed','rejected'].includes(result.status))throw Error('Unconfirmed review response');
+ const row=snapshot.rows.find(r=>r.id===result.id);
+ if(!row||row.status!==result.status)throw Error('Review not confirmed by recorded history');
+ if(action.kind==='prepare'){
+  if(row.requestId!==action.requestId||row.paymentIntent.reference!==action.reference||row.amountP!==action.amountP||row.reasonCode!==action.reasonCode)throw Error('Recorded proposal does not match request');
+ }else if(row.id!==action.id||row.status!==action.decision)throw Error('Recorded decision does not match request');
+ return row;
+}
