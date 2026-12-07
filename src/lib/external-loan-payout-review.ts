@@ -11,3 +11,20 @@ export function validatePayoutReviews(value:PayoutReviews,loanId:string){
  }
  return value;
 }
+
+export type PayoutAction={kind:'prepare';channel:'momo'|'bank';requestId:string;revision:number}|{kind:'decision';id:string;decision:'reviewed'|'rejected'};
+export type PayoutActionResult={id:string;status:string;authorization:string;amountP?:number};
+export function nextPayoutRevision(report:PayoutReviews):number{
+ const latest=report.rows[0];
+ if(report.loanStatus!=='approved'||latest&&latest.status!=='rejected'||report.rows.length>=100)throw Error('No new review permitted');
+ return (latest?.revision??0)+1;
+}
+export function confirmPayoutAction(report:PayoutReviews,action:PayoutAction,result:PayoutActionResult){
+ if(!result||result.authorization!=='not_authorized'||typeof result.id!=='string'||!result.id||!['pending','reviewed','rejected'].includes(result.status))throw Error('Unconfirmed payout review');
+ const row=report.rows.find(r=>r.id===result.id);
+ if(!row||row.status!==result.status)throw Error('Review not confirmed in recorded history');
+ if(action.kind==='prepare'){
+  if(row.requestId!==action.requestId||row.channel!==action.channel||row.revision!==action.revision||row.amountP!==result.amountP)throw Error('Recorded proposal does not match request');
+ }else if(row.id!==action.id||row.status!==action.decision||!row.independentReview)throw Error('Recorded decision does not match request');
+ return row;
+}
