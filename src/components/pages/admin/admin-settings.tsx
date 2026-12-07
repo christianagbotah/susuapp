@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import {apiFetch} from '@/lib/api-client';
+import { useState, useEffect, useRef } from 'react';
+import {apiFetch,getApiToken} from '@/lib/api-client';
 import { useAdminStore, useConfigStore } from '@/store/app-store';
 import { getInitials, formatPhoneGH, formatDate, formatGHS } from '@/lib/formatters';
 import { GHANA_REGIONS } from '@/lib/formatters';
@@ -115,8 +115,8 @@ function CompanyDetailsTab() {
   const handleSave = () => {
     updateCompanyDetails(form);
     setEditingCompany(false);
-    toast.success('Company details saved', {
-      description: 'Your company information has been updated successfully.',
+    toast.info('Local company draft updated', {
+      description: 'Saved to this browser only; not verified or committed to the institution registry.',
     });
   };
 
@@ -137,7 +137,7 @@ function CompanyDetailsTab() {
                 Company Information
               </CardTitle>
               <CardDescription>
-                Your registered business details shown across the platform
+                Local browser company draft — not registered or verified institution details
               </CardDescription>
             </div>
             {!editingCompany ? (
@@ -748,181 +748,36 @@ function SMSProvidersTab() {
 // =============================================
 // PROFILE TAB
 // =============================================
-function ProfileTab({ user }: { user: { name: string; email: string; phone: string; memberSince: string } }) {
-  const [fullName, setFullName] = useState(user.name);
-  const [email, setEmail] = useState(user.email);
-  const [phone, setPhone] = useState(user.phone);
-  const [branch, setBranch] = useState('Head Office');
-
-  // System preferences
-  const [notifications, setNotifications] = useState({
-    securityAlerts: true,
-    loanAlerts: true,
-    agentAlerts: true,
-    systemAlerts: true,
-    email: true,
-    sms: true,
-    push: true,
-  });
-
-  const [maintenanceMode, setMaintenanceMode] = useState(false);
-
-  const handleSaveProfile = () => {
-    toast.success('Profile updated!', {
-      description: 'Your admin profile changes have been saved successfully.',
-    });
-  };
-
-  const handleNotificationToggle = (key: keyof typeof notifications) => {
-    setNotifications((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const handleSaveSystemSettings = () => {
-    toast.success('System settings saved!', {
-      description: 'Your system preferences have been updated.',
-    });
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* Profile Card */}
-      <Card className="h-full">
-        <CardHeader>
-          <CardTitle>Admin Profile</CardTitle>
-          <CardDescription>Your administrator account information</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {/* Avatar */}
-          <div className="flex items-center gap-4">
-            <div className="relative">
-              <Avatar className="h-16 w-16 sm:h-20 sm:w-20">
-                <AvatarFallback className="bg-primary text-primary-foreground text-xl">
-                  {getInitials(user.name)}
-                </AvatarFallback>
-              </Avatar>
-              <Button
-                size="icon"
-                variant="outline"
-                className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full"
-                onClick={() => toast.info('Upload feature', { description: 'Profile photo upload is not available in demo mode.' })}
-              >
-                <Camera className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-            <div>
-              <p className="font-medium text-lg">{user.name}</p>
-              <p className="text-sm text-muted-foreground">{formatPhoneGH(user.phone)}</p>
-              <p className="text-xs text-muted-foreground mt-1">Admin since {formatDate(user.memberSince)}</p>
-            </div>
-          </div>
-
-          <Separator />
-
-          {/* Form Fields */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="fullName">Full Name</Label>
-              <Input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Enter your full name" className="h-12" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="email">Email Address</Label>
-              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email" className="h-12" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="phone">Phone Number</Label>
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-muted-foreground whitespace-nowrap">+233</span>
-                <Input id="phone" value={phone.replace('+233', '').replace(/^0/, '')} onChange={(e) => setPhone(e.target.value)} placeholder="24 XXX XXXX" className="flex-1 h-12" />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="role">Role</Label>
-              <div className="flex items-center gap-2">
-                <Input id="role" value="System Administrator" disabled className="h-12 bg-muted" />
-                <Badge variant="secondary" className="shrink-0">Read-only</Badge>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="branch">Branch</Label>
-              <Input id="branch" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Assigned branch" className="h-12" />
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <Button onClick={handleSaveProfile}>Save Changes</Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Notification Preferences */}
-      <Card className="h-full">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bell className="h-5 w-5" />
-            Notification Preferences
-          </CardTitle>
-          <CardDescription>Choose which system alerts you receive</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {[
-            { key: 'securityAlerts' as const, label: 'Security Alerts', description: 'Suspicious login attempts and security events' },
-            { key: 'loanAlerts' as const, label: 'Loan Alerts', description: 'New loan applications and overdue payments' },
-            { key: 'agentAlerts' as const, label: 'Agent Performance Alerts', description: 'Agent compliance and performance reports' },
-            { key: 'systemAlerts' as const, label: 'System Alerts', description: 'Platform errors, downtime, and updates' },
-            { key: 'email' as const, label: 'Email Notifications', description: 'Receive critical alerts via email' },
-            { key: 'sms' as const, label: 'SMS Notifications', description: 'Receive urgent alerts via text message' },
-            { key: 'push' as const, label: 'Push Notifications', description: 'Receive push notifications on your device' },
-          ].map((item) => (
-            <div key={item.key} className="flex items-center justify-between">
-              <div>
-                <Label className="text-sm font-medium">{item.label}</Label>
-                <p className="text-xs text-muted-foreground">{item.description}</p>
-              </div>
-              <Switch checked={notifications[item.key]} onCheckedChange={() => handleNotificationToggle(item.key)} />
-            </div>
-          ))}
-          <div className="flex justify-end pt-2">
-            <Button onClick={handleSaveSystemSettings}>Save Preferences</Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Maintenance Mode */}
-      <Card className="h-full">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Settings className="h-5 w-5" />
-            System Configuration
-          </CardTitle>
-          <CardDescription>Configure default platform settings and behavior</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-amber-500 mt-0.5 shrink-0" />
-              <div className="space-y-0.5">
-                <Label className="text-sm font-medium">Maintenance Mode</Label>
-                <p className="text-xs text-muted-foreground">
-                  Enable to temporarily disable customer access for system updates. All active sessions will be terminated.
-                </p>
-              </div>
-            </div>
-            <Switch
-              checked={maintenanceMode}
-              onCheckedChange={(checked) => {
-                setMaintenanceMode(checked);
-                toast.success(
-                  checked ? 'Maintenance mode enabled' : 'Maintenance mode disabled',
-                  { description: checked ? 'Customer portal is now inaccessible.' : 'Customer portal is now accessible.' }
-                );
-              }}
-              className="scale-110 shrink-0"
-            />
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
+function ProfileTab({ user }: { user: { id: string; name: string; email: string; phone: string; memberSince: string } }) {
+  return <RecordedAdminProfile key={user.id} owner={user.id}/>;
+}
+function RecordedAdminProfile({owner}:{owner:string}){
+ const [profile,setProfile]=useState<{id:string;name:string;email:string;phone:string;role:string;branch?:string;memberSince:string}|null>(null);
+ type Terms={loanAlerts:'on'|'off';agentAlerts:'on'|'off';systemUpdates:'on'|'off'};
+ type Preferences=Terms&{revision:number;updatedAt:string};
+ type Report={scope:string;delivery:string;securityAlerts:string;owner:string;record:Preferences|null};
+ const [record,setRecord]=useState<Report|null>(null),[terms,setTerms]=useState<Terms>({loanAlerts:'off',agentAlerts:'off',systemUpdates:'off'}),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const tokenRef=useRef<string|null>(null),seq=useRef(0),lock=useRef(false);
+ useEffect(()=>{const clear=()=>{if(tokenRef.current!==getApiToken()){++seq.current;tokenRef.current=null;setProfile(null);setRecord(null);setNotice('');setBusy(false);}};window.addEventListener('storage',clear);return()=>{++seq.current;window.removeEventListener('storage',clear);};},[]);
+ async function load(save=false){
+  if(lock.current)return;const token=getApiToken();if(!token||save&&token!==tokenRef.current){setNotice('Sign in again or reload recorded settings.');return;}lock.current=true;const request=++seq.current;setBusy(true);setNotice('');
+  const previous=record?.record?.revision??0;let confirmedRevision:number|undefined;
+  try{const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
+   if(save){const r=await apiFetch<{revision:number;recorded:boolean;changed:boolean}>('/api/v1/auth/admin-preferences',{method:'POST',headers,body:JSON.stringify({revision:previous,...terms})});if(!r.recorded||typeof r.changed!=='boolean'||r.revision!==(r.changed?previous+1:previous))throw Error();confirmedRevision=r.revision;}
+   const [p,r]=await Promise.all([apiFetch<NonNullable<typeof profile>>('/api/v1/auth/me',{headers}),apiFetch<Report>('/api/v1/auth/admin-preferences',{headers})]);
+   if(request!==seq.current||getApiToken()!==token)return;
+   if(!p||p.id!==owner||p.role!=='admin'||![p.name,p.email,p.phone,p.memberSince].every(v=>typeof v==='string')||p.branch!==undefined&&typeof p.branch!=='string'||r.scope!=='personal_informational_preferences'||r.owner!==owner||r.delivery!=='not_verified'||r.securityAlerts!=='not_configurable')throw Error();
+   if(r.record!==null&&(!Number.isSafeInteger(r.record.revision)||r.record.revision<1||!Number.isFinite(Date.parse(r.record.updatedAt))||![r.record.loanAlerts,r.record.agentAlerts,r.record.systemUpdates].every(v=>v==='on'||v==='off')))throw Error();
+   if(save&&(!r.record||r.record.revision!==confirmedRevision||r.record.loanAlerts!==terms.loanAlerts||r.record.agentAlerts!==terms.agentAlerts||r.record.systemUpdates!==terms.systemUpdates))throw Error();
+   tokenRef.current=token;setProfile(p);setRecord(r);if(r.record)setTerms({loanAlerts:r.record.loanAlerts,agentAlerts:r.record.agentAlerts,systemUpdates:r.record.systemUpdates});else setTerms({loanAlerts:'off',agentAlerts:'off',systemUpdates:'off'});
+   if(save)setNotice('Personal preferences recorded by the server. Delivery is not verified.');
+  }catch{if(request===seq.current){tokenRef.current=null;setProfile(null);setRecord(null);setNotice(save?'Save not confirmed. Reload before retrying.':'Recorded account information unavailable.');}}
+  finally{lock.current=false;if(request===seq.current)setBusy(false);}
+ }
+ const visible=tokenRef.current===getApiToken()?profile:null;
+ return <div className="space-y-4"><Card><CardHeader><CardTitle>Administrator profile</CardTitle><CardDescription>Current server-recorded identity. Identity, role and branch changes require separate authorized workflows.</CardDescription></CardHeader><CardContent className="space-y-3"><Button variant="outline" onClick={()=>void load()} disabled={busy}>{busy?'Checking…':'Load recorded profile and preferences'}</Button>{notice&&<p role="status" className="text-sm text-muted-foreground">{notice}</p>}{visible&&<div className="grid gap-3 sm:grid-cols-2">{[['Name',visible.name],['Email',visible.email],['Phone',visible.phone],['Role','System administrator'],['Branch',visible.branch||'Not recorded'],['Member since',visible.memberSince]].map(([label,value])=><div key={label} className="rounded-md border p-3 break-words"><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium">{value||'Not recorded'}</p></div>)}</div>}</CardContent></Card>
+ <Card><CardHeader><CardTitle>Personal notification preferences</CardTitle><CardDescription>Record your preferences for informational updates. Email, SMS and push delivery are not verified. Security alerts cannot be disabled here.</CardDescription></CardHeader><CardContent className="space-y-4">{visible&&record?<><p className="text-xs text-muted-foreground">{record.record?'Recorded revision '+record.record.revision:'No preference has been recorded. Choose your preferences below.'}</p>{([['loanAlerts','Loan updates'],['agentAlerts','Agent performance updates'],['systemUpdates','Informational system updates']] as const).map(([k,label])=><div className="flex items-center justify-between gap-3" key={k}><Label>{label}</Label><Switch aria-label={label} checked={terms[k]==='on'} disabled={busy} onCheckedChange={v=>setTerms(t=>({...t,[k]:v?'on':'off'}))}/></div>)}<Button disabled={busy} onClick={()=>void load(true)}>Record preferences</Button></>:<p className="text-sm text-muted-foreground">Load the recorded profile first.</p>}</CardContent></Card>
+ <Card><CardHeader><CardTitle>System configuration</CardTitle><CardDescription>Maintenance access policy is managed by the authorized deployment operator. No browser-only maintenance switch or simulated session termination.</CardDescription></CardHeader></Card></div>;
 }
 
 // =============================================
