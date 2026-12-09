@@ -92,6 +92,11 @@ export class LoansController {
     return this.loans.repayWallet(id,user as never,dto);
   }
 
+  @Post(':id/payoff-wallet')
+  @HttpCode(HttpStatus.OK) @Header('Cache-Control','no-store') @Roles('customer')
+  @ApiOperation({summary:'Settle the entire current contractual balance from own internal wallet; no rebate or extra fee'})
+  payoff(@CurrentUser() user:JwtPayload,@Param('id') id:string,@Body() dto:RepayLoanDto){return this.loans.repayWallet(id,user,dto,true);}
+
   @Post(':id/advance')
   @HttpCode(HttpStatus.OK)
   @Roles('loan_officer')

@@ -423,7 +423,16 @@ check('65c PRINCIPAL-SENSITIVITY-NO-POSTING',s==200 and r['authorization']=='not
 s,_=call('POST','/loans/impairment-preview',ama_token,terms)
 check('65d SENSITIVITY-CUSTOMER-DENIED',s==403)
 
-s,r=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,{'amount':354.99,'requestId':str(uuid4())})
+payoff_path=f'/loans/{loan_id}/payoff-wallet'
+payoff_before=main_balance_for(ama_token)
+s,_=call('POST',payoff_path,ama_token,{'amount':354.98,'requestId':str(uuid4())})
+check('18e2 PAYOFF-PARTIAL-DENIED',s==409 and main_balance_for(ama_token)==payoff_before)
+s,_=call('POST',payoff_path,ama_token,request)
+check('18e3 PAYOFF-PRIOR-PARTIAL-DENIED',s==400 and main_balance_for(ama_token)==payoff_before)
+s,_=call('POST',payoff_path,kt,{'amount':354.99,'requestId':str(uuid4())})
+check('18e4 FOREIGN-PAYOFF-DENIED',s==404)
+payoff_request={'amount':354.99,'requestId':str(uuid4())}
+s,r=call('POST',payoff_path,ama_token,payoff_request)
 final_receipt=r.get('receipt',{})
 check('18f FINAL-SETTLEMENT',s==200 and final_receipt.get('remainingP')==0 and final_receipt.get('principalP',0)+receipt.get('principalP',0)==50000 and final_receipt.get('interestP',0)+receipt.get('interestP',0)==2500 and main_balance_for(ama_token)==before-52500)
 s,ls=call('GET','/loans',ama_token)
