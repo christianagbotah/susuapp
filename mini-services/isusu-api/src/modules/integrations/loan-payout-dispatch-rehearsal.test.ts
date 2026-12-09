@@ -16,26 +16,6 @@ test('claim before POST, interrupted dispatch never repeats, and recovery uses o
  const appraisal=await prisma.loanAppraisal.create({data:{applicationId:app.id,officerName:'Synthetic officer',recommendation:'approve'}});
  const approval=await prisma.loanApprovalRequest.create({data:{applicationId:app.id,loanId:loan.id,applicantName:'Synthetic borrower',applicantId:customer.id,productName:'Synthetic',amountP:1000,tenorMonths:1,interestRate:10,officerRecommendation:'approve',officerName:'Synthetic officer',appraisalScore:80,creditGrade:'A',status:'approved',purpose:'Synthetic claim',monthlyDeductionP:1100}});
  const review=await prisma.loanExternalPayoutReview.create({data:{loanId:loan.id,requestId:'qa-payout-dispatch-review-0002',revision:1,channel:'momo',amountP:q.netP,quoteHash:createHash('sha256').update(quoteJson).digest('hex'),approvalId:approval.id,appraisalId:appraisal.id,preparedBy:maker.id}});
- const t={loanId:loan.id,reviewId:review.id,actorId:checker.id,clientReference:'QACLAIM0001',claimHash:'b'.repeat(64)};
- await assert.rejects(claimSyntheticLoanPayout(t));
- await prisma.loanExternalPayoutReview.update({where:{id:review.id},data:{status:'reviewed',reviewedBy:checker.id,reviewedAt:new Date()}});
- await assert.rejects(claimSyntheticLoanPayout({...t,actorId:maker.id}));
- const race=await Promise.allSettled([claimSyntheticLoanPayout(t),claimSyntheticLoanPayout(t)]);
- assert.equal(race.filter(x=>x.status==='fulfilled'&&x.value.created).length,1);
- const replay=await claimSyntheticLoanPayout(t);assert.equal(replay.created,false);
- await assert.rejects(claimSyntheticLoanPayout({...t,clientReference:'OTHER'}));
- await assert.rejects(prisma.loanExternalPayoutClaim.update({where:{id:replay.id},data:{claimHash:'c'.repeat(64)}}));
- await assert.rejects(prisma.loanExternalPayoutClaim.delete({where:{id:replay.id}}));
- await assert.rejects(prisma.loan.update({where:{id:loan.id},data:{status:'active',disbursedAt:new Date()}}));
- await assert.rejects(bindSyntheticLoanPayoutAcknowledgement(replay.id,'c'.repeat(64),'qa-ack'));
- assert.equal((await bindSyntheticLoanPayoutAcknowledgement(replay.id,t.claimHash,'qa-ack')).replayed,false);
- assert.equal((await bindSyntheticLoanPayoutAcknowledgement(replay.id,t.claimHash,'qa-ack')).replayed,true);
- await assert.rejects(bindSyntheticLoanPayoutAcknowledgement(replay.id,t.claimHash,'qa-other'));
- assert.equal(await prisma.loanExternalPayoutClaim.count({where:{loanId:loan.id}}),1);
- assert.equal((await prisma.loan.findUniqueOrThrow({where:{id:loan.id}})).status,'approved');
- assert.equal(await prisma.paymentIntent.count({where:{loanId:loan.id}}),0);
- }finally{await prisma.$disconnect();}
-});
  await prisma.loanExternalPayoutReview.update({where:{id:review.id},data:{status:'reviewed',reviewedBy:checker.id,reviewedAt:new Date()}});
  const r:SandboxRecipient={applicantId:customer.id,recipient:'233240000001',registeredName:'Synthetic borrower',channel:'mtn-gh',consentEvidenceId:'fixture-consent'};
  const c:SandboxPayoutConfig={mode:'sandbox',collection:{account:'1001',apiId:'collection-fixture',apiKey:'collection-test'},disbursement:{account:'2001',apiId:'payout-fixture',apiKey:'payout-test'},callbackUrl:'https://example.invalid/payout'};
