@@ -22,6 +22,7 @@ export async function readVerifiedRepaymentHistory(tx:Tx,l:HistoryLoan,now:Date,
   verifyRepaymentPostings(l.id,l.applicantId,batch,js,ts,0);journals.push(...js);transactions.push(...ts);
   const rr=await tx.journalEntry.findMany({where:{source:{in:jr.map(r=>'reversal:'+r)}},take:batch.length+1,select:{entryNo:true,source:true,postedByUserId:true,lines:{take:4,select:{account:true,debitP:true,creditP:true}}}});
   if(rr.length!==batch.filter(r=>byReceipt.has(r.id)).length)throw Error('Unlinked reversal journal');mirrors.push(...rr);
+  const credits=await tx.txn.count({where:{reference:{in:refs.map(ref=>'REV-'+ref)}}});if(credits!==rr.length)throw Error('Unlinked reversal transaction');
  }
  for(const batch of chunks(links)){
   const reviews=await tx.loanRepaymentCorrectionReview.findMany({where:{id:{in:batch.map(c=>c.reviewId)}}});
