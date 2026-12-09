@@ -75,7 +75,7 @@ export class LoansService {
       if(rows.length>100)throw new ConflictException('Resolution history exceeds supported limit');
       let source:Awaited<ReturnType<LoansService['loanResolutionSource']>>|null=null;
       try{source=await this.loanResolutionSource(tx,loanId);}catch(e){if(!(e instanceof BadRequestException))throw e;}
-      return {scope:'loan_resolution_review_only',authorization:'not_authorized',loanId,loanStatus:l.status,source:source?{sourceHash:source.sourceHash,principalP:source.principalP,interestP:source.interestP,daysPastDue:source.daysPastDue,writeOffEligible:source.writeOffEligible}:null,rows:rows.map(({preparedBy,reviewedBy,quoteHash,postingHash,totalPaidP,...r})=>({...r,sourceCurrent:source?.sourceHash===r.sourceHash,independentReview:!!reviewedBy&&reviewedBy!==preparedBy}))};
+      return {scope:'loan_resolution_review_only',authorization:'not_authorized',loanId,loanStatus:l.status,source:source?{sourceHash:source.sourceHash,principalP:source.principalP,interestP:source.interestP,daysPastDue:source.daysPastDue,writeOffEligible:source.writeOffEligible}:null,rows:rows.map(({preparedBy,reviewedBy,quoteHash,postingHash,totalPaidP,...r})=>({...r,sourceCurrent:!!source&&(()=>{try{return Object.entries(resolutionTerms(source,r.kind as ResolutionKind,r.recoveryP)).every(([k,v])=>(Object.assign({},r,{preparedBy,reviewedBy,quoteHash,postingHash,totalPaidP}) as Record<string,unknown>)[k]===v);}catch{return false;}})(),independentReview:!!reviewedBy&&reviewedBy!==preparedBy}))};
     });
   }
   async prepareLoanResolution(loanId:string,u:JwtPayload,dto:{requestId:string;kind:ResolutionKind;recoveryP:number;sourceHash:string;note:string}){

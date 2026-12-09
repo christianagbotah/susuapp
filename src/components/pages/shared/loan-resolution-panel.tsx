@@ -1,0 +1,45 @@
+'use client';
+import {useState,useRef,useEffect} from 'react';
+import {apiFetch,getApiToken} from '@/lib/api-client';
+import {repaymentAmount} from '@/lib/repayment-recovery';
+import {validateResolutionReport,confirmResolutionAction,type ResolutionKind,type ResolutionAction,type ResolutionReport} from '@/lib/loan-resolution-review';
+import {Card,CardHeader,CardTitle,CardDescription,CardContent} from '@/components/ui/card';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+import {Badge} from '@/components/ui/badge';
+import {Select,SelectTrigger,SelectContent,SelectValue,SelectItem} from '@/components/ui/select';
+const money=(p:number)=>'₵'+(p/100).toFixed(2);
+export function LoanResolutionPanel({role}:{role:'admin'|'accountant'}){
+ const [typed,setTyped]=useState(''),[loan,setLoan]=useState('');
+ return <Card><CardHeader><CardTitle className="text-base">Loan resolution review</CardTitle><CardDescription>Prepare and independently review negotiated recovery and eligible defaulted-loan write-off proposals. No debt forgiveness, customer debit, accounting posting or change to contractual repayments is authorized.</CardDescription></CardHeader><CardContent className="space-y-3"><form className="space-y-2" onSubmit={e=>{e.preventDefault();if(/^[A-Za-z0-9_-]{1,100}$/.test(typed.trim()))setLoan(typed.trim());}}><label className="block text-sm">Loan record ID<Input value={typed} maxLength={100} onChange={e=>setTyped(e.target.value)} required/></label><Button variant="outline" type="submit">Open resolution review</Button></form>{loan&&<ResolutionWorkbench key={role+':'+loan} role={role} loan={loan}/>}</CardContent></Card>;
+}
+function ResolutionWorkbench({role,loan}:{role:'admin'|'accountant';loan:string}){
+ const [report,setReport]=useState<ResolutionReport|null>(null),[kind,setKind]=useState<ResolutionKind>('negotiated_settlement'),[recovery,setRecovery]=useState(''),[note,setNote]=useState(''),[selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const session=useRef<string|null>(null),epoch=useRef(0),lock=useRef(false),key=useRef<{token:string;terms:string;id:string}|null>(null);
+ const route='/api/v1/loans/'+encodeURIComponent(loan)+'/resolution-reviews';
+ useEffect(()=>{const changed=()=>{if(session.current!==getApiToken()){++epoch.current;session.current=null;key.current=null;setReport(null);setNote('');setSelected('');setRecovery('');setBusy(false);setNotice('Session changed. Refresh the review records.');}};window.addEventListener('storage',changed);return()=>{++epoch.current;window.removeEventListener('storage',changed);};},[]);
+ async function run(action?:ResolutionAction){
+  if(lock.current)return;const token=getApiToken();if(!token||action&&token!==session.current){setReport(null);setNotice('Refresh this loan for the current session.');return;}
+  lock.current=true;const request=++epoch.current;session.current=token;setBusy(true);setReport(null);setNotice('');
+  const current=()=>epoch.current===request&&getApiToken()===token;
+  try{const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};let result:{id:string;status:string;authorization:string}|undefined;
+   if(action){const body=action.kind==='prepare'?{requestId:action.requestId,kind:action.resolution,recoveryP:action.recoveryP,sourceHash:action.sourceHash,note:action.note}:{decision:action.decision,note:action.note};result=await apiFetch(action.kind==='prepare'?route:route+'/'+encodeURIComponent(action.id)+'/decision',{method:'POST',headers,body:JSON.stringify(body)});if(!current())return;}
+   const data=validateResolutionReport(await apiFetch<ResolutionReport>(route,{headers}),loan);if(!current())return;
+   if(action){if(!result)throw Error();confirmResolutionAction(data,action,result);setNotice('Review evidence recorded. No debt or funds changed.');key.current=null;setNote('');setRecovery('');setSelected('');}
+   setReport(data);
+  }catch{if(current())setNotice(action?'Outcome not confirmed. Refresh and retry only the original terms.':'Loan resolution evidence unavailable.');}
+  finally{lock.current=false;if(epoch.current===request)setBusy(false);}
+ }
+ const visible=report&&session.current===getApiToken()?report:null,s=visible?.source,latest=visible?.rows[0],chosen=visible?.rows.find(r=>r.id===selected&&r.status==='pending');
+ const recoveryP=kind==='write_off'?0:repaymentAmount(recovery);
+ const canPrepare=!!s&&(!latest||latest.status==='rejected'||latest.status==='reviewed'&&latest.sourceHash!==s.sourceHash)&&visible!.rows.length<100;
+ const valid=!!s&&recoveryP!==null&&recoveryP<s.principalP+s.interestP&&(kind!=='write_off'||s.writeOffEligible)&&note.trim().length>=10;
+ function prepare(){const token=getApiToken();if(!token||!s||!canPrepare||!valid||recoveryP===null)return;try{const revision=(latest?.revision??0)+1,terms=JSON.stringify([kind,recoveryP,s.sourceHash,note.trim(),revision]);if(key.current?.token!==token||key.current.terms!==terms)key.current={token,terms,id:crypto.randomUUID()};void run({kind:'prepare',requestId:key.current.id,resolution:kind,recoveryP,sourceHash:s.sourceHash,note:note.trim(),revision});}catch{setNotice('Secure request identifier unavailable.');}}
+ return <div className="space-y-3"><p className="text-xs break-all text-muted-foreground">Loan ID: {loan}</p><Button variant="outline" disabled={busy} onClick={()=>void run()}>{busy?'Checking evidence…':'Refresh loan resolution evidence'}</Button>{notice&&<p role="status" className="text-sm break-words">{notice}</p>}
+ {visible&&<><p className="text-sm">Recorded loan status: {visible.loanStatus}</p>{s?<div className="grid gap-2 sm:grid-cols-2"><div className="rounded border p-3"><p className="text-xs text-muted-foreground">Outstanding principal</p><strong>{money(s.principalP)}</strong></div><div className="rounded border p-3"><p className="text-xs text-muted-foreground">Contractual interest outstanding</p><strong>{money(s.interestP)}</strong></div><p className="text-xs text-muted-foreground sm:col-span-2">{s.daysPastDue} days past due · {s.writeOffEligible?'Defaulted loan eligible for proposal review':'Not eligible for write-off review'}</p></div>:<p className="text-sm text-muted-foreground">No current reconciled outstanding contract. Historical records only.</p>}
+ {role==='admin'&&canPrepare&&<div className="space-y-2 rounded border p-3"><label className="block text-sm">Proposed resolution</label><Select value={kind} disabled={busy} onValueChange={v=>setKind(v as ResolutionKind)}><SelectTrigger aria-label="Proposed resolution"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="negotiated_settlement">Negotiated recovery</SelectItem><SelectItem value="write_off" disabled={!s?.writeOffEligible}>Write-off proposal</SelectItem></SelectContent></Select>{kind==='negotiated_settlement'&&<label className="block text-sm">Proposed recovery (GHS)<Input value={recovery} inputMode="decimal" disabled={busy} onChange={e=>setRecovery(e.target.value)}/></label>}<label className="block text-sm">Substantive rationale<Input value={note} maxLength={500} disabled={busy} onChange={e=>setNote(e.target.value)}/></label><Button disabled={busy||!valid} onClick={prepare}>Record resolution proposal</Button></div>}
+ {!visible.rows.length&&<p className="text-sm text-muted-foreground">No recorded resolution reviews.</p>}
+ {visible.rows.map(r=><section key={r.id} className="rounded border p-3 space-y-2 break-words"><div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{r.kind==='write_off'?'Write-off proposal':'Negotiated recovery'} · Revision {r.revision}</strong><Badge variant="outline">{r.status}</Badge></div><p className="text-sm">Proposed recovery: {money(r.recoveryP)}</p><p className="text-sm">Principal not recovered: {money(r.principalConcessionP)} · Contractual interest concession: {money(r.interestConcessionP)}</p><p className="text-xs text-muted-foreground">{r.sourceCurrent?'Current source':'Historical or stale source'} · {new Date(r.createdAt).toLocaleString()}</p><p className="text-sm">{r.preparationNote}</p>{r.reviewNote&&<p className="text-sm">{r.reviewNote}</p>}{role==='accountant'&&r.status==='pending'&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>{setSelected(r.id);setNote('');}}>Select resolution for review</Button>}</section>)}
+ {role==='accountant'&&chosen&&<div className="rounded border p-3 space-y-2"><label className="block text-sm">Independent review note<Input value={note} maxLength={500} disabled={busy} onChange={e=>setNote(e.target.value)}/></label><div className="flex flex-wrap gap-2"><Button disabled={busy||!chosen.sourceCurrent||note.trim().length<10} onClick={()=>void run({kind:'decision',id:chosen.id,decision:'reviewed',note:note.trim()})}>Record reviewed</Button><Button variant="outline" disabled={busy||note.trim().length<10} onClick={()=>void run({kind:'decision',id:chosen.id,decision:'rejected',note:note.trim()})}>Reject proposal</Button></div></div>}
+ </>}</div>;
+}

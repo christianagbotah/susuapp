@@ -1,4 +1,5 @@
 'use client';
+import {LoanResolutionPanel} from '@/components/pages/shared/loan-resolution-panel';
 import {LoanPortfolioMonitor} from '@/components/pages/shared/loan-portfolio-monitor';
 import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
 import {SusuCycleReview} from './susu-cycle-review';
@@ -51,6 +52,7 @@ export function AccountantDashboard() {
   return (
     <div className="space-y-6">
       <LoanPortfolioMonitor allowScenario/>
+      <LoanResolutionPanel role="accountant"/>
       <PayrollRunReview role="accountant"/>
       <AccountCatalogReview role="accountant"/>
       <AccountingPeriodClose role="accountant"/>
