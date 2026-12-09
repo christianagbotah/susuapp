@@ -12,7 +12,7 @@ const roots:Readonly<Record<string,SoftwareFeature>>=Object.freeze({
  transactions:'core_savings',susu:'rotating_susu',loans:'loans',
  'cash-collections':'field_agents','cash-custody-evidence':'field_agents','cash-intake-reconciliation':'field_agents',
  'integrations/hubtel':'audit_security',
- 'accounting/catalog':'advanced_accounting','accounting/opening-balances':'advanced_accounting',
+ 'accounting/manual-corrections':'advanced_accounting','accounting/catalog':'advanced_accounting','accounting/opening-balances':'advanced_accounting',
  'accounting/periods':'advanced_accounting','journal/cash-flow-evidence':'advanced_accounting',
  'journal/portfolio-reconciliation':'advanced_accounting','journal/source-reconciliation':'advanced_accounting',
  'journal/statement-evidence':'advanced_accounting','journal/year-end-evidence':'advanced_accounting',

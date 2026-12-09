@@ -978,3 +978,22 @@ model AdminNotificationPreference {
  updatedAt DateTime @updatedAt
  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
 }
+
+model ManualJournalCorrection {
+  id String @id @default(cuid())
+  entryNo String
+  requestId String @unique
+  revision Int
+  snapshotJson String
+  snapshotHash String
+  catalogReviewId String
+  preparedBy String
+  preparationNote String
+  status String @default("draft")
+  reviewedBy String?
+  reviewedAt DateTime?
+  reviewNote String?
+  postedEntryNo String? @unique
+  createdAt DateTime @default(now())
+  @@unique([entryNo,revision])
+}

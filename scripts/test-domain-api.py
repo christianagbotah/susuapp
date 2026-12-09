@@ -1028,6 +1028,34 @@ s,r=call('GET',period_api,kwesi_token)
 check('52h CLOSURE-EVIDENCE',s==200 and any(x['id']==cutoff_id and x['status']=='closed' and x['preparedBy']!=x['reviewedBy'] for x in r['records']))
 s,r=call('POST','/journal',kwesi_token,{'memo':'Synthetic open-period correction','lines':[{'account':'1010 Cash on Hand — Teller Chest','debit':1,'credit':0},{'account':'2010 Member Savings Deposits (Susu)','debit':0,'credit':1}]})
 check('52i CURRENT-PERIOD-POSTING-ALLOWED',s==201)
+# Independently approved source-linked manual correction: eligible non-control accounts only.
+from uuid import uuid4
+mc='/accounting/manual-corrections'
+s,original=call('POST','/journal',kwesi_token,{'memo':'Synthetic equipment correction source','lines':[{'account':'1050 Fixed Assets — Equipment','debit':12.34,'credit':0},{'account':'3010 Retained Earnings','debit':0,'credit':12.34}]})
+check('52j CORRECTION-SOURCE',s==201)
+terms={'entryNo':original['entryNo'],'requestId':str(uuid4()),'note':'Synthetic equipment reversal proposal'}
+s,_=call('POST',mc,ama_token,terms)
+check('52k CORRECTION-CUSTOMER-DENIED',s==403)
+s,p=call('POST',mc,daniel_token,terms)
+check('52l CORRECTION-PREPARED',s==201 and p['record']['status']=='draft' and p['record']['postedEntryNo'] is None)
+correction_id=p['record']['id']
+s,p=call('POST',mc,daniel_token,terms)
+check('52m CORRECTION-PREPARE-REPLAY',s==201 and p['replayed'] and p['record']['id']==correction_id)
+s,_=call('POST',mc+'/'+correction_id+'/decision',daniel_token,{'decision':'post','note':'Synthetic self approval'})
+check('52n CORRECTION-MAKER-DENIED',s==403)
+decision={'decision':'post','note':'Synthetic independent equipment correction'}
+s,p=call('POST',mc+'/'+correction_id+'/decision',kwesi_token,decision)
+check('52o CORRECTION-POSTED',s==200 and p['record']['status']=='posted' and p['record']['postedEntryNo']=='JV-R-'+original['entryNo'])
+s,p=call('POST',mc+'/'+correction_id+'/decision',kwesi_token,decision)
+check('52p CORRECTION-POST-REPLAY',s==200 and p['replayed'])
+s,j=call('GET','/journal?limit=200',kwesi_token)
+mirrors=[e for e in j if e['source']=='reversal:'+original['entryNo']]
+check('52q CORRECTION-MIRROR-ONCE',s==200 and len(mirrors)==1 and sorted((l['account'],l['credit'],l['debit']) for l in mirrors[0]['lines'])==sorted((l['account'],l['debit'],l['credit']) for l in original['lines']))
+s,_=call('POST',mc,daniel_token,{**terms,'requestId':str(uuid4())})
+check('52r CORRECTION-DUPLICATE-DENIED',s==409)
+s,_=call('POST',mc,daniel_token,{**terms,'entryNo':r['entryNo'],'requestId':str(uuid4())})
+check('52s CORRECTION-CONTROL-ACCOUNT-DENIED',s==400)
+
 
 # Individual savings: own wallet, exact conservation, same-request idempotency and journal proof.
 from uuid import uuid4
