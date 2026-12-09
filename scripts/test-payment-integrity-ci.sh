@@ -44,7 +44,7 @@ DO $$ BEGIN
   BEGIN UPDATE "PaymentIntent" SET status='processing' WHERE id='qa-payment-intent'; RAISE EXCEPTION 'Successful payment status regression permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN UPDATE "PaymentIntent" SET "providerReference"='hubtel-tx-replaced' WHERE id='qa-payment-intent'; RAISE EXCEPTION 'Payment provider reference replacement permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN DELETE FROM "PaymentIntent" WHERE id='qa-payment-intent'; RAISE EXCEPTION 'Payment intent deletion permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
-  BEGIN TRUNCATE "PaymentIntent", "PaymentProviderEvent", "PaymentSettlement", "PaymentRefundReview", "PaystackCallbackEvidence"; RAISE EXCEPTION 'Payment intent truncation permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN TRUNCATE "PaymentIntent", "PaymentProviderEvent", "PaymentSettlement", "PaymentRefundReview", "PaystackCallbackEvidence", "PaymentRefundSettlement"; RAISE EXCEPTION 'Payment intent truncation permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN TRUNCATE "PaystackCallbackEvidence"; RAISE EXCEPTION 'Callback evidence truncation permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN INSERT INTO "PaystackCallbackEvidence"(id,"paymentIntentId","clientReference","amountP",currency,"payloadHash") VALUES('qa-foreign-callback','qa-payment-pending','ISUPAYQA000002',2000,'GHS',repeat('a',64)); RAISE EXCEPTION 'Hubtel intent accepted Paystack evidence'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN UPDATE "PaymentProviderEvent" SET "payloadHash"=repeat('e',64) WHERE id='qa-payment-event'; RAISE EXCEPTION 'Provider event payload rewrite permitted'; EXCEPTION WHEN check_violation THEN NULL; END;
@@ -141,7 +141,7 @@ DO $$ BEGIN
   IF NOT EXISTS(SELECT 1 FROM "PaymentRefundReview" WHERE id='qa-refund-partial' AND status='reviewed') THEN RAISE EXCEPTION 'Independent review missing'; END IF;
   BEGIN UPDATE "PaymentRefundReview" SET "amountP"=1 WHERE id='qa-refund-partial'; RAISE EXCEPTION 'Review amount rewrite accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN DELETE FROM "PaymentRefundReview" WHERE id='qa-refund-partial'; RAISE EXCEPTION 'Refund history deletion accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
-  BEGIN TRUNCATE "PaymentRefundReview"; RAISE EXCEPTION 'Refund history truncation accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN TRUNCATE "PaymentRefundReview", "PaymentRefundSettlement"; RAISE EXCEPTION 'Refund history truncation accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN
     INSERT INTO "PaymentRefundReview"(id,"paymentIntentId","requestId","amountP","reasonCode","preparedBy")
       SELECT 'qa-refund-unsettled','qa-payment-pending','qa-refund-review-0003',100,'customer_request',id FROM "User" WHERE role='admin' ORDER BY id LIMIT 1;
