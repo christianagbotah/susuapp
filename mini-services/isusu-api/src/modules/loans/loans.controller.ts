@@ -7,7 +7,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LoansService } from './loans.service';
 import {
-  ExternalPayoutPrepareDto, ExternalPayoutDecisionDto, ImpairmentPreviewDto, AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
+  LoanResolutionPrepareDto,LoanResolutionDecisionDto,ExternalPayoutPrepareDto, ExternalPayoutDecisionDto, ImpairmentPreviewDto, AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
 } from './dto/loan.dto';
 
 @ApiTags('Loans')
@@ -65,6 +65,13 @@ export class LoansController {
     return this.loans.review(id, user as never, dto);
   }
 
+
+  @Get(':id/resolution-reviews') @Header('Cache-Control','no-store') @Roles('admin','accountant')
+  resolutionReviews(@Param('id') id:string){return this.loans.loanResolutionReviews(id);}
+  @Post(':id/resolution-reviews') @Header('Cache-Control','no-store') @Roles('admin')
+  prepareResolution(@Param('id') id:string,@CurrentUser() u:JwtPayload,@Body() dto:LoanResolutionPrepareDto){return this.loans.prepareLoanResolution(id,u,dto);}
+  @Post(':id/resolution-reviews/:reviewId/decision') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('accountant')
+  decideResolution(@Param('id') id:string,@Param('reviewId') reviewId:string,@CurrentUser() u:JwtPayload,@Body() dto:LoanResolutionDecisionDto){return this.loans.decideLoanResolution(id,reviewId,u,dto);}
 
   @Get(':id/external-payout-reviews') @Header('Cache-Control','no-store') @Roles('admin','accountant')
   externalPayoutReviews(@Param('id') id:string){return this.loans.externalPayoutReviews(id);}

@@ -1013,3 +1013,31 @@ model WalletWithdrawalReview {
  @@unique([userId,requestId])
  @@index([userId,createdAt])
 }
+
+model LoanResolutionReview {
+ id String @id @default(cuid())
+ loanId String
+ requestId String @unique
+ revision Int
+ kind String
+ recoveryP Int
+ principalP Int
+ interestP Int
+ principalRecoveryP Int
+ interestRecoveryP Int
+ principalConcessionP Int
+ interestConcessionP Int
+ sourceHash String
+ quoteHash String
+ postingHash String
+ loanStatus String
+ totalPaidP Int
+ preparedBy String
+ preparationNote String
+ status String @default("pending")
+ reviewedBy String?
+ reviewedAt DateTime?
+ reviewNote String?
+ createdAt DateTime @default(now())
+ @@unique([loanId,revision])
+}

@@ -137,3 +137,15 @@ export class ExternalPayoutPrepareDto {
 export class ExternalPayoutDecisionDto {
  @IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';
 }
+
+export class LoanResolutionPrepareDto {
+ @IsUUID('4') requestId:string;
+ @IsIn(['negotiated_settlement','write_off']) kind:'negotiated_settlement'|'write_off';
+ @IsInt() @Min(0) @Max(2147483647) recoveryP:number;
+ @Matches(/^[a-f0-9]{64}$/) sourceHash:string;
+ @IsString() @MinLength(10) @MaxLength(500) note:string;
+}
+export class LoanResolutionDecisionDto {
+ @IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';
+ @IsString() @MinLength(10) @MaxLength(500) note:string;
+}
