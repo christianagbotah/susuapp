@@ -42,12 +42,12 @@ test('claim before POST, interrupted dispatch never repeats, and recovery uses o
  const response=(x:unknown)=>new Response(JSON.stringify(x),{headers:{'content-type':'application/json'}});
  const d=await lookupSyntheticPayoutRecipient(r,c,(async()=>response({responseCode:'0000',data:{isRegistered:true,name:r.registeredName,status:'active'}})) as typeof fetch);
  const t:PayoutStatusTerms={mode:'sandbox',provider:'hubtel',purpose:'loan_disbursement',channel:r.channel,loanId:loan.id,reviewId:review.id,quoteHash:review.quoteHash,approvalId:approval.id,appraisalId:appraisal.id,destinationEvidenceId:d.destinationEvidenceId,recipient:r.recipient,clientReference:'QADISPATCH0002',providerReference:null,amountP:q.netP,maxFeeP:20,currency:'GHS'};
- let sends=0,gets=0;
+ let sends=0,gets=0,claimObservedBeforeSend=false;
  const before=await prisma.wallet.findMany({where:{userId:customer.id},orderBy:{id:'asc'}});
  const timeout=(async(_url,init)=>{
   assert.equal(init?.method,'POST');sends++;
   const claim=await prisma.loanExternalPayoutClaim.findUniqueOrThrow({where:{loanId:loan.id}});
-  assert.equal(claim.status,'claimed');assert.equal(claim.clientReference,t.clientReference);
+  claimObservedBeforeSend=claim.status==='claimed'&&claim.clientReference===t.clientReference;
   throw Error('interrupted after dispatch');
  }) as typeof fetch;
  await assert.rejects(rehearseClaimedHubtelPayout({...t,amountP:t.amountP+1},checker.id,r,d,c,timeout));
@@ -55,7 +55,7 @@ test('claim before POST, interrupted dispatch never repeats, and recovery uses o
  assert.equal(sends,0);assert.equal(await prisma.loanExternalPayoutClaim.count({where:{loanId:loan.id}}),0);
  await assert.rejects(recoverClaimedHubtelPayout(t,checker.id,c,timeout));
  const race=await Promise.allSettled([rehearseClaimedHubtelPayout(t,checker.id,r,d,c,timeout),rehearseClaimedHubtelPayout(t,checker.id,r,d,c,timeout)]);
- assert.ok(race.some(x=>x.status==='fulfilled'&&x.value.outcome==='unknown'));assert.equal(sends,1);
+ assert.ok(race.some(x=>x.status==='fulfilled'&&x.value.outcome==='unknown'));assert.equal(sends,1);assert.equal(claimObservedBeforeSend,true);
  assert.equal((await rehearseClaimedHubtelPayout(t,checker.id,r,d,c,timeout)).outcome,'not_dispatched');assert.equal(sends,1);
  const proof={ResponseCode:'success',Data:{TransactionId:'qa-payout-recovered',networkTransactionId:'qa-network',Amount:t.amountP/100,Fees:0.1,ClientReference:t.clientReference,Channel:t.channel,CustomerNumber:t.recipient,transactionStatus:'success'}};
  const get=(async(url,init)=>{gets++;assert.equal(init?.method,'GET');assert.ok(String(url).includes('clientReference='+t.clientReference));return response(proof);}) as typeof fetch;
