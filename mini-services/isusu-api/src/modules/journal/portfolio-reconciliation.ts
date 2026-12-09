@@ -6,7 +6,7 @@ type Line={account:string;debitP:number;creditP:number};
 type Journal={entryNo:string;source:string|null;postedByUserId:string|null;lines:Line[]};
 type Contribution=Parameters<typeof verifiedCollection>[0]&{id:string};
 type Payout={settledAt:Date;id:string;groupId:string;round:number;amountP:number;beneficiaryId:string;authorizedBy:string;transactionRef:string;journalEntryNo:string;draftId:string;draft:{id:string;groupId:string;round:number;amountP:number;beneficiaryId:string;status:string;preparedBy:string;reviewedBy:string|null}};
-type Loan={id:string;applicantId:string;amountP:number;term:number;termUnit:string;status:string;quoteJson:string|null;disbursedAt:Date|null;totalPaidP:number;remainingBalanceP:number;repayments:Parameters<typeof reconcileRepaymentEvidence>[4]};
+type Loan={id:string;applicantId:string;amountP:number;term:number;termUnit:string;status:string;quoteJson:string|null;disbursedAt:Date|null;totalPaidP:number;remainingBalanceP:number;repayments:Parameters<typeof reconcileRepaymentEvidence>[4];effectiveRepayments?:Parameters<typeof reconcileRepaymentEvidence>[4];repaymentHistoryInvalid?:boolean};
 type Audit={entityId:string;actorId:string;detail:string|null};
 const W='2030 Member Wallet Liability',S='2010 Member Savings Deposits (Susu)',L='1040 Loan Portfolio',I='4020 Loan Interest & Fee Income';
 const validP=(p:number)=>Number.isSafeInteger(p)&&p>=0&&p<=2147483647;
@@ -26,11 +26,11 @@ export function portfolioReconciliation(e:{groups:{id:string;contributionFrequen
  for(const n of balances.values())if(n<0)issue('negative_group_obligation');
  const auditByLoan=new Map<string,Audit[]>();for(const a of e.audits){const list=auditByLoan.get(a.entityId)??[];list.push(a);auditByLoan.set(a.entityId,list);}
  for(const r of e.loans){
-  try{if(!['active','defaulted','repaid'].includes(r.status)||!r.disbursedAt||!r.quoteJson||r.disbursedAt>asOf)throw Error();
+  try{if(r.repaymentHistoryInvalid||!['active','defaulted','repaid'].includes(r.status)||!r.disbursedAt||!r.quoteJson||r.disbursedAt>asOf)throw Error();
    const q=JSON.parse(r.quoteJson) as LoanQuote;if(q.principalP!==r.amountP||q.term!==r.term||q.unit!==r.termUnit||!validP(q.feeP)||q.netP!==q.principalP-q.feeP||q.netP<=0)throw Error();
    const audits=auditByLoan.get(r.id)??[];if(audits.length!==1)throw Error();const a=audits[0],d=JSON.parse(a.detail??'null'),ref='LOAN-'+r.id;
    if(!d||d.reference!==ref||d.method!=='wallet'||JSON.stringify(d.quote)!==JSON.stringify(q)||typeof d.journal!=='string'||!claim(ref,d.journal)||!matches(tx.get(ref),r.applicantId,'loan_disbursement',q.netP)||!equalLines(js.get(d.journal),'loan_disbursement',a.actorId,[line(L,q.principalP,0),line(W,0,q.netP),...(q.feeP?[line(I,0,q.feeP)]:[])]))throw Error();
-   const s=reconcileRepaymentEvidence(q,r.disbursedAt,r.totalPaidP,r.remainingBalanceP,r.repayments,asOf);
+   const s=reconcileRepaymentEvidence(q,r.disbursedAt,r.totalPaidP,r.remainingBalanceP,r.effectiveRepayments??r.repayments,asOf);
    for(const p of r.repayments){if(!claim(p.reference,p.journalEntryNo)||!matches(tx.get(p.reference),r.applicantId,'loan_repayment',p.amountP)||!equalLines(js.get(p.journalEntryNo),'loan_repayment',r.applicantId,[line(W,p.amountP,0),...(p.principalP?[line(L,0,p.principalP)]:[]),...(p.interestP?[line(I,0,p.interestP)]:[])]))throw Error();}
    if((r.status==='repaid')!==(s.remainingP===0))throw Error();verifiedLoans++;principalP=add(principalP,s.principalOutstandingP);interestP=add(interestP,s.interestOutstandingP);
   }catch{issue('loan_evidence_unverified');}

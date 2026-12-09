@@ -4,7 +4,7 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { apiFetch,getApiToken } from '@/lib/api-client';
 import {RepaymentReceiptCopy} from './repayment-receipt-copy';
 import type {ReceiptSummary} from '@/lib/repayment-receipt-copy';
-import {verifiedPayoff,pendingRepayments,prepareRepayment,repaymentAmount,confirmedReceipt,clearConfirmedRepayment,type PendingRepayment,type RepaymentReceipt} from '@/lib/repayment-recovery';
+import {verifiedPayoff,pendingRepayments,prepareRepayment,repaymentAmount,confirmedReceipt,confirmedReversal,clearConfirmedRepayment,type RepaymentReversalReceipt,type PendingRepayment,type RepaymentReceipt} from '@/lib/repayment-recovery';
 import { useCustomerStore } from '@/store/app-store';
 import { formatGHS, formatDate, getStatusColor, formatDuration, calculateLoanPayment } from '@/lib/formatters';
 import { loanProducts } from '@/lib/mock-data';
@@ -215,7 +215,7 @@ export function CustomerLoans() {
 
   // ---- Expanded row state ----
   const [expandedLoanId, setExpandedLoanId] = useState<string | null>(null);
-  type Schedule = {loanId:string;status:'available'|'unavailable';reason?:string;asOf?:string;contractualPayoff?:{status:string;amountP:number;principalP:number;interestP:number;rebateP:number;additionalFeeP:number;authorization:string};remainingP?:number;arrearsP?:number;daysPastDue?:number;principalOutstandingP?:number;interestOutstandingP?:number;installments?:{number:number;dueDate:string;amountP:number;paidP:number;remainingP:number;status:string}[];receipts?:ReceiptSummary[]};
+  type Schedule = {loanId:string;status:'available'|'unavailable';reason?:string;asOf?:string;contractualPayoff?:{status:string;amountP:number;principalP:number;interestP:number;rebateP:number;additionalFeeP:number;authorization:string};remainingP?:number;arrearsP?:number;daysPastDue?:number;principalOutstandingP?:number;interestOutstandingP?:number;installments?:{number:number;dueDate:string;amountP:number;paidP:number;remainingP:number;status:string}[];receipts?:ReceiptSummary[];reversedReceipts?:{id:string;reference:string;amountP:number;reversalJournal:string}[]};
   const [scheduleId,setScheduleId]=useState<string|null>(null);
   const [schedule,setSchedule]=useState<Schedule|null>(null);
   const [scheduleError,setScheduleError]=useState(false);
@@ -383,7 +383,12 @@ export function CustomerLoans() {
   async function checkPending(p:PendingRepayment,retry=false){
     if(repayLock.current)return;const token=getApiToken();if(!token||!myLoans.some(l=>l.id===p.loanId&&l.applicantId===user.id))return;repayLock.current=true;setRepaying(true);
     try{
-      const found=await apiFetch<{status:'confirmed'|'not_found';receipt:RepaymentReceipt|null}>(`/api/v1/loans/${encodeURIComponent(p.loanId)}/repayments/${encodeURIComponent(p.requestId)}`,{headers:{Authorization:'Bearer '+token}});
+      const found=await apiFetch<{status:'confirmed'|'not_found'|'reversed';receipt:RepaymentReceipt|null;reversal?:RepaymentReversalReceipt}>(`/api/v1/loans/${encodeURIComponent(p.loanId)}/repayments/${encodeURIComponent(p.requestId)}`,{headers:{Authorization:'Bearer '+token}});
+      if(found.status==='reversed'&&found.receipt&&found.reversal&&confirmedReversal(found.receipt,p,found.reversal)){
+        const [loans,wallets]=await Promise.all([apiFetch<import('@/lib/types').Loan[]>('/api/v1/loans',{headers:{Authorization:'Bearer '+token}}),apiFetch<import('@/lib/types').Wallet[]>('/api/v1/wallets',{headers:{Authorization:'Bearer '+token}})]);
+        if(getApiToken()!==token||useCustomerStore.getState().user.id!==user.id||!Array.isArray(loans)||!loans.some(l=>l.id===p.loanId)||loans.some(l=>l.applicantId!==user.id)||!Array.isArray(wallets)||wallets.some(w=>w.userId!==user.id))throw Error('Balance refresh not confirmed');
+        useCustomerStore.setState(state=>({loanPayments:state.loanPayments.filter(r=>r.id!==found.receipt!.id),myLoans:loans.map(l=>({...state.myLoans.find(old=>old.id===l.id),...l})),wallets:wallets.map(w=>({...state.wallets.find(old=>old.id===w.id),...w}))}));clearConfirmedRepayment(localStorage,p,found.receipt);setFullPayoff(null);setPayDialogLoan(null);toast.warning('Original repayment was reversed. Current balances refreshed; a new payment requires new confirmation.');return;
+      }
       if(found.status==='confirmed'&&found.receipt){await finishRepayment(p,found.receipt,token);setPayDialogLoan(null);return;}
       if(found.status!=='not_found'||found.receipt!==null)throw Error('Unknown receipt status');
       if(getApiToken()!==token||useCustomerStore.getState().user.id!==user.id)throw Error('Session changed');
@@ -1727,6 +1732,7 @@ export function CustomerLoans() {
             {schedule.contractualPayoff?.status==='contractual_balance_only'&&schedule.contractualPayoff.authorization==='not_authorized'&&schedule.contractualPayoff.amountP===schedule.remainingP&&<div className="rounded-lg border p-3 text-sm space-y-1"><h4 className="font-semibold">Full contractual payoff preview</h4><p>Remaining contractual amount: {formatGHS(schedule.contractualPayoff.amountP/100)}</p><p className="text-muted-foreground">No early-settlement rebate or additional fee has been applied. This is not an approved settlement quotation; any negotiated rebate requires independent institutional approval.</p></div>}
             <div className="space-y-2">{schedule.installments?.map(row=><div key={row.number} className="rounded-lg border p-3 min-w-0 space-y-1"><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-medium">Installment {row.number} · {row.dueDate}</span><Badge variant="outline">{row.status}</Badge></div><div className="flex flex-wrap justify-between gap-2 text-sm"><span>Due {formatGHS(row.amountP/100)}</span><span>Paid {formatGHS(row.paidP/100)}</span><span>Balance {formatGHS(row.remainingP/100)}</span></div></div>)}</div>
             <h3 className="font-medium">Confirmed receipts</h3>{schedule.receipts?.length ? schedule.receipts.map(r=><div className="rounded-lg border p-3 min-w-0" key={r.id}><p className="font-medium">{formatGHS(r.amountP/100)} · {r.date.slice(0,10)}</p><p className="text-xs break-all text-muted-foreground">{r.reference}</p><RepaymentReceiptCopy loanId={schedule.loanId} summary={r} owner={user.id} scheduleToken={scheduleToken}/></div>):<p className="text-sm text-muted-foreground">No confirmed repayments yet.</p>}
+            {!!schedule.reversedReceipts?.length&&<div className="space-y-2"><h3 className="font-medium">Reversed repayments (historical)</h3>{schedule.reversedReceipts.map(r=><div key={r.id} className="rounded-lg border p-3"><p>{formatGHS(r.amountP/100)} · Reversed</p><p className="text-xs break-all">Original: {r.reference}</p><p className="text-xs break-all">Reversal journal: {r.reversalJournal}</p></div>)}</div>}
           </div>}
           <DialogFooter><Button variant="outline" onClick={()=>setScheduleId(null)}>Done</Button></DialogFooter>
         </DialogContent>

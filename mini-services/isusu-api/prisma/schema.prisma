@@ -1146,3 +1146,24 @@ model LoanRepaymentCorrectionReview {
  createdAt DateTime @default(now())
  @@unique([loanId,revision])
 }
+
+model LoanRepaymentReversal {
+ id String @id @default(cuid())
+ loanId String
+ receiptId String @unique
+ reviewId String @unique
+ postedBy String
+ postedAt DateTime
+ journalEntryNo String @unique
+ transactionRef String @unique
+ balanceBeforeP Int
+ balanceAfterP Int
+ amountP Int
+ principalP Int
+ interestP Int
+ paidBeforeP Int
+ paidAfterP Int
+ remainingBeforeP Int
+ remainingAfterP Int
+ @@index([loanId,postedAt])
+}
