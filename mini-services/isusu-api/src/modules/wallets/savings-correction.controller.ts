@@ -25,7 +25,7 @@ async function original(tx:Tx,reference:string){
  if(!j||!t||await tx.journalEntry.findFirst({where:{source:'reversal:'+r.journalEntryNo}}))throw new BadRequestException('Original source evidence unavailable');
  const audits=await tx.auditLog.findMany({where:{entityType:'individual_savings_receipt',entityId:r.id,action:j.source??''},take:2});
  if(audits.length!==1||audits[0].actorId!==r.userId||audits[0].actorRole!=='customer')throw new BadRequestException('Original customer audit evidence required');
- try{return {r,...savingsCorrectionSource(r,j,t)};}catch{throw new BadRequestException('Original receipt requires reconciliation');}
+ try{const detail=JSON.parse(audits[0].detail??'null');if(detail?.reference!==r.reference||detail.journalEntryNo!==r.journalEntryNo||detail.amountP!==r.amountP||detail.direction!==r.direction)throw Error('Audit terms mismatch');return {r,...savingsCorrectionSource(r,j,t)};}catch{throw new BadRequestException('Original receipt requires reconciliation');}
 }
 async function audit(tx:Tx,a:{id:string;name:string;role:string},action:string,id:string,detail:string){await tx.auditLog.create({data:{actorId:a.id,actorName:a.name,actorRole:a.role,action,entityType:'savings_correction',entityId:id,detail}});}
 @Controller('wallets/savings-corrections') @UseGuards(JwtAuthGuard,RolesGuard)
@@ -47,7 +47,7 @@ export class SavingsCorrectionController{
  async decide(@CurrentUser() u:JwtPayload,@Param('id') id:string,@Body() dto:DecisionDto){const n=note(dto.note);if(dto.decision==='post'&&!syntheticDirectJournalAllowed(process.env))throw new ForbiddenException('Correction posting requires commercial accounting acceptance; disposable QA only');try{return await prisma.$transaction(async tx=>{
   const a=await actor(tx,u,'accountant'),r=await tx.savingsCorrection.findUnique({where:{id}});if(!r)throw new NotFoundException('Correction not found');if(r.preparedBy===a.id)throw new ForbiddenException('Independent accountant required');
   const status=dto.decision==='post'?'posted':'rejected';
-  if(r.status!=='pending'){if(r.status===status&&r.reviewedBy===a.id&&r.reviewNote===n)return {scope,authorization,record:r,replayed:true};throw new ConflictException('Correction already decided');}
+  if(r.status!=='pending'){if(r.status===status&&r.reviewedBy===a.id&&r.reviewNote===n){if(status==='posted'&&(!r.reversalReceiptId||!await tx.individualSavingsReceipt.findUnique({where:{id:r.reversalReceiptId}})))throw new ConflictException('Correction receipt missing');return {scope,authorization,record:r,replayed:true};}throw new ConflictException('Correction already decided');}
   let reversalReceiptId:string|null=null;
   if(status==='posted'){
    const s=await original(tx,r.reference);if(s.r.id!==r.originalReceiptId||s.r.userId!==r.userId||s.sourceHash!==r.sourceHash||s.direction!==r.direction||s.amountP!==r.amountP)throw new ConflictException('Original evidence changed');

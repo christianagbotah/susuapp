@@ -697,6 +697,8 @@ model IndividualSavingsReceipt {
   reference String @unique
   journalEntryNo String @unique
   createdAt DateTime @default(now())
+  correctionProposals SavingsCorrection[] @relation("SavingsCorrectionOriginal")
+  correctiveMovement SavingsCorrection? @relation("SavingsCorrectionMirror")
   @@unique([userId,requestId])
   @@index([userId,createdAt])
 }
@@ -1060,5 +1062,7 @@ model SavingsCorrection {
  reviewNote String?
  reversalReceiptId String? @unique
  createdAt DateTime @default(now())
+ original IndividualSavingsReceipt @relation("SavingsCorrectionOriginal",fields:[originalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ reversal IndividualSavingsReceipt? @relation("SavingsCorrectionMirror",fields:[reversalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  @@unique([originalReceiptId,revision])
 }

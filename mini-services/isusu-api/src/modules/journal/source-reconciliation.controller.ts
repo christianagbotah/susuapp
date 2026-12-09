@@ -4,6 +4,7 @@ import {prisma} from '../../data/persistence';
 import {JwtAuthGuard} from '../../common/guards/jwt-auth.guard';
 import {RolesGuard} from '../../common/guards/roles.guard';
 import {Roles} from '../../common/decorators/roles.decorator';
+import {savingsCorrectionSource} from '../wallets/savings-correction';
 import {reconcileSources,SOURCES} from './source-reconciliation';
 const LIMIT=2000;
 @Controller('journal/source-reconciliation') @UseGuards(JwtAuthGuard,RolesGuard) @Roles('accountant','admin','compliance_officer')
@@ -22,7 +23,20 @@ export class SourceReconciliationController{
    // Report any reversed operational journal instead of implying that an intact original is still authoritative.
    const reversals=await tx.journalEntry.findMany({where:{source:{startsWith:'reversal:'}},take:4*LIMIT+1,select:{source:true,entryNo:true}});
    if(reversals.length>4*LIMIT)throw Error('Reversal evidence limit');
-   const report=reconcileSources({savings,transfers,cash,repayments,journals,transactions});
+   const corrections=await tx.savingsCorrection.findMany({where:{status:'posted'},take:LIMIT+1});
+   if(corrections.length>LIMIT)throw Error('Correction evidence limit');
+   const audits=await tx.auditLog.findMany({where:{entityType:'savings_correction',action:'savings.correction.posted',entityId:{in:corrections.map(c=>c.id)}},take:LIMIT+1});
+   if(audits.length>LIMIT)throw Error('Correction audit limit');
+   const receipts=new Map(savings.map(r=>[r.id,r])),journalMap=new Map(journals.map(j=>[j.entryNo,j])),txnMap=new Map(transactions.map(t=>[t.reference,t]));
+   const savingsCorrections=corrections.map(c=>{
+    let sourceMatched=false;
+    try{const o=receipts.get(c.originalReceiptId),j=o&&journalMap.get(o.journalEntryNo),t=o&&txnMap.get(o.reference),aa=audits.filter(a=>a.entityId===c.id);
+     const d=aa.length===1?JSON.parse(aa[0].detail??'null'):null;
+     sourceMatched=!!o&&!!j&&!!t&&aa.length===1&&aa[0].actorRole==='accountant'&&aa[0].actorId===c.reviewedBy&&d?.original===c.originalReceiptId&&d?.reversal===c.reversalReceiptId&&savingsCorrectionSource(o,j,t).sourceHash===c.sourceHash;
+    }catch{}
+    return {...c,sourceMatched};
+   });
+   const report=reconcileSources({savings,savingsCorrections,transfers,cash,repayments,journals,transactions});
    const scoped=new Set(journals.map(j=>j.entryNo));const related=reversals.filter(r=>r.source&&scoped.has(r.source.slice('reversal:'.length)));
    const issues=[...report.issues,...related.map(r=>({kind:'journal',reference:r.entryNo,code:'operational_reversal_requires_review'}))].slice(0,200);
    const issueCount=report.issueCount+related.length;

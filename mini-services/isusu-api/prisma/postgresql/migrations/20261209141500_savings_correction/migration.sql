@@ -22,7 +22,7 @@ BEGIN
  SELECT * INTO original FROM "IndividualSavingsReceipt" WHERE id=NEW."originalReceiptId" FOR UPDATE;
  IF NOT FOUND OR original.reference<>NEW.reference OR original."userId"<>NEW."userId" OR original."amountP"<>NEW."amountP" OR original.direction=NEW.direction OR EXISTS(SELECT 1 FROM "SavingsCorrection" WHERE "reversalReceiptId"=original.id) THEN RAISE EXCEPTION 'Exact original receipt required' USING ERRCODE='check_violation'; END IF;
  SELECT * INTO original_j FROM "JournalEntry" WHERE "entryNo"=original."journalEntryNo";
- IF NOT FOUND OR original_j.source IS DISTINCT FROM 'individual_savings_'||original.direction OR original_j."postedByUserId" IS DISTINCT FROM original."userId" OR EXISTS(SELECT 1 FROM "JournalEntry" WHERE source='reversal:'||original."journalEntryNo") OR NOT EXISTS(SELECT 1 FROM "Txn" WHERE reference=original.reference AND "userId"=original."userId" AND "amountP"=original."amountP" AND "balanceAfterP"=original."mainAfterP" AND type=original_j.source AND currency='GHS' AND status='completed') THEN RAISE EXCEPTION 'Original recorded posting required' USING ERRCODE='check_violation'; END IF;
+ IF NOT FOUND OR original_j.source IS DISTINCT FROM 'individual_savings_'||original.direction OR original_j."postedByUserId" IS DISTINCT FROM original."userId" OR EXISTS(SELECT 1 FROM "JournalEntry" WHERE source='reversal:'||original."journalEntryNo") OR (SELECT count(*) FROM "JournalLine" WHERE "entryId"=original_j.id)<>2 OR NOT EXISTS(SELECT 1 FROM "JournalLine" WHERE "entryId"=original_j.id AND account=CASE WHEN original.direction='save' THEN '2030 Member Wallet Liability' ELSE '2010 Member Savings Deposits (Susu)' END AND "debitP"=original."amountP" AND "creditP"=0) OR NOT EXISTS(SELECT 1 FROM "JournalLine" WHERE "entryId"=original_j.id AND account=CASE WHEN original.direction='save' THEN '2010 Member Savings Deposits (Susu)' ELSE '2030 Member Wallet Liability' END AND "debitP"=0 AND "creditP"=original."amountP") OR NOT EXISTS(SELECT 1 FROM "Txn" WHERE reference=original.reference AND "userId"=original."userId" AND "amountP"=original."amountP" AND "balanceAfterP"=original."mainAfterP" AND type=original_j.source AND currency='GHS' AND status='completed') THEN RAISE EXCEPTION 'Original recorded posting required' USING ERRCODE='check_violation'; END IF;
  IF TG_OP='INSERT' THEN
  SELECT * INTO prior FROM "SavingsCorrection" WHERE "originalReceiptId"=original.id ORDER BY revision DESC LIMIT 1;
  IF FOUND THEN IF prior.status<>'rejected' OR NEW.revision<>prior.revision+1 THEN RAISE EXCEPTION 'Invalid correction revision' USING ERRCODE='check_violation'; END IF;
@@ -38,3 +38,32 @@ BEGIN
 END $$;
 CREATE TRIGGER savings_correction_guard BEFORE INSERT OR UPDATE OR DELETE ON "SavingsCorrection" FOR EACH ROW EXECUTE FUNCTION protect_savings_correction();
 CREATE TRIGGER savings_correction_no_truncate BEFORE TRUNCATE ON "SavingsCorrection" FOR EACH STATEMENT EXECUTE FUNCTION protect_savings_correction();
+
+CREATE FUNCTION retain_savings_correction_postings() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+DECLARE affected text[]:=ARRAY[]::text[];
+BEGIN
+ IF TG_OP='TRUNCATE' THEN
+  IF EXISTS(SELECT 1 FROM "SavingsCorrection" WHERE status='posted') THEN RAISE EXCEPTION 'Linked savings correction postings retained' USING ERRCODE='check_violation'; END IF;
+  RETURN NULL;
+ END IF;
+ IF TG_TABLE_NAME='JournalEntry' THEN
+  IF TG_OP<>'INSERT' THEN affected=array_append(affected,OLD."entryNo"); END IF;
+  IF TG_OP<>'DELETE' THEN affected=array_append(affected,NEW."entryNo"); END IF;
+  IF TG_OP<>'DELETE' AND NEW.source LIKE 'reversal:%' THEN affected=array_append(affected,substring(NEW.source from 10)); END IF;
+ ELSIF TG_TABLE_NAME='JournalLine' THEN
+  IF TG_OP<>'INSERT' THEN affected=affected||ARRAY(SELECT "entryNo" FROM "JournalEntry" WHERE id=OLD."entryId"); END IF;
+  IF TG_OP<>'DELETE' THEN affected=affected||ARRAY(SELECT "entryNo" FROM "JournalEntry" WHERE id=NEW."entryId"); END IF;
+ ELSE
+  IF TG_OP<>'INSERT' THEN affected=array_append(affected,OLD.reference); END IF;
+  IF TG_OP<>'DELETE' THEN affected=array_append(affected,NEW.reference); END IF;
+ END IF;
+ IF EXISTS(SELECT 1 FROM "SavingsCorrection" c JOIN "IndividualSavingsReceipt" r ON r.id=c."originalReceiptId" OR r.id=c."reversalReceiptId" WHERE c.status='posted' AND (CASE WHEN TG_TABLE_NAME='Txn' THEN r.reference ELSE r."journalEntryNo" END)=ANY(affected)) THEN RAISE EXCEPTION 'Linked savings correction postings retained' USING ERRCODE='check_violation'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER savings_correction_protect_entry BEFORE INSERT OR UPDATE OR DELETE ON "JournalEntry" FOR EACH ROW EXECUTE FUNCTION retain_savings_correction_postings();
+CREATE TRIGGER savings_correction_protect_line BEFORE INSERT OR UPDATE OR DELETE ON "JournalLine" FOR EACH ROW EXECUTE FUNCTION retain_savings_correction_postings();
+CREATE TRIGGER savings_correction_protect_txn BEFORE UPDATE OR DELETE ON "Txn" FOR EACH ROW EXECUTE FUNCTION retain_savings_correction_postings();
+CREATE TRIGGER savings_correction_protect_entry_truncate BEFORE TRUNCATE ON "JournalEntry" FOR EACH STATEMENT EXECUTE FUNCTION retain_savings_correction_postings();
+CREATE TRIGGER savings_correction_protect_line_truncate BEFORE TRUNCATE ON "JournalLine" FOR EACH STATEMENT EXECUTE FUNCTION retain_savings_correction_postings();
+CREATE TRIGGER savings_correction_protect_txn_truncate BEFORE TRUNCATE ON "Txn" FOR EACH STATEMENT EXECUTE FUNCTION retain_savings_correction_postings();
