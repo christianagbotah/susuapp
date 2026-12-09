@@ -6,11 +6,12 @@ type Journal={entryNo:string;source:string|null;postedByUserId:string|null;lines
 type Transaction={reference:string;userId:string;type:string;amountP:number;currency:string;status:string;balanceAfterP:number};
 type Base={reference:string;journalEntryNo:string|null;amountP:number};
 type Savings=Base&{id?:string;userId:string;direction:string;mainBeforeP:number;mainAfterP:number;savingsBeforeP:number;savingsAfterP:number};
-type Transfer=Base&{senderId:string;recipientId:string;senderBeforeP:number;senderAfterP:number;recipientBeforeP:number;recipientAfterP:number};
+type Transfer=Base&{id?:string;senderId:string;recipientId:string;senderBeforeP:number;senderAfterP:number;recipientBeforeP:number;recipientAfterP:number};
 type Cash=Base&{customerId:string;agentId:string;reviewedBy:string|null;countedP:number|null;state:string};
 type Repayment=Base&{loan:{applicantId:string};principalP:number;interestP:number;balanceAfterP:number;remainingP:number};
 export type SavingsCorrectionLink={id:string;originalReceiptId:string;reversalReceiptId:string|null;userId:string;reference:string;direction:string;amountP:number;preparedBy:string;reviewedBy:string|null;status:string;sourceMatched:boolean};
-export type Evidence={savings:Savings[];savingsCorrections?:SavingsCorrectionLink[];transfers:Transfer[];cash:Cash[];repayments:Repayment[];journals:Journal[];transactions:Transaction[]};
+export type TransferCorrectionLink={id:string;originalReceiptId:string;reversalReceiptId:string|null;senderId:string;recipientId:string;reference:string;amountP:number;preparedBy:string;reviewedBy:string|null;status:string;sourceMatched:boolean};
+export type Evidence={transferCorrections?:TransferCorrectionLink[];savings:Savings[];savingsCorrections?:SavingsCorrectionLink[];transfers:Transfer[];cash:Cash[];repayments:Repayment[];journals:Journal[];transactions:Transaction[]};
 const p=(n:number)=>Number.isSafeInteger(n)&&n>=0&&n<=2147483647;
 const debit=(account:string,amountP:number):Line=>({account,debitP:amountP,creditP:0});
 const credit=(account:string,amountP:number):Line=>({account,debitP:0,creditP:amountP});
@@ -57,7 +58,15 @@ export function reconcileSources(e:Evidence){
   correctionActors.set(m.id!,c.reviewedBy);
  }
  for(const r of e.savings){const save=r.direction==='save',source=save?'individual_savings_save':'individual_savings_release';verify('savings',r,source,correctionActors.get(r.id??'')??r.userId,[debit(save?W:S,r.amountP),credit(save?S:W,r.amountP)],[{reference:r.reference,userId:r.userId,type:source,balanceAfterP:r.mainAfterP}],['save','release'].includes(r.direction)&&[r.mainBeforeP,r.mainAfterP,r.savingsBeforeP,r.savingsAfterP].every(p)&&r.mainAfterP-r.mainBeforeP===(save?-r.amountP:r.amountP)&&r.savingsAfterP-r.savingsBeforeP===(save?r.amountP:-r.amountP));}
- for(const r of e.transfers)verify('transfers',r,'internal_wallet_transfer',r.senderId,[debit(W,r.amountP),credit(W,r.amountP)],[{reference:r.reference,userId:r.senderId,type:'transfer',balanceAfterP:r.senderAfterP},{reference:r.reference+'-C',userId:r.recipientId,type:'internal_transfer_received',balanceAfterP:r.recipientAfterP}],r.senderId!==r.recipientId&&[r.senderBeforeP,r.senderAfterP,r.recipientBeforeP,r.recipientAfterP].every(p)&&r.senderBeforeP-r.senderAfterP===r.amountP&&r.recipientAfterP-r.recipientBeforeP===r.amountP);
+ const transferActors=new Map<string,string>(),byTransferId=new Map(e.transfers.filter(r=>!!r.id).map(r=>[r.id!,r]));
+ const originalTransfers=new Map<string,number>(),mirrorTransfers=new Map<string,number>();
+ for(const c of e.transferCorrections??[]){originalTransfers.set(c.originalReceiptId,(originalTransfers.get(c.originalReceiptId)??0)+1);if(c.reversalReceiptId)mirrorTransfers.set(c.reversalReceiptId,(mirrorTransfers.get(c.reversalReceiptId)??0)+1);}
+ for(const c of e.transferCorrections??[]){
+  const o=byTransferId.get(c.originalReceiptId),m=c.reversalReceiptId?byTransferId.get(c.reversalReceiptId):undefined;
+  if(!o||!m||o.id===m.id||c.status!=='posted'||!c.sourceMatched||!c.preparedBy||!c.reviewedBy||c.reviewedBy===c.preparedBy||originalTransfers.get(c.originalReceiptId)!==1||mirrorTransfers.get(m.id!)!==1||mirrorTransfers.has(o.id!)||originalTransfers.has(m.id!)||o.reference!==c.reference||o.senderId!==c.senderId||o.recipientId!==c.recipientId||m.senderId!==o.recipientId||m.recipientId!==o.senderId||o.senderId===o.recipientId||o.amountP!==c.amountP||m.amountP!==c.amountP){issue('transfers',c.reference,'invalid_transfer_correction_link');continue;}
+  transferActors.set(m.id!,c.reviewedBy);
+ }
+ for(const r of e.transfers)verify('transfers',r,'internal_wallet_transfer',transferActors.get(r.id??'')??r.senderId,[debit(W,r.amountP),credit(W,r.amountP)],[{reference:r.reference,userId:r.senderId,type:'transfer',balanceAfterP:r.senderAfterP},{reference:r.reference+'-C',userId:r.recipientId,type:'internal_transfer_received',balanceAfterP:r.recipientAfterP}],r.senderId!==r.recipientId&&[r.senderBeforeP,r.senderAfterP,r.recipientBeforeP,r.recipientAfterP].every(p)&&r.senderBeforeP-r.senderAfterP===r.amountP&&r.recipientAfterP-r.recipientBeforeP===r.amountP);
  for(const r of e.cash){if(r.state!=='accepted'){unpostedCash++;if(!['pending','exception'].includes(r.state)||!p(r.amountP)||r.amountP<=0||r.journalEntryNo||transactions.has(r.reference))issue('cash',r.reference,'unexpected_unaccepted_posting');continue;}verify('cash',r,'cash_collection_accepted',r.reviewedBy,[debit(C,r.amountP),credit(W,r.amountP)],[{reference:r.reference,userId:r.customerId,type:'deposit'}],!!r.reviewedBy&&r.reviewedBy!==r.agentId&&r.countedP===r.amountP);}
  for(const r of e.repayments)verify('repayments',r,'loan_repayment',r.loan.applicantId,[debit(W,r.amountP),...(r.principalP?[credit(L,r.principalP)]:[]),...(r.interestP?[credit(I,r.interestP)]:[])],[{reference:r.reference,userId:r.loan.applicantId,type:'loan_repayment',balanceAfterP:r.balanceAfterP}],p(r.principalP)&&p(r.interestP)&&p(r.remainingP)&&r.principalP+r.interestP===r.amountP);
  for(const j of e.journals)if(!usedJ.has(j.entryNo))issue('journal',j.entryNo,'unlinked_journal');

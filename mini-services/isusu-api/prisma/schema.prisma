@@ -720,6 +720,8 @@ model InternalTransferReceipt {
   reference String @unique
   journalEntryNo String @unique
   createdAt DateTime @default(now())
+  correctionProposals TransferCorrection[] @relation("TransferCorrectionOriginal")
+  correctiveMovement TransferCorrection? @relation("TransferCorrectionMirror")
   @@unique([senderId,requestId])
   @@index([senderId,createdAt])
   @@index([recipientId,createdAt])
@@ -1064,5 +1066,28 @@ model SavingsCorrection {
  createdAt DateTime @default(now())
  original IndividualSavingsReceipt @relation("SavingsCorrectionOriginal",fields:[originalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  reversal IndividualSavingsReceipt? @relation("SavingsCorrectionMirror",fields:[reversalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([originalReceiptId,revision])
+}
+
+model TransferCorrection {
+ id String @id @default(cuid())
+ originalReceiptId String
+ reference String
+ senderId String
+ recipientId String
+ requestId String @unique
+ revision Int
+ amountP Int
+ sourceHash String
+ preparedBy String
+ preparationNote String
+ status String @default("pending")
+ reviewedBy String?
+ reviewedAt DateTime?
+ reviewNote String?
+ reversalReceiptId String? @unique
+ createdAt DateTime @default(now())
+ original InternalTransferReceipt @relation("TransferCorrectionOriginal",fields:[originalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ reversal InternalTransferReceipt? @relation("TransferCorrectionMirror",fields:[reversalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  @@unique([originalReceiptId,revision])
 }
