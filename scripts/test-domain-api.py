@@ -1261,6 +1261,41 @@ check('55j INTAKE-REVIEW-REPLAY',s==200 and r['replayed'])
 s,_=call('POST',review_path,nana_token,{'decision':'reject','note':'Synthetic invalid change'})
 check('55k INTAKE-FINAL-IMMUTABLE',s==409)
 
+# Linked two-party correction, independently approved in disposable CI only.
+tc_a,tc_k=main_balance_for(ama_token),main_balance_for(kt)
+s,tc_move=call('POST','/transactions/transfer',ama_token,{**transfer,'amount':1.25,'requestId':str(uuid4())})
+check('55t TRANSFER-CORRECTION-ORIGINAL',s==201)
+tc_original=tc_move['receipt']
+tc_path='/transactions/transfer-corrections'
+tc_terms={'reference':tc_original['reference'],'requestId':str(uuid4()),'note':'Synthetic source-linked transfer correction'}
+s,_=call('POST',tc_path,ama_token,tc_terms)
+check('55t2 TRANSFER-CUSTOMER-CORRECTION-DENIED',s==403)
+s,tc=call('POST',tc_path,daniel_token,tc_terms)
+check('55t3 TRANSFER-CORRECTION-PREPARED',s==201 and tc['record']['status']=='pending' and tc['record']['amountP']==125)
+tc_id=tc['record']['id']
+s,tc=call('POST',tc_path,daniel_token,tc_terms)
+check('55t4 TRANSFER-CORRECTION-PREPARE-REPLAY',s==201 and tc['replayed'] and tc['record']['id']==tc_id)
+tc_decision={'decision':'post','note':'Independent synthetic transfer review'}
+s,_=call('POST',tc_path+'/'+tc_id+'/decision',daniel_token,tc_decision)
+check('55t5 TRANSFER-CORRECTION-MAKER-DENIED',s==403)
+s,tc=call('POST',tc_path+'/'+tc_id+'/decision',kwesi_token,tc_decision)
+check('55t6 TRANSFER-CORRECTION-POSTED',s==200 and tc['record']['status']=='posted' and tc['record']['reversalReceiptId'])
+tc_mirror=tc['record']['reversalReceiptId']
+s,tc=call('POST',tc_path+'/'+tc_id+'/decision',kwesi_token,tc_decision)
+check('55t7 TRANSFER-CORRECTION-REPLAY',s==200 and tc['replayed'] and tc['record']['reversalReceiptId']==tc_mirror)
+check('55t8 TRANSFER-CORRECTION-BALANCES',main_balance_for(ama_token)==tc_a and main_balance_for(kt)==tc_k)
+s,tc_history=call('GET','/transactions/internal-transfers',ama_token)
+check('55t9 ORIGINAL-CORRECTED-PRIVATE',s==200 and any(x['id']==tc_original['id'] and x['corrected'] for x in tc_history['receipts']) and not any(x['id']==tc_mirror for x in tc_history['receipts']))
+s,tc_history=call('GET','/transactions/internal-transfers',kt)
+tc_mirrors=[x for x in tc_history['receipts'] if x['id']==tc_mirror]
+check('55t10 RETURN-RECEIPT-PRIVATE',s==200 and len(tc_mirrors)==1 and tc_mirrors[0]['correctionOf']==tc_original['reference'] and not any(k in tc_mirrors[0] for k in ['recipientId','recipientBeforeP','recipientAfterP']))
+s,_=call('POST',tc_path,daniel_token,{**tc_terms,'requestId':str(uuid4())})
+check('55t11 DUPLICATE-TRANSFER-CORRECTION-DENIED',s==409)
+s,_=call('POST',tc_path,daniel_token,{**tc_terms,'requestId':str(uuid4()),'reference':tc_mirrors[0]['reference']})
+check('55t12 TRANSFER-CORRECTION-CHAIN-DENIED',s==400)
+s,tc_rep=call('GET','/journal/source-reconciliation',kwesi_token)
+check('55t13 TRANSFER-CORRECTION-RECONCILES',s==200 and tc_rep['counts']['transfers']['matched']>=3 and not any(x['kind']=='transfers' and x['reference'] in [tc_original['reference'],tc_mirrors[0]['reference']] for x in tc_rep['issues']))
+
 # Source-to-journal integrity: scoped operational receipts, not certified books.
 s,r=call('GET','/journal/source-reconciliation',kwesi_token)
 check('56 SOURCE-RECONCILIATION',s==200 and r['status']=='scoped_source_reconciliation_only' and r['authorization']=='not_authorized' and r['counts']['savings']['matched']>=2 and r['counts']['transfers']['matched']>=1 and r['counts']['cash']['matched']>=1 and r['counts']['repayments']['matched']>=2 and r['unpostedCash']>=1)

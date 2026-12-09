@@ -104,3 +104,15 @@ test('linked savings correction verifies independent actor without pretending cu
  for(const patch of [{sourceMatched:false},{reviewedBy:'maker'},{amountP:126},{originalReceiptId:'mirror'}])assert.ok(reconcileSources({...e,savingsCorrections:[{...c,...patch}]}).issueCount>0);
  assert.ok(reconcileSources({...e,savingsCorrections:[c,{...c,id:'duplicate'}]}).issueCount>0);
 });
+
+test('paired transfer correction validates both original parties, exact opposite receipt and independent actor',()=>{
+ const e=fixture();e.transfers[0].id='original';e.transfers.push({...e.transfers[0],id:'mirror',senderId:'v',recipientId:'u',reference:'TRF-M',journalEntryNo:'JV-M',senderBeforeP:200,senderAfterP:0,recipientBeforeP:675,recipientAfterP:875});
+ e.journals.push(journal('JV-M','internal_wallet_transfer','checker',[[W,200,0],[W,0,200]]));
+ e.transactions.push(txn('TRF-M','v','transfer',200,0),txn('TRF-M-C','u','internal_transfer_received',200,875));
+ const c={id:'c',originalReceiptId:'original',reversalReceiptId:'mirror',senderId:'u',recipientId:'v',reference:'TRF-1',amountP:200,preparedBy:'maker',reviewedBy:'checker',status:'posted',sourceMatched:true};
+ assert.equal(reconcileSources(e).counts.transfers.matched,1);
+ e.transferCorrections=[c];assert.equal(reconcileSources(e).issueCount,0);assert.equal(reconcileSources(e).counts.transfers.matched,2);
+ for(const patch of [{sourceMatched:false},{reviewedBy:'maker'},{amountP:201},{recipientId:'other'},{originalReceiptId:'mirror'}])assert.ok(reconcileSources({...e,transferCorrections:[{...c,...patch}]}).issueCount>0);
+ assert.ok(reconcileSources({...e,transferCorrections:[c,{...c,id:'duplicate'}]}).issueCount>0);
+ e.transactions[e.transactions.length-1].userId='foreign';assert.ok(reconcileSources(e).issueCount>0);
+});

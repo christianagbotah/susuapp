@@ -4,6 +4,7 @@ import {prisma} from '../../data/persistence';
 import {JwtAuthGuard} from '../../common/guards/jwt-auth.guard';
 import {RolesGuard} from '../../common/guards/roles.guard';
 import {Roles} from '../../common/decorators/roles.decorator';
+import {transferCorrectionSource} from '../transactions/transfer-correction';
 import {savingsCorrectionSource} from '../wallets/savings-correction';
 import {reconcileSources,SOURCES} from './source-reconciliation';
 const LIMIT=2000;
@@ -36,7 +37,20 @@ export class SourceReconciliationController{
     }catch{}
     return {...c,sourceMatched};
    });
-   const report=reconcileSources({savings,savingsCorrections,transfers,cash,repayments,journals,transactions});
+   const transferLinks=await tx.transferCorrection.findMany({where:{status:'posted'},take:LIMIT+1});
+   if(transferLinks.length>LIMIT)throw Error('Transfer correction limit');
+   const transferAudits=await tx.auditLog.findMany({where:{entityType:'transfer_correction',action:'transfer.correction.posted',entityId:{in:transferLinks.map(c=>c.id)}},take:LIMIT+1});
+   if(transferAudits.length>LIMIT)throw Error('Transfer correction audit limit');
+   const transferReceipts=new Map(transfers.map(r=>[r.id,r]));
+   const transferCorrections=transferLinks.map(c=>{
+    let sourceMatched=false;
+    try{const o=transferReceipts.get(c.originalReceiptId),j=o&&journalMap.get(o.journalEntryNo),t=o&&txnMap.get(o.reference),credit=o&&txnMap.get(o.reference+'-C'),aa=transferAudits.filter(a=>a.entityId===c.id);
+     const d=aa.length===1?JSON.parse(aa[0].detail??'null'):null;
+     sourceMatched=!!o&&!!j&&!!t&&!!credit&&aa.length===1&&aa[0].actorRole==='accountant'&&aa[0].actorId===c.reviewedBy&&d?.original===c.originalReceiptId&&d?.reversal===c.reversalReceiptId&&transferCorrectionSource(o,j,t,credit).sourceHash===c.sourceHash;
+    }catch{}
+    return {...c,sourceMatched};
+   });
+   const report=reconcileSources({savings,savingsCorrections,transfers,transferCorrections,cash,repayments,journals,transactions});
    const scoped=new Set(journals.map(j=>j.entryNo));const related=reversals.filter(r=>r.source&&scoped.has(r.source.slice('reversal:'.length)));
    const issues=[...report.issues,...related.map(r=>({kind:'journal',reference:r.entryNo,code:'operational_reversal_requires_review'}))].slice(0,200);
    const issueCount=report.issueCount+related.length;

@@ -14,7 +14,7 @@ import {transferCorrectionSource,reverseTransferMovement} from './transfer-corre
 class PrepareDto {@Matches(/^TRF-[A-Za-z0-9-]{1,100}$/) reference:string;@IsUUID('4') requestId:string;@IsString() @MinLength(10) @MaxLength(500) note:string;}
 class DecisionDto {@IsIn(['post','rejected']) decision:'post'|'rejected';@IsString() @MinLength(10) @MaxLength(500) note:string;}
 const opts={isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:3000,timeout:15000};
-const scope='individual_transfer_correction_only',authorization='not_authorized';
+const scope='internal_transfer_correction_only',authorization='not_authorized';
 function fail(e:unknown):never{if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2028','P2004'].includes(e.code))throw new ConflictException('Correction changed; refresh before retrying identical terms');throw e;}
 function note(v:string){const n=v.trim();if(n.length<10)throw new BadRequestException('Substantive rationale required');return n;}
 async function actor(tx:Tx,u:JwtPayload,role:string){const a=await tx.user.findUnique({where:{id:u.sub},select:{id:true,name:true,role:true}});if(!a||a.role!==role)throw new ForbiddenException('Current staff role required');return a;}
