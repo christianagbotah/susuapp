@@ -13,7 +13,7 @@ DECLARE r "PaymentRefundReview"%ROWTYPE; i "PaymentIntent"%ROWTYPE; s "PaymentSe
 BEGIN
  IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Refund settlement evidence retained' USING ERRCODE='check_violation'; END IF;
  SELECT * INTO i FROM "PaymentIntent" WHERE id=NEW."paymentIntentId" FOR UPDATE;
- IF NOT FOUND OR i.mode<>'sandbox' OR i.status<>'success' OR i.provider<>NEW.provider OR i."providerReference" IS NULL OR i."providerReference"=NEW."providerRefundReference" OR i.direction<>'collection' OR i.purpose<>'wallet_deposit' OR i.currency<>'GHS' THEN RAISE EXCEPTION 'Settled sandbox collection required' USING ERRCODE='check_violation'; END IF;
+ IF NOT FOUND OR i.mode<>'sandbox' OR i.status<>'success' OR i.provider<>NEW.provider OR i."providerReference" IS NULL OR i."providerReference"=NEW."providerRefundReference" OR i.direction<>'collection' OR i.purpose<>'wallet_deposit' OR i.currency<>'GHS' OR i."settledAt" IS NULL OR i."settledAt">NEW."createdAt" OR (i.provider='hubtel' AND (NEW."amountP"<>i."amountP" OR NEW."createdAt"-i."settledAt">interval '45 days')) THEN RAISE EXCEPTION 'Settled sandbox collection required' USING ERRCODE='check_violation'; END IF;
  SELECT * INTO r FROM "PaymentRefundReview" WHERE id=NEW."reviewId";
  IF NOT FOUND OR r."paymentIntentId"<>i.id OR r.status<>'reviewed' OR r."reviewedBy" IS DISTINCT FROM NEW."postedBy" OR r."preparedBy"=NEW."postedBy" OR r."amountP"<>NEW."amountP" OR NOT EXISTS(SELECT 1 FROM "User" WHERE id=NEW."postedBy" AND role='accountant') THEN RAISE EXCEPTION 'Exact independently reviewed refund required' USING ERRCODE='check_violation'; END IF;
  SELECT coalesce(sum("amountP"),0) INTO reserved FROM "PaymentRefundSettlement" WHERE "paymentIntentId"=i.id;

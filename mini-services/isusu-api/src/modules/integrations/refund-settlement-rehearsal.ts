@@ -2,21 +2,23 @@ import {Prisma} from '@prisma/client';
 import {prisma,toGhs} from '../../data/persistence';
 import {JournalService} from '../../data/journal.service';
 import {paymentRehearsalAllowed} from './payment-settlement-rehearsal';
-import {projectSyntheticRefundStatus,refundDebit} from './refund-settlement-proof';
+import {projectSyntheticRefundStatus,refundDebit,requireRefundProviderCapacity} from './refund-settlement-proof';
 const opts={isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:3000,timeout:10000};
 // Only accepts explicitly injected synthetic status fixture, never a real provider
 // request or public HTTP callback. No commercial refund or initiation authority.
 export async function rehearseRefundSettlement(reviewId:string,accountantId:string,lookup:(requestId:string)=>Promise<string>){
  if(!paymentRehearsalAllowed(process.env)||typeof lookup!=='function')throw Error('Disposable refund rehearsal required');
  const before=await prisma.paymentRefundReview.findUniqueOrThrow({where:{id:reviewId},include:{paymentIntent:true}});
- const i=before.paymentIntent,terms={reviewId:before.id,requestId:before.requestId,provider:i.provider,mode:i.mode,providerReference:i.providerReference,amountP:before.amountP,currency:i.currency,status:before.status};
+ const i=before.paymentIntent,terms={reviewId:before.id,requestId:before.requestId,provider:i.provider,mode:i.mode,providerReference:i.providerReference,amountP:before.amountP,currency:i.currency,status:before.status,originalAmountP:i.amountP,settledAt:i.settledAt};
  if(before.status!=='reviewed'||before.reviewedBy!==accountantId||before.preparedBy===accountantId||i.mode!=='sandbox'||i.status!=='success'||!i.settledAt||!i.providerReference)throw Error('Independent reviewed settled sandbox collection required');
  const actor=await prisma.user.findUnique({where:{id:accountantId},select:{role:true}});if(actor?.role!=='accountant')throw Error('Accountant required');
+ requireRefundProviderCapacity(i.provider,before.amountP,i.amountP,i.settledAt,new Date());
  const proof=projectSyntheticRefundStatus(terms,await lookup(before.requestId));
  return prisma.$transaction(async tx=>{
   const r=await tx.paymentRefundReview.findUniqueOrThrow({where:{id:reviewId},include:{paymentIntent:{include:{settlement:true}}}}),p=r.paymentIntent,s=p.settlement;
   const a=await tx.user.findUnique({where:{id:accountantId},select:{role:true,name:true}});
   if(a?.role!=='accountant'||r.status!=='reviewed'||r.reviewedBy!==accountantId||r.preparedBy===accountantId||!r.reviewedAt||r.requestId!==before.requestId||r.amountP!==proof.amountP||p.id!==i.id||p.provider!==i.provider||p.mode!=='sandbox'||p.providerReference!==i.providerReference||p.status!=='success'||p.direction!=='collection'||p.purpose!=='wallet_deposit'||p.currency!=='GHS'||p.feeP!==0||p.totalP!==p.amountP||!p.settledAt||!s||s.amountP!==p.amountP||s.totalP!==p.totalP||s.feeP!==0||s.userId!==p.userId||s.walletId!==p.walletId)throw Error('Refund source changed');
+  requireRefundProviderCapacity(p.provider,r.amountP,p.amountP,p.settledAt,new Date());
   const originalTxn=await tx.txn.findUnique({where:{reference:s.txnReference}}),originalJournal=await tx.journalEntry.findUnique({where:{entryNo:s.journalEntryNo},include:{lines:{take:3}}});
   if(!originalTxn||originalTxn.userId!==p.userId||originalTxn.type!=='deposit'||originalTxn.status!=='completed'||originalTxn.currency!=='GHS'||originalTxn.amountP!==p.amountP||!originalJournal||originalJournal.source!=='wallet_deposit:'+p.reference||originalJournal.lines.length!==2||!originalJournal.lines.some(l=>l.account==='1020 Mobile money settlement float'&&l.debitP===p.amountP&&l.creditP===0)||!originalJournal.lines.some(l=>l.account==='2030 Member Wallet Liability'&&l.creditP===p.amountP&&l.debitP===0)||await tx.journalEntry.findFirst({where:{source:'reversal:'+s.journalEntryNo}}))throw Error('Original deposit posting not reconciled');
   const event=await tx.paymentProviderEvent.findFirst({where:{paymentIntentId:p.id,provider:p.provider,clientReference:p.clientReference,providerReference:p.providerReference,providerAmountP:p.totalP,providerCurrency:'GHS',statusCheckStatus:'verified',processedAt:{not:null},attempts:{gte:1},providerStatus:{in:['Paid','success']},signatureStatus:p.provider==='paystack'?'verified':'not_supported'}});
