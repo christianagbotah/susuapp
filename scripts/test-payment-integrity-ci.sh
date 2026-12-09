@@ -141,7 +141,7 @@ DO $$ BEGIN
   IF NOT EXISTS(SELECT 1 FROM "PaymentRefundReview" WHERE id='qa-refund-partial' AND status='reviewed') THEN RAISE EXCEPTION 'Independent review missing'; END IF;
   BEGIN UPDATE "PaymentRefundReview" SET "amountP"=1 WHERE id='qa-refund-partial'; RAISE EXCEPTION 'Review amount rewrite accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN DELETE FROM "PaymentRefundReview" WHERE id='qa-refund-partial'; RAISE EXCEPTION 'Refund history deletion accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
-  BEGIN TRUNCATE "PaymentRefundReview"; RAISE EXCEPTION 'Refund history truncation accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN TRUNCATE "PaymentRefundReview", "PaymentRefundSettlement"; RAISE EXCEPTION 'Refund history truncation accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
   BEGIN
     INSERT INTO "PaymentRefundReview"(id,"paymentIntentId","requestId","amountP","reasonCode","preparedBy")
       SELECT 'qa-refund-unsettled','qa-payment-pending','qa-refund-review-0003',100,'customer_request',id FROM "User" WHERE role='admin' ORDER BY id LIMIT 1;
