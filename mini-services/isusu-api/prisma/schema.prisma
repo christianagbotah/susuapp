@@ -1041,3 +1041,24 @@ model LoanResolutionReview {
  createdAt DateTime @default(now())
  @@unique([loanId,revision])
 }
+
+model SavingsCorrection {
+ id String @id @default(cuid())
+ originalReceiptId String
+ reference String
+ userId String
+ requestId String @unique
+ revision Int
+ direction String
+ amountP Int
+ sourceHash String
+ preparedBy String
+ preparationNote String
+ status String @default("pending")
+ reviewedBy String?
+ reviewedAt DateTime?
+ reviewNote String?
+ reversalReceiptId String? @unique
+ createdAt DateTime @default(now())
+ @@unique([originalReceiptId,revision])
+}
