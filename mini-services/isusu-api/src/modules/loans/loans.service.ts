@@ -7,7 +7,8 @@ import { JournalService } from '../../data/journal.service';
 import { AuditService } from '../../data/audit.service';
 import {affordabilityPreview,type AffordabilityInputs} from './affordability';
 import {portfolioMonitor} from './portfolio-monitor';
-import {portfolioPostingProofs,disbursementAuditReference} from './portfolio-posting-evidence';
+import {resolutionSource,resolutionTerms,type ResolutionKind} from './loan-resolution';
+import {portfolioPostingProofs,disbursementAuditReference,type PostingLoan} from './portfolio-posting-evidence';
 import type {Evidence} from '../journal/source-reconciliation';
 import {impairmentScenario} from './impairment-scenario';
 import {reconcileRepaymentEvidence} from './repayment-evidence';
@@ -44,18 +45,71 @@ export class LoansService {
       const receipts=await tx.loanRepayment.findMany({where:{loanId:{in:loans.map(l=>l.id)}},take:5001,select:{id:true,loanId:true,requestId:true,reference:true,journalEntryNo:true,amountP:true,principalP:true,interestP:true,remainingP:true,balanceAfterP:true,createdAt:true}});
       if(receipts.length>5000)throw new BadRequestException('Portfolio receipt evidence exceeds supported size');
       const grouped=new Map<string,typeof receipts>();for(const r of receipts){const list=grouped.get(r.loanId)??[];list.push(r);grouped.set(r.loanId,list);}const rows=loans.map(l=>({...l,repayments:grouped.get(l.id)??[]}));
-      const audits=await tx.auditLog.findMany({where:{action:'loan.disburse',entityType:'loan',entityId:{in:rows.map(l=>l.id)}},take:1001,select:{id:true,entityId:true,actorId:true,actorRole:true,detail:true,createdAt:true}});
-      if(audits.length>1000)throw new BadRequestException('Portfolio disbursement evidence limit exceeded');
-      const refs=[...new Set([...rows.map(l=>'LOAN-'+l.id),...rows.flatMap(l=>l.repayments.map(r=>r.reference))])];
-      const jrefs=[...new Set([...audits.map(disbursementAuditReference).filter((r):r is string=>!!r),...rows.flatMap(l=>l.repayments.map(r=>r.journalEntryNo))])];
-      const journals:Evidence['journals']=[],transactions:Evidence['transactions']=[],reversed=new Set<string>();
-      for(let i=0;i<refs.length;i+=200)transactions.push(...await tx.txn.findMany({where:{reference:{in:refs.slice(i,i+200)}},select:{reference:true,userId:true,type:true,amountP:true,currency:true,status:true,balanceAfterP:true}}));
-      for(let i=0;i<jrefs.length;i+=200){const chunk=jrefs.slice(i,i+200);journals.push(...await tx.journalEntry.findMany({where:{entryNo:{in:chunk}},select:{entryNo:true,source:true,postedByUserId:true,lines:{take:4,select:{account:true,debitP:true,creditP:true}}}}));const reversals=await tx.journalEntry.groupBy({by:['source'],where:{source:{in:chunk.map(r=>'reversal:'+r)}}});for(const r of reversals)if(r.source)reversed.add(r.source.slice('reversal:'.length));}
-      const proofs=portfolioPostingProofs(rows,audits,journals,transactions,reversed,asOf);
+      const proofs=await this.loadPostingProofs(tx,rows,asOf);
       return portfolioMonitor(rows,asOf,proofs);
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:15000});
   }
 
+  private async loadPostingProofs(tx:Tx,rows:PostingLoan[],asOf:Date){
+      const audits=await tx.auditLog.findMany({where:{action:'loan.disburse',entityType:'loan',entityId:{in:rows.map(l=>l.id)}},take:1001,select:{id:true,entityId:true,actorId:true,actorRole:true,detail:true,createdAt:true}});
+      if(audits.length>1000)throw new BadRequestException('Portfolio disbursement evidence limit exceeded');
+      const refs=[...new Set([...rows.map(l=>'LOAN-'+l.id),...rows.flatMap(l=>l.repayments.map(r=>r.reference))])];
+      const jrefs=[...new Set([...audits.map(disbursementAuditReference).filter((r):r is string=>!!r),...rows.flatMap(l=>l.repayments.map(r=>r.journalEntryNo).filter((r):r is string=>!!r))])];
+      const journals:Evidence['journals']=[],transactions:Evidence['transactions']=[],reversed=new Set<string>();
+      for(let i=0;i<refs.length;i+=200)transactions.push(...await tx.txn.findMany({where:{reference:{in:refs.slice(i,i+200)}},select:{reference:true,userId:true,type:true,amountP:true,currency:true,status:true,balanceAfterP:true}}));
+      for(let i=0;i<jrefs.length;i+=200){const chunk=jrefs.slice(i,i+200);journals.push(...await tx.journalEntry.findMany({where:{entryNo:{in:chunk}},select:{entryNo:true,source:true,postedByUserId:true,lines:{take:4,select:{account:true,debitP:true,creditP:true}}}}));const reversals=await tx.journalEntry.groupBy({by:['source'],where:{source:{in:chunk.map(r=>'reversal:'+r)}}});for(const r of reversals)if(r.source)reversed.add(r.source.slice('reversal:'.length));}
+      return portfolioPostingProofs(rows,audits,journals,transactions,reversed,asOf);
+  }
+  private async loanResolutionSource(tx:Tx,loanId:string){
+    const l=await tx.loan.findUnique({where:{id:loanId},include:{repayments:{take:5001}}});
+    if(!l)throw new NotFoundException('Loan not found');
+    if(l.repayments.length>5000||!['active','defaulted'].includes(l.status))throw new BadRequestException('Outstanding reconciled loan required');
+    const now=new Date(),proofs=await this.loadPostingProofs(tx,[l],now);
+    try{return resolutionSource(l,proofs.get(l.id),now);}catch{throw new BadRequestException('Complete current contract and posting evidence required');}
+  }
+  async loanResolutionReviews(loanId:string){
+    return this.creditTransaction(async tx=>{
+      const l=await tx.loan.findUnique({where:{id:loanId},select:{status:true}});
+      if(!l)throw new NotFoundException('Loan not found');
+      const rows=await tx.loanResolutionReview.findMany({where:{loanId},orderBy:{revision:'desc'},take:101});
+      if(rows.length>100)throw new ConflictException('Resolution history exceeds supported limit');
+      let source:Awaited<ReturnType<LoansService['loanResolutionSource']>>|null=null;
+      try{source=await this.loanResolutionSource(tx,loanId);}catch(e){if(!(e instanceof BadRequestException))throw e;}
+      return {scope:'loan_resolution_review_only',authorization:'not_authorized',loanId,loanStatus:l.status,source:source?{sourceHash:source.sourceHash,principalP:source.principalP,interestP:source.interestP,daysPastDue:source.daysPastDue,writeOffEligible:source.writeOffEligible}:null,rows:rows.map(({preparedBy,reviewedBy,quoteHash,postingHash,totalPaidP,...r})=>({...r,sourceCurrent:!!source&&(()=>{try{return Object.entries(resolutionTerms(source,r.kind as ResolutionKind,r.recoveryP)).every(([k,v])=>(Object.assign({},r,{preparedBy,reviewedBy,quoteHash,postingHash,totalPaidP}) as Record<string,unknown>)[k]===v);}catch{return false;}})(),independentReview:!!reviewedBy&&reviewedBy!==preparedBy}))};
+    });
+  }
+  async prepareLoanResolution(loanId:string,u:JwtPayload,dto:{requestId:string;kind:ResolutionKind;recoveryP:number;sourceHash:string;note:string}){
+    const note=dto.note.trim();if(note.length<10)throw new BadRequestException('Substantive rationale required');
+    return this.creditTransaction(async tx=>{
+      if((await tx.user.findUnique({where:{id:u.sub},select:{role:true}}))?.role!=='admin')throw new ForbiddenException('Administrator required');
+      const old=await tx.loanResolutionReview.findUnique({where:{requestId:dto.requestId}});
+      if(old){if(old.loanId!==loanId||old.preparedBy!==u.sub||old.kind!==dto.kind||old.recoveryP!==dto.recoveryP||old.sourceHash!==dto.sourceHash||old.preparationNote!==note)throw new ConflictException('Request ID used with different terms');return {id:old.id,status:old.status,replayed:true,authorization:'not_authorized'};}
+      const source=await this.loanResolutionSource(tx,loanId);
+      if(source.sourceHash!==dto.sourceHash)throw new ConflictException('Loan evidence changed; refresh before preparing');
+      const latest=await tx.loanResolutionReview.findFirst({where:{loanId},orderBy:{revision:'desc'}});
+      if(latest&&(latest.status==='pending'||latest.status==='reviewed'&&latest.sourceHash===source.sourceHash))throw new ConflictException('Resolve the existing proposal or wait for changed source evidence');
+      let terms:ReturnType<typeof resolutionTerms>;try{terms=resolutionTerms(source,dto.kind,dto.recoveryP);}catch{throw new BadRequestException('Ineligible write-off or negotiated recovery terms');}
+      const row=await tx.loanResolutionReview.create({data:{loanId,requestId:dto.requestId,revision:(latest?.revision??0)+1,preparedBy:u.sub,preparationNote:note,...terms}});
+      await this.creditAudit(tx,u,'loan.resolution.prepare',row.id,{loanId,kind:row.kind,sourceHash:row.sourceHash,authorization:'not_authorized'},'loan_resolution_review');
+      return {id:row.id,status:row.status,replayed:false,authorization:'not_authorized'};
+    });
+  }
+  async decideLoanResolution(loanId:string,id:string,u:JwtPayload,dto:{decision:'reviewed'|'rejected';note:string}){
+    const note=dto.note.trim();if(note.length<10)throw new BadRequestException('Substantive review note required');
+    return this.creditTransaction(async tx=>{
+      if((await tx.user.findUnique({where:{id:u.sub},select:{role:true}}))?.role!=='accountant')throw new ForbiddenException('Accountant required');
+      const r=await tx.loanResolutionReview.findUnique({where:{id}});
+      if(!r||r.loanId!==loanId)throw new NotFoundException('Resolution review not found');
+      if(r.preparedBy===u.sub)throw new ForbiddenException('Independent review required');
+      if(r.status!=='pending'){if(r.status===dto.decision&&r.reviewedBy===u.sub&&r.reviewNote===note)return {id,status:r.status,replayed:true,authorization:'not_authorized'};throw new ConflictException('Resolution already decided');}
+      if(dto.decision==='reviewed'){
+        try{const source=await this.loanResolutionSource(tx,loanId),terms=resolutionTerms(source,r.kind as ResolutionKind,r.recoveryP);if(Object.entries(terms).some(([key,value])=>r[key as keyof typeof r]!==value))throw Error('Source changed');}catch{throw new ConflictException('Resolution evidence changed; reject and prepare again');}
+      }
+      const changed=await tx.loanResolutionReview.updateMany({where:{id,status:'pending'},data:{status:dto.decision,reviewedBy:u.sub,reviewedAt:new Date(),reviewNote:note}});if(changed.count!==1)throw new ConflictException('Review changed');
+      await this.creditAudit(tx,u,'loan.resolution.'+dto.decision,id,{loanId,authorization:'not_authorized'},'loan_resolution_review');
+      return {id,status:dto.decision,replayed:false,authorization:'not_authorized'};
+    });
+  }
   async impairmentPreview(input:{evidenceFingerprint:string;asOf:string;ratesBps:number[];rationale:string}){
     const report=await this.portfolioMonitoring();
     if(report.evidenceFingerprint!==input.evidenceFingerprint||report.asOf!==input.asOf)throw new ConflictException('Portfolio evidence changed; reload before calculating');

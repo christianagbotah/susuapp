@@ -391,6 +391,21 @@ for label,patch in [('FRACTIONAL-TERM',{'termMonths':2.5}),('FRACTIONAL-PESEWA',
 # Wallet repayment: exact allocation, replay safety, ownership and closing.
 from uuid import uuid4
 before=main_balance_for(ama_token)
+resolution_path=f'/loans/{loan_id}/resolution-reviews'
+s,rv=call('GET',resolution_path,daniel_token)
+check('18r RESOLUTION-SOURCE-VERIFIED',s==200 and rv['source']['principalP']==50000 and rv['source']['interestP']==2500 and rv['source']['writeOffEligible']==False)
+resolution_terms={'requestId':str(uuid4()),'kind':'negotiated_settlement','recoveryP':30000,'sourceHash':rv['source']['sourceHash'],'note':'Synthetic negotiated recovery evidence'}
+s,_=call('POST',resolution_path,ama_token,resolution_terms)
+check('18r2 CUSTOMER-PROPOSAL-DENIED',s==403)
+s,_=call('POST',resolution_path,daniel_token,{**resolution_terms,'kind':'write_off','recoveryP':0})
+check('18r3 ACTIVE-WRITEOFF-DENIED',s==400)
+s,rp=call('POST',resolution_path,daniel_token,resolution_terms)
+check('18r4 RESOLUTION-RECORDED',s==201 and rp['authorization']=='not_authorized' and main_balance_for(ama_token)==before)
+resolution_id=rp['id']
+s,rp=call('POST',resolution_path,daniel_token,resolution_terms)
+check('18r5 RESOLUTION-REPLAY',s==201 and rp['replayed'] and rp['id']==resolution_id)
+s,_=call('POST',resolution_path+'/'+resolution_id+'/decision',daniel_token,{'decision':'reviewed','note':'Synthetic self review'})
+check('18r6 RESOLUTION-SELF-REVIEW-DENIED',s==403)
 request={'amount':170.01,'requestId':str(uuid4())}
 s,r=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,request)
 receipt=r.get('receipt',{})
@@ -423,6 +438,17 @@ check('65c PRINCIPAL-SENSITIVITY-NO-POSTING',s==200 and r['authorization']=='not
 s,_=call('POST','/loans/impairment-preview',ama_token,terms)
 check('65d SENSITIVITY-CUSTOMER-DENIED',s==403)
 
+s,_=call('POST',resolution_path+'/'+resolution_id+'/decision',kwesi_token,{'decision':'reviewed','note':'Synthetic stale resolution'})
+check('18r7 STALE-RESOLUTION-DENIED',s==409)
+s,rp=call('POST',resolution_path+'/'+resolution_id+'/decision',kwesi_token,{'decision':'rejected','note':'Loan repayment changed source'})
+check('18r8 STALE-RESOLUTION-REJECTED',s==200 and rp['status']=='rejected')
+s,rv=call('GET',resolution_path,daniel_token)
+check('18r9 RECONCILED-REMAINING-TERMS',s==200 and rv['source']['principalP']==33334 and rv['source']['interestP']==2165 and not rv['rows'][0]['sourceCurrent'])
+terms2={**resolution_terms,'requestId':str(uuid4()),'sourceHash':rv['source']['sourceHash'],'recoveryP':20000}
+s,rp=call('POST',resolution_path,daniel_token,terms2)
+check('18r10 RESOLUTION-REVISED',s==201)
+s,rp=call('POST',resolution_path+'/'+rp['id']+'/decision',kwesi_token,{'decision':'reviewed','note':'Independent synthetic proposal review'})
+check('18r11 REVIEW-NO-CONTRACT-CHANGE',s==200 and rp['authorization']=='not_authorized' and main_balance_for(ama_token)==before-17001)
 payoff_path=f'/loans/{loan_id}/payoff-wallet'
 payoff_before=main_balance_for(ama_token)
 s,_=call('POST',payoff_path,ama_token,{'amount':354.98,'requestId':str(uuid4())})
