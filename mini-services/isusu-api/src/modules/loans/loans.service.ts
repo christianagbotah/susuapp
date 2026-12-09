@@ -7,6 +7,7 @@ import { JournalService } from '../../data/journal.service';
 import { AuditService } from '../../data/audit.service';
 import {affordabilityPreview,type AffordabilityInputs} from './affordability';
 import {portfolioMonitor} from './portfolio-monitor';
+import {repaymentCorrectionSource} from './repayment-correction';
 import {resolutionSource,resolutionTerms,type ResolutionKind} from './loan-resolution';
 import {portfolioPostingProofs,disbursementAuditReference,type PostingLoan} from './portfolio-posting-evidence';
 import type {Evidence} from '../journal/source-reconciliation';
@@ -107,6 +108,52 @@ export class LoansService {
       }
       const changed=await tx.loanResolutionReview.updateMany({where:{id,status:'pending'},data:{status:dto.decision,reviewedBy:u.sub,reviewedAt:new Date(),reviewNote:note}});if(changed.count!==1)throw new ConflictException('Review changed');
       await this.creditAudit(tx,u,'loan.resolution.'+dto.decision,id,{loanId,authorization:'not_authorized'},'loan_resolution_review');
+      return {id,status:dto.decision,replayed:false,authorization:'not_authorized'};
+    });
+  }
+  private async repaymentCorrectionEvidence(tx:Tx,loanId:string){
+    const l=await tx.loan.findUnique({where:{id:loanId},include:{repayments:{take:5001}}});
+    if(!l)throw new NotFoundException('Loan not found');
+    if(l.repayments.length>5000)throw new BadRequestException('Receipt evidence exceeds limit');
+    const now=new Date(),proof=await this.loadPostingProofs(tx,[l],now);
+    try{return repaymentCorrectionSource(l,proof.get(l.id),now);}catch{throw new BadRequestException('Complete current repayment evidence required');}
+  }
+  async repaymentCorrectionReviews(loanId:string){
+    return this.creditTransaction(async tx=>{
+      if(!await tx.loan.findUnique({where:{id:loanId},select:{id:true}}))throw new NotFoundException('Loan not found');
+      const rows=await tx.loanRepaymentCorrectionReview.findMany({where:{loanId},orderBy:{revision:'desc'},take:101});
+      if(rows.length>100)throw new ConflictException('Review history exceeds limit');
+      let source:Awaited<ReturnType<LoansService['repaymentCorrectionEvidence']>>|null=null;
+      try{source=await this.repaymentCorrectionEvidence(tx,loanId);}catch(e){if(!(e instanceof BadRequestException))throw e;}
+      return {scope:'repayment_correction_review_only',authorization:'not_authorized',loanId,source,rows:rows.map(r=>({...r,sourceCurrent:!!source&&Object.entries(source).every(([k,v])=>r[k as keyof typeof r]===v)}))};
+    });
+  }
+  async prepareRepaymentCorrection(loanId:string,u:JwtPayload,dto:{requestId:string;sourceHash:string;receiptId:string;note:string}){
+    const note=dto.note.trim();if(note.length<10)throw new BadRequestException('Substantive rationale required');
+    return this.creditTransaction(async tx=>{
+      if((await tx.user.findUnique({where:{id:u.sub},select:{role:true}}))?.role!=='admin')throw new ForbiddenException('Administrator required');
+      const prior=await tx.loanRepaymentCorrectionReview.findUnique({where:{requestId:dto.requestId}});
+      if(prior){if(prior.loanId!==loanId||prior.preparedBy!==u.sub||prior.receiptId!==dto.receiptId||prior.sourceHash!==dto.sourceHash||prior.preparationNote!==note)throw new ConflictException('Request ID used with different terms');return {id:prior.id,status:prior.status,replayed:true,authorization:'not_authorized'};}
+      const source=await this.repaymentCorrectionEvidence(tx,loanId);
+      if(source.sourceHash!==dto.sourceHash||source.receiptId!==dto.receiptId)throw new ConflictException('Latest receipt changed; refresh');
+      const latest=await tx.loanRepaymentCorrectionReview.findFirst({where:{loanId},orderBy:{revision:'desc'}});
+      if(latest&&(latest.status==='pending'||latest.status==='reviewed'&&latest.sourceHash===source.sourceHash))throw new ConflictException('Prior proposal must be resolved or source changed');
+      const row=await tx.loanRepaymentCorrectionReview.create({data:{loanId,...source,requestId:dto.requestId,revision:(latest?.revision??0)+1,preparedBy:u.sub,preparationNote:note}});
+      await this.creditAudit(tx,u,'loan.repayment_correction.prepare',row.id,{loanId,receiptId:row.receiptId,sourceHash:row.sourceHash,authorization:'not_authorized'},'loan_repayment_correction_review');
+      return {id:row.id,status:row.status,replayed:false,authorization:'not_authorized'};
+    });
+  }
+  async decideRepaymentCorrection(loanId:string,id:string,u:JwtPayload,dto:{decision:'reviewed'|'rejected';note:string}){
+    const note=dto.note.trim();if(note.length<10)throw new BadRequestException('Substantive review required');
+    return this.creditTransaction(async tx=>{
+      if((await tx.user.findUnique({where:{id:u.sub},select:{role:true}}))?.role!=='accountant')throw new ForbiddenException('Accountant required');
+      const r=await tx.loanRepaymentCorrectionReview.findUnique({where:{id}});
+      if(!r||r.loanId!==loanId)throw new NotFoundException('Review not found');
+      if(r.preparedBy===u.sub)throw new ForbiddenException('Independent review required');
+      if(r.status!=='pending'){if(r.status===dto.decision&&r.reviewedBy===u.sub&&r.reviewNote===note)return {id,status:r.status,replayed:true,authorization:'not_authorized'};throw new ConflictException('Review already resolved');}
+      if(dto.decision==='reviewed'){try{const source=await this.repaymentCorrectionEvidence(tx,loanId);if(Object.entries(source).some(([k,v])=>r[k as keyof typeof r]!==v))throw Error('Changed');}catch{throw new ConflictException('Repayment source changed; reject and prepare again');}}
+      const changed=await tx.loanRepaymentCorrectionReview.updateMany({where:{id,status:'pending'},data:{status:dto.decision,reviewedBy:u.sub,reviewedAt:new Date(),reviewNote:note}});if(changed.count!==1)throw new ConflictException('Review changed');
+      await this.creditAudit(tx,u,'loan.repayment_correction.'+dto.decision,id,{loanId,authorization:'not_authorized'},'loan_repayment_correction_review');
       return {id,status:dto.decision,replayed:false,authorization:'not_authorized'};
     });
   }

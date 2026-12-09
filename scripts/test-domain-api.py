@@ -449,6 +449,19 @@ s,rp=call('POST',resolution_path,daniel_token,terms2)
 check('18r10 RESOLUTION-REVISED',s==201)
 s,rp=call('POST',resolution_path+'/'+rp['id']+'/decision',kwesi_token,{'decision':'reviewed','note':'Independent synthetic proposal review'})
 check('18r11 REVIEW-NO-CONTRACT-CHANGE',s==200 and rp['authorization']=='not_authorized' and main_balance_for(ama_token)==before-17001)
+rc_path=f'/loans/{loan_id}/repayment-correction-reviews'
+s,rc=call('GET',rc_path,daniel_token)
+check('18rc LATEST-CORRECTION-SOURCE',s==200 and rc['source']['receiptId']==receipt['id'] and rc['source']['restoredRemainingP']==52500 and rc['source']['restoredPaidP']==0)
+rc_terms={'requestId':str(uuid4()),'sourceHash':rc['source']['sourceHash'],'receiptId':receipt['id'],'note':'Synthetic repayment correction proposal'}
+s,_=call('POST',rc_path,ama_token,rc_terms)
+check('18rc2 CUSTOMER-CORRECTION-DENIED',s==403)
+s,rc=call('POST',rc_path,daniel_token,rc_terms)
+check('18rc3 CORRECTION-PREPARED',s==201 and rc['status']=='pending' and rc['authorization']=='not_authorized')
+rc_id=rc['id']
+s,rc=call('POST',rc_path,daniel_token,rc_terms)
+check('18rc4 CORRECTION-REPLAY',s==201 and rc['replayed'] and rc['id']==rc_id)
+s,_=call('POST',rc_path+'/'+rc_id+'/decision',daniel_token,{'decision':'reviewed','note':'Synthetic self review'})
+check('18rc5 SELF-REVIEW-DENIED',s==403)
 payoff_path=f'/loans/{loan_id}/payoff-wallet'
 payoff_before=main_balance_for(ama_token)
 s,_=call('POST',payoff_path,ama_token,{'amount':354.98,'requestId':str(uuid4())})
@@ -464,6 +477,17 @@ check('18f FINAL-SETTLEMENT',s==200 and final_receipt.get('remainingP')==0 and f
 s,ls=call('GET','/loans',ama_token)
 closed=next((l for l in ls if l['id']==loan_id),{}) if isinstance(ls,list) else {}
 check('18g LOAN-CLOSED',s==200 and closed.get('status')=='repaid' and closed.get('remainingBalance')==0 and closed.get('totalPaid')==525)
+s,_=call('POST',rc_path+'/'+rc_id+'/decision',kwesi_token,{'decision':'reviewed','note':'Synthetic stale correction review'})
+check('18rc6 STALE-CORRECTION-DENIED',s==409)
+s,rc=call('POST',rc_path+'/'+rc_id+'/decision',kwesi_token,{'decision':'rejected','note':'Later payoff changed receipt'})
+check('18rc7 STALE-CORRECTION-REJECTED',s==200 and rc['status']=='rejected')
+s,rc=call('GET',rc_path,daniel_token)
+check('18rc8 CLOSED-LOAN-RESTORE-PREVIEW',s==200 and rc['source']['receiptId']==final_receipt['id'] and rc['source']['restoredPaidP']==17001 and rc['source']['restoredRemainingP']==35499 and rc['source']['restoredStatus']=='active')
+rc_new={**rc_terms,'requestId':str(uuid4()),'receiptId':rc['source']['receiptId'],'sourceHash':rc['source']['sourceHash']}
+s,rc=call('POST',rc_path,daniel_token,rc_new)
+check('18rc9 LATEST-CORRECTION-REVISED',s==201)
+s,rc=call('POST',rc_path+'/'+rc['id']+'/decision',kwesi_token,{'decision':'reviewed','note':'Independent synthetic restoration review'})
+check('18rc10 REVIEW-NO-DEBIT-OR-CREDIT',s==200 and rc['status']=='reviewed' and rc['authorization']=='not_authorized' and main_balance_for(ama_token)==before-52500)
 s,_=call('POST',f'/loans/{loan_id}/repay-wallet',ama_token,{'amount':1,'requestId':str(uuid4())})
 check('18h CLOSED-LOAN-NO-SECOND-PAYMENT',s==400)
 s,journal=call('GET','/journal?limit=100',kwesi_token)
