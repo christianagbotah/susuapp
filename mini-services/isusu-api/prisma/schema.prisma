@@ -997,3 +997,19 @@ model ManualJournalCorrection {
   createdAt DateTime @default(now())
   @@unique([entryNo,revision])
 }
+
+model WalletWithdrawalReview {
+ id String @id @default(cuid())
+ userId String
+ walletId String
+ requestId String
+ channel String
+ amountP Int
+ status String @default("pending")
+ reviewedBy String?
+ reviewedAt DateTime?
+ reviewNote String?
+ createdAt DateTime @default(now())
+ @@unique([userId,requestId])
+ @@index([userId,createdAt])
+}
