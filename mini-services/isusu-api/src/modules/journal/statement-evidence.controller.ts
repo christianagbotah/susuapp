@@ -11,7 +11,7 @@ import {statementEvidence} from './statement-evidence';
 export class StatementEvidenceController{
  @Get() @Header('Cache-Control','no-store')
  async report(@Query('period') period:string){try{
- const now=new Date(),{cutoff}=completedPeriod(period,now);
+ const now=new Date(),{start,cutoff}=completedPeriod(period,now);
  return await prisma.$transaction(async tx=>{
  const where={date:{lt:cutoff}},count=await tx.journalEntry.count({where});if(count>MAX_CLOSE_ENTRIES)throw Error('Complete history exceeds supported limit');
  const entries:CloseEntry[]=[];let after:string|undefined;
@@ -20,7 +20,8 @@ export class StatementEvidenceController{
  if((await read(1)).length)throw Error('Changed snapshot');
  const catalog=await tx.accountCatalogReview.findFirst({where:{version:catalogVersion},orderBy:{revision:'desc'}});
  const closure=await tx.accountingPeriodClose.findFirst({where:{period},orderBy:{revision:'desc'}});
- return statementEvidence(period,entries,catalog,closure,now);
+ const openingReviews=await tx.openingBalanceReview.findMany({where:{day:start.toISOString().slice(0,10),status:'reviewed'},orderBy:{id:'asc'},take:2});
+ return statementEvidence(period,entries,catalog,closure,now,openingReviews);
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:15000});
  }catch{throw new BadRequestException('Complete statement evidence unavailable; select a completed month with supported history');}}
 }

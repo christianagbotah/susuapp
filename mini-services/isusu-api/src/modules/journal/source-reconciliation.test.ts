@@ -33,7 +33,7 @@ const wallet={id:'w',userId:'u',type:'main',currency:'GHS',status:'active',balan
 test('strict wallet helper preserves exact balance arithmetic and rejects sub-pesewa inputs and overflow',()=>{assert.equal(checkedMainWalletMovement([wallet],'u',1.25,'debit').balanceAfterP,875);assert.equal(checkedMainWalletMovement([wallet],'u',1.25,'credit').balanceAfterP,1125);for(const value of [0,-1,1.001,NaN,Infinity,21474836.48])assert.throws(()=>checkedMainWalletMovement([wallet],'u',value,'credit'));assert.throws(()=>checkedMainWalletMovement([{...wallet,balanceP:2147483647}],'u',0.01,'credit'));assert.throws(()=>checkedMainWalletMovement([wallet],'u',10.01,'debit'));});
 test('wallet helper refuses missing, duplicate, frozen, non-GHS, negative or noncustomer inventory',()=>{for(const rows of [[],[wallet,{...wallet,id:'f',status:'frozen'}],[{...wallet,status:'frozen'}],[{...wallet,currency:'USD'}],[{...wallet,balanceP:-1}],[{...wallet,userId:'other'}],[{...wallet,user:{role:'admin'}}]])assert.throws(()=>checkedMainWalletMovement(rows,'u',1,'credit'));});
 
-import {openingEvidence,openingDate} from './opening-balance-evidence';
+import {openingEvidence,openingDate,digest} from './opening-balance-evidence';
 const openingRows=accountCatalog.map(a=>({code:a.code,debitP:a.code==='1010'?100000:0,creditP:a.code==='2030'?70000:a.code==='3010'?30000:0,reference:'Synthetic source '+a.code}));
 const reviewedOpeningCatalog={...catalogReview,id:'chart-1'};
 test('opening evidence requires complete independently reviewed chart and balances, and never posts',()=>{const r=openingEvidence('2026-11-01',openingRows,[entries[0]],reviewedOpeningCatalog,cut);assert.equal(r.coverage,'arithmetic_match');assert.equal(r.authorization,'not_authorized');assert.equal(r.entryCount,1);assert.ok(r.comparisons.every(x=>x.differenceP===0));assert.equal(openingEvidence('2026-11-01',openingRows,[],reviewedOpeningCatalog,cut).coverage,'difference');assert.throws(()=>openingEvidence('2026-11-01',openingRows,[],null,cut));});
@@ -80,4 +80,17 @@ test('receipt identity collisions including unposted cash cannot produce a match
  const f=fixture();f.cash[1].reference=f.savings[0].reference;assert.throws(()=>reconcileSources(f));
  const g=fixture();g.cash[1].amountP=-50;const result=reconcileSources(g);
  assert.equal(result.coverage,'exceptions');assert.ok(result.issues.some(i=>i.code==='unexpected_unaccepted_posting'));
+});
+
+ test('monthly statement links exact current independent opening evidence without certification',()=>{
+ const day='2026-11-01',e=openingEvidence(day,openingRows,[entries[0]],reviewedOpeningCatalog,cut),evidenceJson=JSON.stringify(e);
+ const row={id:'opening-review',day,status:'reviewed',evidenceJson,evidenceHash:digest(evidenceJson),preparedBy:'maker',reviewedBy:'reviewer',reviewedAt:cut,reviewNote:'Independent synthetic comparison',createdAt:new Date(+cut-1000)};
+ const good=statementEvidence('2026-11',entries,reviewedOpeningCatalog,closure,cut,[row]);
+ assert.equal(good.gates.openingReviewMatched,true);assert.equal(good.gates.openingBalancesCertified,false);assert.equal(good.authorization,'not_authorized');
+ for(const records of [[],[row,row],[{...row,day:'2026-10-01'}],[{...row,reviewedBy:'maker'}],[{...row,evidenceHash:'0'.repeat(64)}],[{...row,reviewedAt:new Date(+cut+1)}]])assert.equal(statementEvidence('2026-11',entries,reviewedOpeningCatalog,closure,cut,records).gates.openingReviewMatched,false);
+ const changed=structuredClone(entries);changed[0].lines[0].debitP++;changed[0].lines[1].creditP++;
+ assert.equal(statementEvidence('2026-11',changed,reviewedOpeningCatalog,closure,cut,[row]).gates.openingReviewMatched,false);
+ assert.equal(statementEvidence('2026-11',entries,{...reviewedOpeningCatalog,id:'different-chart'},closure,cut,[row]).gates.openingReviewMatched,false);
+ const difference=openingEvidence(day,openingRows,[],reviewedOpeningCatalog,cut),different=JSON.stringify(difference);
+ assert.equal(statementEvidence('2026-11',entries.slice(1),reviewedOpeningCatalog,null,cut,[{...row,evidenceJson:different,evidenceHash:digest(different)}]).gates.openingReviewMatched,false);
 });
