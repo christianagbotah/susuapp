@@ -312,14 +312,14 @@ export class LoansService {
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
   }
 
-  async repayWallet(loanId: string, user: JwtPayload, dto: {amount:number;requestId:string}) {
+  async repayWallet(loanId: string, user: JwtPayload, dto: {amount:number;requestId:string},fullSettlement=false) {
     const amountP=toP(dto.amount);
     return this.creditTransaction(async tx=>{
       const loan=await tx.loan.findUnique({where:{id:loanId}});
       if(!loan || loan.applicantId!==user.sub) throw new NotFoundException('Loan not found');
       const prior=await tx.loanRepayment.findUnique({where:{loanId_requestId:{loanId,requestId:dto.requestId}}});
       if(prior) {
-        if(prior.amountP!==amountP) throw new BadRequestException('Request ID already used with different amount');
+        if(prior.amountP!==amountP||fullSettlement&&prior.remainingP!==0) throw new BadRequestException('Request ID already used with different settlement terms');
         await this.requireRepaymentPostings(tx,loanId,user.sub,[prior]);
         return {receipt:prior,replayed:true};
       }
@@ -328,9 +328,11 @@ export class LoansService {
       const receipts=await tx.loanRepayment.findMany({where:{loanId},take:5001});
       try{reconcileRepaymentEvidence(quote,loan.disbursedAt,loan.totalPaidP,loan.remainingBalanceP,receipts,new Date());}catch{throw new BadRequestException('Loan repayment evidence requires reconciliation');}
       await this.requireRepaymentPostings(tx,loanId,user.sub,receipts);
+      if(fullSettlement&&(amountP<=0||amountP!==loan.remainingBalanceP))throw new ConflictException('Contractual payoff changed; refresh verified balance before settlement');
       let allocation: ReturnType<typeof allocatePayment>;
       try { allocation=allocatePayment(quote,loan.totalPaidP,amountP); }
       catch { throw new BadRequestException('Repayment exceeds outstanding balance or is invalid'); }
+      if(fullSettlement&&allocation.remainingP!==0)throw new ConflictException('Full settlement must extinguish the contractual balance');
       const changed=await tx.loan.updateMany({where:{id:loanId,status:'active',totalPaidP:loan.totalPaidP,remainingBalanceP:loan.remainingBalanceP},data:{totalPaidP:{increment:amountP},remainingBalanceP:allocation.remainingP,status:allocation.remainingP===0?'repaid':'active',nextPaymentDate:allocation.remainingP===0?null:dueDate(loan.disbursedAt,allocation.completed+1,quote.unit)}});
       if(changed.count!==1) throw new BadRequestException('Loan changed; refresh before retrying');
       const reference='REPAY-'+loanId+'-'+dto.requestId;
