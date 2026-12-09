@@ -879,6 +879,7 @@ model PaymentIntent {
   events      PaymentProviderEvent[]
   settlement  PaymentSettlement?
   refundReviews PaymentRefundReview[]
+  paystackCallback PaystackCallbackEvidence?
 
   @@unique([userId, idempotencyKey])
   @@unique([provider, providerReference])
@@ -1166,4 +1167,15 @@ model LoanRepaymentReversal {
  remainingBeforeP Int
  remainingAfterP Int
  @@index([loanId,postedAt])
+}
+
+model PaystackCallbackEvidence {
+ id String @id @default(cuid())
+ paymentIntentId String @unique
+ clientReference String @unique
+ amountP Int
+ currency String
+ payloadHash String
+ receivedAt DateTime @default(now())
+ paymentIntent PaymentIntent @relation(fields:[paymentIntentId],references:[id],onDelete:NoAction,onUpdate:NoAction)
 }

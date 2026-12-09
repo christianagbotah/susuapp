@@ -26,6 +26,7 @@ export class PaymentReconciliationController {
    if(count>PAYMENT_EVIDENCE_LIMIT)throw Error('Evidence exceeds bound');
    const rows=await tx.paymentIntent.findMany({orderBy:{id:'asc'},take:PAYMENT_EVIDENCE_LIMIT+1,select:{
     id:true,reference:true,clientReference:true,provider:true,providerReference:true,mode:true,direction:true,purpose:true,status:true,userId:true,walletId:true,amountP:true,feeP:true,totalP:true,currency:true,settledAt:true,
+    paystackCallback:{select:{paymentIntentId:true,clientReference:true,amountP:true,currency:true,payloadHash:true,receivedAt:true}},
     events:{take:PAYMENT_EVENT_LIMIT+1,orderBy:{id:'asc'},select:{provider:true,clientReference:true,providerReference:true,providerStatus:true,providerAmountP:true,providerCurrency:true,signatureStatus:true,statusCheckStatus:true,processedAt:true,attempts:true}},
     settlement:{select:{userId:true,walletId:true,amountP:true,feeP:true,totalP:true,txn:{select:{userId:true,type:true,status:true,amountP:true,currency:true}},journalEntry:{select:{source:true,lines:{take:3,select:{account:true,debitP:true,creditP:true}}}}}}
    }});

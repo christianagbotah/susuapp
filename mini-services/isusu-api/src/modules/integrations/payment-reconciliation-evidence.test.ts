@@ -8,3 +8,15 @@ test('recorded links only, separate modes, no authorization or identity disclosu
 test('missing or mismatched evidence never matches',()=>{for(const bad of [{...row,settlement:null},{...row,providerReference:null},{...row,events:[{...event,signatureStatus:'invalid'}]},{...row,events:[{...event,providerAmountP:999}]},{...row,settlement:{...row.settlement!,journalEntry:{source:'other',lines:[]}}},{...row,status:'failed'}])assert.equal(paymentReconciliationEvidence([bad],now).buckets[0].exceptions,1);});
 test('verified payment without settlement remains an exception, not success',()=>{const r=paymentReconciliationEvidence([{...row,status:'processing',settlement:null,settledAt:null}],now);assert.equal(r.buckets[0].exceptions,1);assert.equal(r.buckets[0].recordedLinkMatches,0);});
 test('empty and incomplete evidence are distinct',()=>{assert.equal(paymentReconciliationEvidence([],now).coverage,'empty');assert.throws(()=>paymentReconciliationEvidence([row,row],now));assert.throws(()=>paymentReconciliationEvidence([{...row,events:Array(101).fill(event)}],now));assert.throws(()=>paymentReconciliationEvidence([{...row,mode:'unknown'}],now));});
+
+test('callback recovery reports only aggregate recorded evidence and separates missing status from unsettled verified payment',()=>{
+ const callback={paymentIntentId:'1',clientReference:'QA1',amountP:1000,currency:'GHS',payloadHash:'a'.repeat(64),receivedAt:new Date('2026-12-04T00:00:00Z')};
+ const pending:PaymentEvidenceRow={...row,provider:'paystack',providerReference:'QA1',status:'processing',settledAt:null,settlement:null,events:[],paystackCallback:callback};
+ const verified={...event,provider:'paystack',providerReference:'QA1',providerStatus:'success',signatureStatus:'verified'};
+ const summarize=(r:PaymentEvidenceRow)=>paymentReconciliationEvidence([r],now).callbackRecovery;
+ assert.deepEqual(summarize(pending),{recorded:1,awaitingStatus:1,verifiedAwaitingSettlement:0,settled:0,exceptions:0});
+ assert.equal(summarize({...pending,events:[verified]}).verifiedAwaitingSettlement,1);
+ assert.equal(summarize({...pending,status:'success',settledAt:now,settlement:row.settlement,events:[verified]}).settled,1);
+ for(const bad of [{...pending,mode:'live'},{...pending,status:'failed'},{...pending,paystackCallback:{...callback,amountP:1001}},{...pending,paystackCallback:{...callback,receivedAt:new Date('2027-01-01')}}])assert.equal(summarize(bad).exceptions,1);
+ const report=paymentReconciliationEvidence([pending],now);assert.ok(!JSON.stringify(report).includes(callback.payloadHash));assert.ok(!JSON.stringify(report).includes('QA1'));
+});
