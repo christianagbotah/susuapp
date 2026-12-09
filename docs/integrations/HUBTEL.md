@@ -120,3 +120,7 @@ Synthetic initiation and independent recovery now require the same stable claim 
 ### Claimed dispatch and independent recovery rehearsal
 
 The internal disposable PostgreSQL fixture path now validates the borrower and reviewed loan terms, commits the original binding before the injected payout POST, and refuses repeat sends even after ambiguous interruption. Recovery uses the original caller-retained terms and the durable claim, performs only the independent status GET, and binds the provider acknowledgement once. The returned status projection is not settlement evidence or financial authority; no loan activation, wallet credit, ledger entry or live provider endpoint is enabled. Protected durable destination/source retention and independent account/currency acceptance are still needed before commercial commissioning.
+
+### Persistent synthetic status observations
+
+Original-reference recovery retains append-only normalized provider status observations and a payload digest, deduplicated by claim and payload. Missing currency remains explicitly missing; a later changed response is retained separately and cannot rewrite the original. The database requires the acknowledgement reference and reviewed amount to match. No raw phone, provider payload, credentials, loan activation, wallet credit or journal posting is stored by this observation path. Fee-cap validation remains in the synthetic projector, and independent commercial settlement acceptance is still required.

@@ -991,6 +991,21 @@ model LoanExternalPayoutClaim {
  acceptedAt DateTime?
  loan Loan @relation(fields:[loanId],references:[id],onDelete:Restrict,onUpdate:Cascade)
  review LoanExternalPayoutReview @relation(fields:[reviewId],references:[id],onDelete:Restrict,onUpdate:Cascade)
+ statusObservations LoanExternalPayoutObservation[]
+}
+
+model LoanExternalPayoutObservation {
+ id String @id @default(cuid())
+ claimId String
+ payloadHash String
+ providerReference String
+ networkReference String
+ amountP Int
+ feeP Int
+ currencyEvidence String
+ observedAt DateTime @default(now())
+ claim LoanExternalPayoutClaim @relation(fields:[claimId],references:[id],onDelete:Restrict,onUpdate:Cascade)
+ @@unique([claimId,payloadHash])
 }
 
 model AdminNotificationPreference {
