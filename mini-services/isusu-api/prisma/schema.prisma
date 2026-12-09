@@ -951,6 +951,7 @@ model PaymentRefundReview {
   decisionCode String?
   createdAt DateTime @default(now())
   paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id])
+  refundSettlement PaymentRefundSettlement?
   @@index([paymentIntentId, status])
   @@index([createdAt])
 }
@@ -1178,4 +1179,23 @@ model PaystackCallbackEvidence {
  payloadHash String
  receivedAt DateTime @default(now())
  paymentIntent PaymentIntent @relation(fields:[paymentIntentId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+
+model PaymentRefundSettlement {
+ id String @id @default(cuid())
+ reviewId String @unique
+ paymentIntentId String
+ provider String
+ providerRefundReference String
+ payloadHash String
+ amountP Int
+ postedBy String
+ balanceBeforeP Int
+ balanceAfterP Int
+ transactionRef String @unique
+ journalEntryNo String @unique
+ createdAt DateTime @default(now())
+ review PaymentRefundReview @relation(fields:[reviewId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([provider,providerRefundReference])
+ @@index([paymentIntentId])
 }
