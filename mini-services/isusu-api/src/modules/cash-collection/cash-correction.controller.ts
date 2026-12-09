@@ -16,8 +16,8 @@ const opts={isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait
 function fail(e:unknown):never{if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2028','P2004'].includes(e.code))throw new ConflictException('Correction changed; refresh before retrying');throw e;}
 function note(v:string){const n=v.trim();if(n.length<10)throw new BadRequestException('Substantive rationale required');return n;}
 async function actor(tx:Tx,u:JwtPayload,role:string){const a=await tx.user.findUnique({where:{id:u.sub},select:{id:true,name:true,role:true,branch:true}});if(!a||a.role!==role||role==='branch_manager'&&!a.branch)throw new ForbiddenException('Current staff role and assigned branch required');return a;}
-async function original(tx:Tx,reference:string){
- const r=await tx.cashCollection.findUnique({where:{reference}});if(!r)throw new NotFoundException('Collection not found');
+async function original(tx:Tx,reference:string,branch?:string){
+ const r=await tx.cashCollection.findFirst({where:{reference,...(branch===undefined?{}:{branch})}});if(!r)throw new NotFoundException('Collection not found');
  if(r.state!=='accepted'||!r.journalEntryNo)throw new BadRequestException('Accepted collection required');
  const j=await tx.journalEntry.findUnique({where:{entryNo:r.journalEntryNo},include:{lines:{take:3}}}),t=await tx.txn.findUnique({where:{reference}});
  if(!j||!t||await tx.journalEntry.findFirst({where:{source:'reversal:'+r.journalEntryNo}}))throw new BadRequestException('Original source unavailable or already reversed');
@@ -34,7 +34,7 @@ export class CashCorrectionController{
  async prepare(@CurrentUser() u:JwtPayload,@Body() dto:PrepareDto){const n=note(dto.note);try{return await prisma.$transaction(async tx=>{
  const a=await actor(tx,u,'branch_manager'),prior=await tx.cashCorrection.findUnique({where:{requestId:dto.requestId}});
  if(prior){if(prior.branch!==a.branch||prior.preparedBy!==a.id||prior.reference!==dto.reference||prior.preparationNote!==n)throw new ConflictException('Request already used');return {scope,authorization,physicalCustody,record:prior,replayed:true};}
- const s=await original(tx,dto.reference);if(s.r.branch!==a.branch)throw new NotFoundException('Collection not found');if([s.r.agentId,s.r.reviewedBy].includes(a.id))throw new ForbiddenException('Independent branch manager required');
+ const s=await original(tx,dto.reference,a.branch!);if(s.r.branch!==a.branch)throw new NotFoundException('Collection not found');if([s.r.agentId,s.r.reviewedBy].includes(a.id))throw new ForbiddenException('Independent branch manager required');
  const latest=await tx.cashCorrection.findFirst({where:{collectionId:s.r.id},orderBy:{revision:'desc'}});
  if(latest&&latest.status!=='rejected')throw new ConflictException('Prior correction must be rejected or resolved');
  const r=await tx.cashCorrection.create({data:{collectionId:s.r.id,reference:s.r.reference,branch:s.r.branch,customerId:s.r.customerId,amountP:s.r.amountP,sourceHash:s.sourceHash,requestId:dto.requestId,revision:(latest?.revision??0)+1,preparedBy:a.id,preparationNote:n}});
@@ -44,10 +44,10 @@ export class CashCorrectionController{
  async decide(@CurrentUser() u:JwtPayload,@Param('id') id:string,@Body() dto:DecisionDto){const n=note(dto.note);if(dto.decision==='post_synthetic'&&!syntheticDirectJournalAllowed(process.env))throw new ForbiddenException('Physical cash return policy and accounting acceptance required; disposable QA only');try{return await prisma.$transaction(async tx=>{
  const a=await actor(tx,u,'accountant'),r=await tx.cashCorrection.findUnique({where:{id}});if(!r)throw new NotFoundException('Correction not found');if(r.preparedBy===a.id)throw new ForbiddenException('Independent accountant required');
  const status=dto.decision==='post_synthetic'?'posted':'rejected';
- if(r.status!=='pending'){if(r.status===status&&r.reviewedBy===a.id&&r.reviewNote===n)return {scope,authorization,physicalCustody,record:r,replayed:true};throw new ConflictException('Correction already decided');}
+ if(r.status!=='pending'){if(r.status===status&&r.reviewedBy===a.id&&r.reviewNote===n){if(status==='posted'&&(!r.journalEntryNo||!r.transactionRef||!await tx.journalEntry.findUnique({where:{entryNo:r.journalEntryNo}})||!await tx.txn.findUnique({where:{reference:r.transactionRef}})))throw new ConflictException('Correction posting evidence missing');return {scope,authorization,physicalCustody,record:r,replayed:true};}throw new ConflictException('Correction already decided');}
  let journalEntryNo:string|null=null,transactionRef:string|null=null,balanceBeforeP:number|null=null,balanceAfterP:number|null=null;
  if(status==='posted'){
- const s=await original(tx,r.reference);if(s.r.id!==r.collectionId||s.r.branch!==r.branch||s.r.customerId!==r.customerId||s.r.amountP!==r.amountP||s.sourceHash!==r.sourceHash)throw new ConflictException('Source changed');
+ const s=await original(tx,r.reference,r.branch);if(s.r.id!==r.collectionId||s.r.branch!==r.branch||s.r.customerId!==r.customerId||s.r.amountP!==r.amountP||s.sourceHash!==r.sourceHash)throw new ConflictException('Source changed');
  if([s.r.agentId,s.r.reviewedBy].includes(a.id))throw new ForbiddenException('Independent accountant required');
  const customer=await tx.user.findUnique({where:{id:r.customerId},select:{role:true,branch:true}});if(customer?.role!=='customer'||customer.branch!==r.branch)throw new ConflictException('Original customer branch required');
  const wallets=await tx.wallet.findMany({where:{userId:r.customerId,type:'main'},take:2});if(wallets.length!==1||wallets[0].status!=='active'||wallets[0].currency!=='GHS')throw new ConflictException('Active owned main wallet required');

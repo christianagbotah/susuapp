@@ -37,3 +37,32 @@ BEGIN
 END $$;
 CREATE TRIGGER cash_correction_guard BEFORE INSERT OR UPDATE OR DELETE ON "CashCorrection" FOR EACH ROW EXECUTE FUNCTION protect_cash_correction();
 CREATE TRIGGER cash_correction_no_truncate BEFORE TRUNCATE ON "CashCorrection" FOR EACH STATEMENT EXECUTE FUNCTION protect_cash_correction();
+
+CREATE FUNCTION retain_cash_correction_postings() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+DECLARE affected text[]:=ARRAY[]::text[];
+BEGIN
+ IF TG_OP='TRUNCATE' THEN
+  IF EXISTS(SELECT 1 FROM "CashCorrection" WHERE status='posted') THEN RAISE EXCEPTION 'Linked cash correction evidence retained' USING ERRCODE='check_violation'; END IF;
+  RETURN NULL;
+ END IF;
+ IF TG_TABLE_NAME='JournalEntry' THEN
+  IF TG_OP<>'INSERT' THEN affected=array_append(affected,OLD."entryNo"); END IF;
+  IF TG_OP<>'DELETE' THEN affected=array_append(affected,NEW."entryNo"); END IF;
+  IF TG_OP<>'DELETE' AND NEW.source LIKE 'reversal:%' THEN affected=array_append(affected,substring(NEW.source from 10)); END IF;
+ ELSIF TG_TABLE_NAME='JournalLine' THEN
+  IF TG_OP<>'INSERT' THEN affected=affected||ARRAY(SELECT "entryNo" FROM "JournalEntry" WHERE id=OLD."entryId"); END IF;
+  IF TG_OP<>'DELETE' THEN affected=affected||ARRAY(SELECT "entryNo" FROM "JournalEntry" WHERE id=NEW."entryId"); END IF;
+ ELSE
+  IF TG_OP<>'INSERT' THEN affected=array_append(affected,OLD.reference); END IF;
+  IF TG_OP<>'DELETE' THEN affected=array_append(affected,NEW.reference); END IF;
+ END IF;
+ IF EXISTS(SELECT 1 FROM "CashCorrection" c JOIN "CashCollection" r ON r.id=c."collectionId" WHERE c.status='posted' AND ((CASE WHEN TG_TABLE_NAME='Txn' THEN r.reference ELSE r."journalEntryNo" END)=ANY(affected) OR (CASE WHEN TG_TABLE_NAME='Txn' THEN c."transactionRef" ELSE c."journalEntryNo" END)=ANY(affected))) THEN RAISE EXCEPTION 'Linked cash correction evidence retained' USING ERRCODE='check_violation'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER cash_correction_protect_entry BEFORE INSERT OR UPDATE OR DELETE ON "JournalEntry" FOR EACH ROW EXECUTE FUNCTION retain_cash_correction_postings();
+CREATE TRIGGER cash_correction_protect_line BEFORE INSERT OR UPDATE OR DELETE ON "JournalLine" FOR EACH ROW EXECUTE FUNCTION retain_cash_correction_postings();
+CREATE TRIGGER cash_correction_protect_txn BEFORE UPDATE OR DELETE ON "Txn" FOR EACH ROW EXECUTE FUNCTION retain_cash_correction_postings();
+CREATE TRIGGER cash_correction_protect_entry_truncate BEFORE TRUNCATE ON "JournalEntry" FOR EACH STATEMENT EXECUTE FUNCTION retain_cash_correction_postings();
+CREATE TRIGGER cash_correction_protect_line_truncate BEFORE TRUNCATE ON "JournalLine" FOR EACH STATEMENT EXECUTE FUNCTION retain_cash_correction_postings();
+CREATE TRIGGER cash_correction_protect_txn_truncate BEFORE TRUNCATE ON "Txn" FOR EACH STATEMENT EXECUTE FUNCTION retain_cash_correction_postings();
