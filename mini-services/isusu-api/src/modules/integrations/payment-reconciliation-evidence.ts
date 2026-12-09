@@ -1,10 +1,11 @@
+import {summarizeRefundEvidence,type RefundReviewEvidence} from './refund-reconciliation';
 import {recoverRecordedPaystackHint,type RecordedHint} from './paystack-callback-evidence';
 // Read-only consistency evidence. Never authorizes settlement or provider calls.
 export const PAYMENT_EVIDENCE_LIMIT=500;
 export const PAYMENT_EVENT_LIMIT=100;
 type Event={provider:string;clientReference:string;providerReference:string|null;providerStatus:string|null;providerAmountP:number|null;providerCurrency:string|null;signatureStatus:string;statusCheckStatus:string;processedAt:Date|null;attempts:number};
 type Settlement={userId:string;walletId:string;amountP:number;feeP:number;totalP:number;txn:{userId:string;type:string;status:string;amountP:number;currency:string};journalEntry:{source:string|null;lines:{account:string;debitP:number;creditP:number}[]}};
-export type PaymentEvidenceRow={id:string;reference:string;clientReference:string;provider:string;providerReference:string|null;mode:string;direction:string;purpose:string;status:string;userId:string;walletId:string|null;amountP:number;feeP:number;totalP:number;currency:string;settledAt:Date|null;events:Event[];settlement:Settlement|null;paystackCallback?:RecordedHint|null};
+export type PaymentEvidenceRow={id:string;reference:string;clientReference:string;provider:string;providerReference:string|null;mode:string;direction:string;purpose:string;status:string;userId:string;walletId:string|null;amountP:number;feeP:number;totalP:number;currency:string;settledAt:Date|null;events:Event[];settlement:Settlement|null;paystackCallback?:RecordedHint|null;refunds?:RefundReviewEvidence[]};
 const states=['pending','processing','success','failed','cancelled','expired','review'];
 const modes=['sandbox','live'];
 function validAmount(p:number){return Number.isSafeInteger(p)&&p>0&&p<=2147483647;}
@@ -44,5 +45,5 @@ export function paymentReconciliationEvidence(rows:PaymentEvidenceRow[],asOf:Dat
   if(r.settlement||r.settledAt||r.events.some(e=>eventMatches(r,e))){b.exceptions++;continue;}
   if(['pending','processing','review'].includes(r.status))b.unresolved++;else b.terminalWithoutSettlement++;
  }
- return {scope:'recorded_payment_reconciliation_evidence_only',authorization:'not_authorized',asOf:asOf.toISOString(),coverage:rows.length?'recorded_rows_only':'empty',total:rows.length,buckets,callbackRecovery,limitations:['Recorded evidence only; no provider status request or bank statement verification performed.','A recorded link match is not independent settlement certification.','Sandbox and live records are counted separately; no money movement is authorized.','Current wallet balances are not historical settlement balances.']};
+ return {scope:'recorded_payment_reconciliation_evidence_only',authorization:'not_authorized',asOf:asOf.toISOString(),coverage:rows.length?'recorded_rows_only':'empty',total:rows.length,buckets,callbackRecovery,refundEvidence:summarizeRefundEvidence(rows.map(r=>({...r,originalMatches:linksMatch(r)&&r.settledAt!==null&&r.settledAt<=asOf&&r.events.some(e=>eventMatches(r,e)&&e.processedAt!==null&&e.processedAt<=asOf),refunds:r.refunds??[]})),asOf),limitations:['Recorded evidence only; no provider status request or bank statement verification performed.','A recorded link match is not independent settlement certification.','Sandbox and live records are counted separately; no money movement is authorized.','Current wallet balances are not historical settlement balances.']};
 }
