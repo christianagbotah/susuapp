@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {prisma} from '../../data/persistence';
 import {paymentRehearsalAllowed,prepareSyntheticWalletCollection} from './payment-settlement-rehearsal';
 import {rehearseUnboundHubtelSettlement} from './provider-evidence-rehearsal';
+import {rehearseHubtelRecoveryBatch} from './hubtel-recovery-batch';
 import {rehearseDurableHubtelDispatch} from './hubtel-dispatch-rehearsal';
 test('durable dispatch claim prevents concurrent and ambiguous redispatch',async()=>{
  assert.ok(paymentRehearsalAllowed(process.env));
@@ -40,6 +41,37 @@ test('durable dispatch claim prevents concurrent and ambiguous redispatch',async
   assert.equal(await prisma.paymentSettlement.count({where:{paymentIntentId:unknown.id}}),1);
   assert.equal(await prisma.paymentProviderEvent.count({where:{paymentIntentId:unknown.id,statusCheckStatus:'verified'}}),1);
   assert.equal((await rehearseDurableHubtelDispatch(owner,unknown.id,payer,cfg,timeout)).outcome,'not_dispatched');assert.equal(timeouts,1);
+
+  // A separate bounded recovery pass finds the original claimed intents after
+  // interruption. Neither a pending fixture nor a processing row without the
+  // dispatch claim can cause a provider call.
+  const lost=await prepareSyntheticWalletCollection(owner,1250,'qa-dispatch-rehearsal-0003','hubtel');
+  assert.equal((await rehearseDurableHubtelDispatch(owner,lost.id,payer,cfg,timeout)).outcome,'unknown');
+  const unrelated=await prepareSyntheticWalletCollection(owner,1250,'qa-dispatch-rehearsal-0004','hubtel');
+  await prisma.paymentIntent.update({where:{id:unrelated.id},data:{status:'processing'}});
+  const seen:string[]=[];
+  const batchLookup=(lostPaid:boolean)=>(async(url,init)=>{
+   const client=new URL(String(url)).searchParams.get('clientReference');
+   assert.equal(init?.method,'GET');assert.ok(client===i.clientReference||client===lost.clientReference);
+   seen.push(client!);
+   return new Response(JSON.stringify({responseCode:'0000',data:{status:client===lost.clientReference&&!lostPaid?'Unpaid':'Paid',transactionId:client===i.clientReference?ref:'qa-batch-'+client,clientReference:client,amount:client===i.clientReference?25:12.5,currencyCode:'GHS'}}),{headers:{'content-type':'application/json'}});
+  }) as typeof fetch;
+  await assert.rejects(rehearseHubtelRecoveryBatch(cfg,batchLookup(false),21));
+  const runPass=async(paid:boolean)=>{let cursor:string|undefined,attempted=0,settled=0,deferred=0,skipped=0;
+   for(let page=0;page<20;page++){const result=await rehearseHubtelRecoveryBatch(cfg,batchLookup(paid),1,cursor);assert.equal(result.scanned,result.attempted+result.skipped);assert.equal(result.attempted,result.settled+result.deferred);attempted+=result.attempted;settled+=result.settled;deferred+=result.deferred;skipped+=result.skipped;if(!result.nextCursor)return {attempted,settled,deferred,skipped};cursor=result.nextCursor;}throw Error('Recovery cursor failed to finish');};
+  const pass=await runPass(false);assert.equal(pass.attempted,2);assert.equal(pass.settled,1);assert.equal(pass.deferred,1);assert.ok(pass.skipped>=1);
+  assert.equal(await prisma.paymentSettlement.count({where:{paymentIntentId:lost.id}}),0);
+  assert.equal((await prisma.paymentIntent.findUniqueOrThrow({where:{id:lost.id}})).status,'processing');
+  const next=await runPass(true);assert.equal(next.attempted,1);assert.equal(next.settled,1);
+  assert.equal((await runPass(true)).attempted,0);
+  assert.equal(seen.filter(x=>x===i.clientReference).length,1);assert.equal(seen.filter(x=>x===lost.clientReference).length,2);
+  assert.equal(await prisma.paymentSettlement.count({where:{paymentIntentId:{in:[i.id,lost.id]}}}),2);
+  assert.equal(await prisma.paymentSettlement.count({where:{paymentIntentId:unrelated.id}}),0);
+  assert.equal((await prisma.wallet.findUniqueOrThrow({where:{id:walletId}})).balanceP,before.balanceP+2500+2500+1250);
+  assert.equal(await prisma.auditLog.count({where:{entityId:lost.id,action:'payment.synthetic.recovery_attempted'}}),2);
+  assert.equal(await prisma.auditLog.count({where:{entityId:lost.id,action:'payment.synthetic.recovery_deferred'}}),1);
+  assert.equal(await prisma.auditLog.count({where:{entityId:lost.id,action:'payment.synthetic.recovery_settled'}}),1);
+  assert.equal((await rehearseDurableHubtelDispatch(owner,lost.id,payer,cfg,timeout)).outcome,'not_dispatched');assert.equal(timeouts,2);
 
  }finally{await prisma.$disconnect();}
 });
