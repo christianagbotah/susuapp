@@ -69,14 +69,19 @@ export type DispatchOutcome={outcome:'accepted'|'unknown';providerReference:stri
 const unknown=():DispatchOutcome=>({outcome:'unknown',providerReference:null,authorization:'not_authorized'});
 // The durable caller MUST claim the original reference before this call. The
 // injected transport is required; no default network call or retry is provided.
-export async function initiateSyntheticHubtelPayout(t:Terms,r:SandboxRecipient,destination:Awaited<ReturnType<typeof lookupSyntheticPayoutRecipient>>,c:SandboxPayoutConfig,binding:SandboxPayoutBinding,transport:typeof fetch):Promise<DispatchOutcome>{
- configCheck(c,transport);termsCheck(t);recipientCheck(r);requireBinding(t,c,binding);
+export function validateSyntheticPayoutDispatch(t:Terms,r:SandboxRecipient,destination:Awaited<ReturnType<typeof lookupSyntheticPayoutRecipient>>,c:SandboxPayoutConfig,binding:SandboxPayoutBinding){
+ termsCheck(t);recipientCheck(r);requireBinding(t,c,binding);
  if(t.providerReference!==null||t.recipient!==r.recipient||t.channel!==r.channel||!destination||destination.scope!=='synthetic_registered_name_match_only'||destination.authorization!=='not_authorized'||!hash(destination.payloadHash)||destination.destinationEvidenceId!==t.destinationEvidenceId||destination.destinationEvidenceId!==sha(JSON.stringify(['hubtel-recipient-v1',r.applicantId,r.recipient,r.channel,normalizeName(r.registeredName),r.consentEvidenceId,c.collection.account,destination.payloadHash])))throw Error('Bound original destination evidence required');
  const callback=new URL(c.callbackUrl);
  if(callback.protocol!=='https:'||callback.username||callback.password||callback.hash||callback.search||callback.port||!callback.hostname.includes('.')||callback.hostname.endsWith('.local')||/^\d+\.\d+\.\d+\.\d+$/.test(callback.hostname))throw Error('Configured HTTPS callback required');
+ return callback.toString();
+}
+export async function initiateSyntheticHubtelPayout(t:Terms,r:SandboxRecipient,destination:Awaited<ReturnType<typeof lookupSyntheticPayoutRecipient>>,c:SandboxPayoutConfig,binding:SandboxPayoutBinding,transport:typeof fetch):Promise<DispatchOutcome>{
+ configCheck(c,transport);
+ const callback=validateSyntheticPayoutDispatch(t,r,destination,c,binding);
  const url='https://developers.hubtel.com/sandbox/v1/smp/api/merchants/'+c.disbursement.account+'/send/mobilemoney';
  try{
-  const raw=await request(url,'POST',credentials(c.disbursement),transport,{RecipientName:r.registeredName,RecipientMsisdn:r.recipient,Channel:t.channel,Amount:t.amountP/100,PrimaryCallbackURL:callback.toString(),Description:'iSusuPro synthetic loan payout',ClientReference:t.clientReference}),x:unknown=JSON.parse(raw);
+  const raw=await request(url,'POST',credentials(c.disbursement),transport,{RecipientName:r.registeredName,RecipientMsisdn:r.recipient,Channel:t.channel,Amount:t.amountP/100,PrimaryCallbackURL:callback,Description:'iSusuPro synthetic loan payout',ClientReference:t.clientReference}),x:unknown=JSON.parse(raw);
   if(!object(x)||!['0000','0001'].includes(String(x.ResponseCode))||'responseCode' in x||'data' in x||!object(x.Data))return unknown();
   const d=x.Data;
   if(!token(d.TransactionId)||d.TransactionId===t.clientReference||d.ClientReference!==t.clientReference||typeof d.Amount!=='number'||!Number.isFinite(d.Amount)||d.Amount!==t.amountP/100||'transactionId' in d||'clientReference' in d)return unknown();
