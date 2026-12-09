@@ -3,6 +3,7 @@ import {prisma} from '../../data/persistence';
 import {paymentRehearsalAllowed,settleSyntheticWalletCollection} from './payment-settlement-rehearsal';
 import {projectCollectionStatus} from './provider-collection-status';
 import {queryHubtelSandboxCollectionStatus,queryUnboundHubtelSandboxCollectionStatus} from './hubtel-sandbox-status-client';
+import {requirePaystackHintBinding,recoverRecordedPaystackHint} from './paystack-callback-evidence';
 import {authenticatePaystackSandboxHint,verifyPaystackSandboxCollection} from './paystack-signed-status';
 type Proof=ReturnType<typeof projectCollectionStatus>;
 type Config=Parameters<typeof queryHubtelSandboxCollectionStatus>[1];
@@ -49,16 +50,39 @@ export async function rehearseHubtelStatusSettlement(intentId:string,config:Conf
 
 // Synthetic-only lifecycle: verify raw callback then independently query provider status.
 // Persist only normalized status proof, not raw webhook, secret, or untrusted extras.
-export async function rehearsePaystackStatusSettlement(intentId:string,raw:Buffer,header:string,keys:Parameters<typeof authenticatePaystackSandboxHint>[2],nowMs:number,config:Parameters<typeof verifyPaystackSandboxCollection>[2],transport:typeof fetch){
+// Verify raw bytes once at admission. Store only the first normalized authenticated
+// hint; re-signed deliveries for the same immutable terms do not replace evidence.
+// This is internal rehearsal infrastructure, not a public callback route.
+export async function recordSyntheticPaystackCallback(intentId:string,raw:Buffer,header:string,keys:Parameters<typeof authenticatePaystackSandboxHint>[2],nowMs:number){
  guard();
  const hint=authenticatePaystackSandboxHint(raw,header,keys,nowMs);
+ return prisma.$transaction(async tx=>{
+  const i=await tx.paymentIntent.findUniqueOrThrow({where:{id:intentId}});
+  const data=requirePaystackHintBinding(i,hint);
+  const prior=await tx.paystackCallbackEvidence.findUnique({where:{paymentIntentId:i.id}});
+  if(prior){recoverRecordedPaystackHint(i,prior,new Date());return {id:prior.id,replayed:true};}
+  const row=await tx.paystackCallbackEvidence.create({data});
+  return {id:row.id,replayed:false};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:3000,timeout:10000});
+}
+// Resume independently of the original callback bytes or signing secret. The
+// stored hint is not payment proof; every attempt still requires an independent
+// authenticated status lookup and the existing exactly-once settlement boundary.
+export async function recoverSyntheticPaystackCallback(intentId:string,config:Parameters<typeof verifyPaystackSandboxCollection>[2],transport:typeof fetch){
+ guard();if(typeof transport!=='function')throw Error('Explicit rehearsal transport required');
  const i=await prisma.paymentIntent.findUniqueOrThrow({where:{id:intentId}});
- if(!['processing','success'].includes(i.status))throw Error('Collection not eligible for status check');
+ const row=await prisma.paystackCallbackEvidence.findUniqueOrThrow({where:{paymentIntentId:intentId}});
+ const hint=recoverRecordedPaystackHint(i,row,new Date());
  const {callbackPayloadHash,signatureStatus,authorization,...proof}=await verifyPaystackSandboxCollection(i,hint,config,transport);
- if(authorization!=='not_authorized'||callbackPayloadHash!==hint.payloadHash)throw Error('Proof binding invalid');
+ if(authorization!=='not_authorized'||callbackPayloadHash!==row.payloadHash)throw Error('Stored hint binding invalid');
  const event=await persistProof(intentId,proof,signatureStatus);
  const settlement=await settleSyntheticWalletCollection(intentId,event.id);
  return {event,settlement};
+}
+export async function rehearsePaystackStatusSettlement(intentId:string,raw:Buffer,header:string,keys:Parameters<typeof authenticatePaystackSandboxHint>[2],nowMs:number,config:Parameters<typeof verifyPaystackSandboxCollection>[2],transport:typeof fetch){
+ guard();
+ await recordSyntheticPaystackCallback(intentId,raw,header,keys,nowMs);
+ return recoverSyntheticPaystackCallback(intentId,config,transport);
 }
 
 // Recovery is read-only at the provider and cannot dispatch a second collection.
