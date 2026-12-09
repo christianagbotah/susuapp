@@ -73,6 +73,9 @@ export class LoansController {
   @Post(':id/repayment-correction-reviews/:reviewId/decision') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('accountant')
   decideRepaymentCorrection(@Param('id') id:string,@Param('reviewId') reviewId:string,@CurrentUser() u:JwtPayload,@Body() dto:LoanResolutionDecisionDto){return this.loans.decideRepaymentCorrection(id,reviewId,u,dto);}
 
+  @Post(':id/repayment-correction-reviews/:reviewId/post') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('accountant')
+  postRepaymentCorrection(@Param('id') id:string,@Param('reviewId') reviewId:string,@CurrentUser() u:JwtPayload){return this.loans.postRepaymentCorrection(id,reviewId,u);}
+
   @Get(':id/resolution-reviews') @Header('Cache-Control','no-store') @Roles('admin','accountant')
   resolutionReviews(@Param('id') id:string){return this.loans.loanResolutionReviews(id);}
   @Post(':id/resolution-reviews') @Header('Cache-Control','no-store') @Roles('admin')
