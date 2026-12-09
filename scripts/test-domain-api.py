@@ -1092,6 +1092,28 @@ check('53i SAVINGS-STAFF-DENIED',s==403)
 s,r=call('POST',sp,ama_token,{'direction':'release','amountP':125,'requestId':str(uuid4())})
 check('53j SAVINGS-RETURN-CONSERVES',s==201 and r['receipt']['mainAfterP']==before['mainP'] and r['receipt']['savingsAfterP']==before['savingsP'])
 released=r['receipt']
+# Customer withdrawal review is not a reservation or payout.
+wr='/wallets/withdrawal-reviews'
+wb=main_balance_for(ama_token)
+terms={'amountP':125,'channel':'momo','requestId':str(uuid4())}
+s,_=call('POST',wr,kwesi_token,terms)
+check('53w STAFF-CANNOT-REQUEST',s==403)
+s,r=call('POST',wr,ama_token,terms)
+check('53w2 WITHDRAWAL-REQUEST',s==201 and r['authorization']=='not_authorized' and r['record']['status']=='pending' and main_balance_for(ama_token)==wb)
+wid=r['record']['id']
+s,r=call('POST',wr,ama_token,terms)
+check('53w3 WITHDRAWAL-REPLAY',s==201 and r['replayed'] and r['record']['id']==wid)
+s,_=call('POST',wr,ama_token,{**terms,'requestId':str(uuid4())})
+check('53w4 SECOND-PENDING-DENIED',s==409)
+s,r=call('GET',wr,kt)
+check('53w5 OTHER-CUSTOMER-ISOLATION',s==200 and not r['rows'])
+s,_=call('POST',wr+'/'+wid+'/decision',ama_token,{'decision':'reviewed','note':'Synthetic customer self review'})
+check('53w6 SELF-REVIEW-DENIED',s==403)
+s,r=call('POST',wr+'/'+wid+'/decision',kwesi_token,{'decision':'reviewed','note':'Synthetic independent balance comparison'})
+check('53w7 REVIEW-NO-DEBIT',s==200 and r['record']['status']=='reviewed' and r['authorization']=='not_authorized' and main_balance_for(ama_token)==wb)
+s,_=call('POST',wr,ama_token,{'amountP':2147483647,'channel':'bank','requestId':str(uuid4())})
+check('53w8 INSUFFICIENT-REQUEST-DENIED',s==400)
+
 s,j=call('GET','/journal?limit=200',kwesi_token)
 for receipt,dr,cr in [(saved,'2030','2010'),(released,'2010','2030')]:
     lines=[x['lines'] for x in j if x['entryNo']==receipt['journalEntryNo']]
