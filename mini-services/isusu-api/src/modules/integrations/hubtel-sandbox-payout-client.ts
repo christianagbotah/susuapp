@@ -30,6 +30,21 @@ function recipientCheck(r:SandboxRecipient){
 function termsCheck(t:Terms){
  if(!t||t.mode!=='sandbox'||t.provider!=='hubtel'||t.purpose!=='loan_disbursement'||t.currency!=='GHS'||t.channel!=='mtn-gh'||!fixturePhone.test(t.recipient)||!['loanId','reviewId','approvalId','appraisalId','destinationEvidenceId'].every(k=>token(t[k as keyof Terms]))||!hash(t.quoteHash)||!/^[A-Za-z0-9]{1,36}$/.test(t.clientReference)||t.providerReference!==null&&(!token(t.providerReference)||t.providerReference===t.clientReference)||!Number.isSafeInteger(t.amountP)||t.amountP<1||!Number.isSafeInteger(t.maxFeeP)||t.maxFeeP<0||t.amountP+t.maxFeeP>2147483647)throw Error('Complete synthetic reviewed payout terms required');
 }
+// Stable claim material: a durable caller must persist this before any send.
+// The acknowledgement reference may be learned later, but the original reviewed
+// terms and merchant account identities cannot change during recovery.
+export type SandboxPayoutBinding=Readonly<{scope:'synthetic_payout_binding_only';claimHash:string;authorization:'not_authorized'}>;
+export function bindSyntheticPayout(t:Terms,c:SandboxPayoutConfig):SandboxPayoutBinding {
+ termsCheck(t);
+ if(!c||c.mode!=='sandbox'||!c.collection||!c.disbursement||c.collection.account===c.disbursement.account)throw Error('Distinct sandbox accounts required');
+ credentials(c.collection);credentials(c.disbursement);
+ const claimHash=sha(JSON.stringify(['hubtel-payout-claim-v1',t.mode,t.provider,t.purpose,t.loanId,t.reviewId,t.quoteHash,t.approvalId,t.appraisalId,t.destinationEvidenceId,t.channel,t.recipient,t.clientReference,t.amountP,t.maxFeeP,t.currency,c.collection.account,c.disbursement.account,c.callbackUrl]));
+ return Object.freeze({scope:'synthetic_payout_binding_only',claimHash,authorization:'not_authorized'});
+}
+function requireBinding(t:Terms,c:SandboxPayoutConfig,b:SandboxPayoutBinding){
+ const expected=bindSyntheticPayout(t,c);
+ if(!b||b.scope!==expected.scope||b.authorization!==expected.authorization||b.claimHash!==expected.claimHash)throw Error('Original payout claim binding required');
+}
 async function request(url:string,method:'GET'|'POST',auth:string,transport:typeof fetch,body?:object){
  const res=await transport(url,{method,headers:{Authorization:auth,Accept:'application/json','Cache-Control':'no-store',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(12000)});
  if(!res.ok||res.redirected||!/^application\/json(?:\s*;|$)/i.test(res.headers.get('content-type')??'')||!res.body)throw Error('Unconfirmed provider response');
@@ -54,8 +69,8 @@ export type DispatchOutcome={outcome:'accepted'|'unknown';providerReference:stri
 const unknown=():DispatchOutcome=>({outcome:'unknown',providerReference:null,authorization:'not_authorized'});
 // The durable caller MUST claim the original reference before this call. The
 // injected transport is required; no default network call or retry is provided.
-export async function initiateSyntheticHubtelPayout(t:Terms,r:SandboxRecipient,destination:Awaited<ReturnType<typeof lookupSyntheticPayoutRecipient>>,c:SandboxPayoutConfig,transport:typeof fetch):Promise<DispatchOutcome>{
- configCheck(c,transport);termsCheck(t);recipientCheck(r);
+export async function initiateSyntheticHubtelPayout(t:Terms,r:SandboxRecipient,destination:Awaited<ReturnType<typeof lookupSyntheticPayoutRecipient>>,c:SandboxPayoutConfig,binding:SandboxPayoutBinding,transport:typeof fetch):Promise<DispatchOutcome>{
+ configCheck(c,transport);termsCheck(t);recipientCheck(r);requireBinding(t,c,binding);
  if(t.providerReference!==null||t.recipient!==r.recipient||t.channel!==r.channel||!destination||destination.scope!=='synthetic_registered_name_match_only'||destination.authorization!=='not_authorized'||!hash(destination.payloadHash)||destination.destinationEvidenceId!==t.destinationEvidenceId||destination.destinationEvidenceId!==sha(JSON.stringify(['hubtel-recipient-v1',r.applicantId,r.recipient,r.channel,normalizeName(r.registeredName),r.consentEvidenceId,c.collection.account,destination.payloadHash])))throw Error('Bound original destination evidence required');
  const callback=new URL(c.callbackUrl);
  if(callback.protocol!=='https:'||callback.username||callback.password||callback.hash||callback.search||callback.port||!callback.hostname.includes('.')||callback.hostname.endsWith('.local')||/^\d+\.\d+\.\d+\.\d+$/.test(callback.hostname))throw Error('Configured HTTPS callback required');
@@ -69,8 +84,8 @@ export async function initiateSyntheticHubtelPayout(t:Terms,r:SandboxRecipient,d
   return {outcome:'accepted',providerReference:d.TransactionId as string,authorization:'not_authorized'};
  }catch{return unknown();}
 }
-export async function querySyntheticHubtelPayoutStatus(t:Terms,c:SandboxPayoutConfig,transport:typeof fetch){
- configCheck(c,transport);termsCheck(t);
+export async function querySyntheticHubtelPayoutStatus(t:Terms,c:SandboxPayoutConfig,binding:SandboxPayoutBinding,transport:typeof fetch){
+ configCheck(c,transport);termsCheck(t);requireBinding(t,c,binding);
  const url=new URL('https://developers.hubtel.com/sandbox/v1/smrsc/api/merchants/'+c.disbursement.account+'/transactions/status');
  url.searchParams.set('clientReference',t.clientReference);
  let raw:string;
