@@ -1118,3 +1118,31 @@ model CashCorrection {
  @@unique([collectionId,revision])
  @@index([branch,status,reviewedAt])
 }
+
+model LoanRepaymentCorrectionReview {
+ id String @id @default(cuid())
+ loanId String
+ receiptId String
+ reference String
+ sourceHash String
+ requestId String @unique
+ revision Int
+ amountP Int
+ principalP Int
+ interestP Int
+ paidP Int
+ remainingP Int
+ loanStatus String
+ restoredPaidP Int
+ restoredRemainingP Int
+ restoredNextDueDate String
+ restoredStatus String
+ preparedBy String
+ preparationNote String
+ status String @default("pending")
+ reviewedBy String?
+ reviewedAt DateTime?
+ reviewNote String?
+ createdAt DateTime @default(now())
+ @@unique([loanId,revision])
+}

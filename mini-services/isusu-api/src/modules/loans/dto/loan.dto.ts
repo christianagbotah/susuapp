@@ -149,3 +149,10 @@ export class LoanResolutionDecisionDto {
  @IsIn(['reviewed','rejected']) decision:'reviewed'|'rejected';
  @IsString() @MinLength(10) @MaxLength(500) note:string;
 }
+
+export class RepaymentCorrectionPrepareDto {
+ @IsUUID('4') requestId:string;
+ @Matches(/^[a-f0-9]{64}$/) sourceHash:string;
+ @IsString() @MinLength(1) @MaxLength(200) receiptId:string;
+ @IsString() @MinLength(10) @MaxLength(500) note:string;
+}

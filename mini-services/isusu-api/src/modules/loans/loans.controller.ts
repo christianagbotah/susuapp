@@ -7,7 +7,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { LoansService } from './loans.service';
 import {
-  LoanResolutionPrepareDto,LoanResolutionDecisionDto,ExternalPayoutPrepareDto, ExternalPayoutDecisionDto, ImpairmentPreviewDto, AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
+  RepaymentCorrectionPrepareDto,LoanResolutionPrepareDto,LoanResolutionDecisionDto,ExternalPayoutPrepareDto, ExternalPayoutDecisionDto, ImpairmentPreviewDto, AffordabilityDto, AdvanceLoanDto, AppraiseLoanDto, ApplyLoanDto, BmDecisionDto, DisburseLoanDto, ReviewLoanDto, RepayLoanDto, QuoteLoanDto,
 } from './dto/loan.dto';
 
 @ApiTags('Loans')
@@ -65,6 +65,13 @@ export class LoansController {
     return this.loans.review(id, user as never, dto);
   }
 
+
+  @Get(':id/repayment-correction-reviews') @Header('Cache-Control','no-store') @Roles('admin','accountant')
+  repaymentCorrectionReviews(@Param('id') id:string){return this.loans.repaymentCorrectionReviews(id);}
+  @Post(':id/repayment-correction-reviews') @Header('Cache-Control','no-store') @Roles('admin')
+  prepareRepaymentCorrection(@Param('id') id:string,@CurrentUser() u:JwtPayload,@Body() dto:RepaymentCorrectionPrepareDto){return this.loans.prepareRepaymentCorrection(id,u,dto);}
+  @Post(':id/repayment-correction-reviews/:reviewId/decision') @HttpCode(200) @Header('Cache-Control','no-store') @Roles('accountant')
+  decideRepaymentCorrection(@Param('id') id:string,@Param('reviewId') reviewId:string,@CurrentUser() u:JwtPayload,@Body() dto:LoanResolutionDecisionDto){return this.loans.decideRepaymentCorrection(id,reviewId,u,dto);}
 
   @Get(':id/resolution-reviews') @Header('Cache-Control','no-store') @Roles('admin','accountant')
   resolutionReviews(@Param('id') id:string){return this.loans.loanResolutionReviews(id);}

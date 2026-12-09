@@ -1,4 +1,5 @@
 'use client';
+import {RepaymentCorrectionPanel} from '@/components/pages/shared/repayment-correction-panel';
 import {LoanResolutionPanel} from '@/components/pages/shared/loan-resolution-panel';
 import {LoanPortfolioMonitor} from '@/components/pages/shared/loan-portfolio-monitor';
 
@@ -103,6 +104,7 @@ export function AdminDashboard() {
     <div className="space-y-6">
       <LoanPortfolioMonitor/>
       <LoanResolutionPanel role="admin"/>
+      <RepaymentCorrectionPanel role="admin"/>
       {confirmDialog}
       {/* System Overview Banner */}
       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 p-4 lg:p-6 text-white">
