@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useBranchManagerStore } from '@/store/staff-stores';
+import {CashCorrectionPanel} from '@/components/pages/shared/cash-correction-panel';
 import {IntakeReconciliation} from '@/components/pages/shared/intake-reconciliation';
 import {CashCustodyEvidence} from '@/components/pages/shared/cash-custody-evidence';
 import { formatGHS, formatDate, getInitials } from '@/lib/formatters';
@@ -76,6 +77,7 @@ export function BranchManagerDashboard() {
     <div className="space-y-6">
       <IntakeReconciliation role="branch_manager" owner={user.id}/>
       <CashCustodyEvidence role="branch_manager"/>
+      <CashCorrectionPanel key={'cash-correction-'+user.id} role="branch_manager"/>
       {/* Welcome banner */}
       <motion.div {...fadeUp}>
         <Card className="overflow-hidden border-0 bg-gradient-to-r from-blue-700 via-indigo-700 to-violet-700 text-white">

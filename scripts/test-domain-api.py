@@ -1493,5 +1493,29 @@ check('71i PREFERENCES-ANONYMOUS-DENIED',s==401)
 s,_=call('POST',p,daniel_token,{**terms,'revision':2,'loanAlerts':'invalid'})
 check('71j PREFERENCES-INVALID-DENIED',s==400)
 
+# Cash correction is last: affected intake days intentionally fail closed thereafter.
+cc_path='/cash-collection-corrections'
+cc_before=main_balance_for(ama_token)
+cc_terms={'reference':accepted['reference'],'requestId':str(uuid4()),'note':'Synthetic accepted cash correction investigation'}
+s,_=call('POST',cc_path,ama_token,cc_terms)
+check('72 CUSTOMER-CASH-CORRECTION-DENIED',s==403)
+s,cc=call('POST',cc_path,nana_token,cc_terms)
+check('72b CASH-CORRECTION-PREPARED',s==201 and cc['record']['status']=='pending' and cc['physicalCustody']=='not_verified' and main_balance_for(ama_token)==cc_before)
+cc_id=cc['record']['id']
+s,cc=call('POST',cc_path,nana_token,cc_terms)
+check('72c CASH-CORRECTION-REPLAY',s==201 and cc['replayed'] and cc['record']['id']==cc_id)
+cc_decision={'decision':'post_synthetic','note':'Independent synthetic correction evidence'}
+s,_=call('POST',cc_path+'/'+cc_id+'/decision',nana_token,cc_decision)
+check('72d CASH-CORRECTION-MAKER-DENIED',s==403)
+s,cc=call('POST',cc_path+'/'+cc_id+'/decision',kwesi_token,cc_decision)
+check('72e CASH-CORRECTION-ATOMIC',s==200 and cc['record']['status']=='posted' and cc['record']['journalEntryNo']=='JV-R-'+accepted['journalEntryNo'] and cc['physicalCustody']=='not_verified' and main_balance_for(ama_token)==cc_before-250)
+s,cc=call('POST',cc_path+'/'+cc_id+'/decision',kwesi_token,cc_decision)
+check('72f CASH-CORRECTION-POST-REPLAY',s==200 and cc['replayed'] and main_balance_for(ama_token)==cc_before-250)
+s,_=call('GET',ir+'?day='+day,teller_session)
+check('72g CORRECTED-CASH-INTAKE-FAILS-CLOSED',s==400)
+s,cc_report=call('GET','/journal/source-reconciliation',kwesi_token)
+check('72h CORRECTED-CASH-CUSTODY-NOT-CERTIFIED',s==200 and cc_report['coverage']=='exceptions' and any(x['code']=='operational_reversal_requires_review' and x['reference']=='JV-R-'+accepted['journalEntryNo'] for x in cc_report['issues']))
+s,r=call('GET',cp,teller_session)
+check('72i ORIGINAL-CASH-RETAINED',s==200 and any(x['id']==accepted['id'] and x['state']=='accepted' for x in r['records']))
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

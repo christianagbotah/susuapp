@@ -10,7 +10,7 @@ const roots:Readonly<Record<string,SoftwareFeature>>=Object.freeze({
  auth:'audit_security',audit:'audit_security',users:'core_savings',
  notifications:'core_savings',wallets:'core_savings','wallets/savings-corrections':'advanced_accounting','wallets/withdrawal-reviews':'core_savings','wallets/individual-savings':'core_savings',
  transactions:'core_savings','transactions/transfer-corrections':'advanced_accounting',susu:'rotating_susu',loans:'loans',
- 'cash-collections':'field_agents','cash-custody-evidence':'field_agents','cash-intake-reconciliation':'field_agents',
+ 'cash-collection-corrections':'advanced_accounting','cash-collections':'field_agents','cash-custody-evidence':'field_agents','cash-intake-reconciliation':'field_agents',
  'integrations/hubtel':'audit_security',
  'accounting/manual-corrections':'advanced_accounting','accounting/catalog':'advanced_accounting','accounting/opening-balances':'advanced_accounting',
  'accounting/periods':'advanced_accounting','journal/cash-flow-evidence':'advanced_accounting',

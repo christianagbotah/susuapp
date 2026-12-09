@@ -744,6 +744,7 @@ model CashCollection {
   reviewNote String?
   journalEntryNo String? @unique
   createdAt DateTime @default(now())
+  corrections CashCorrection[]
   @@unique([agentId,requestId])
   @@index([branch,state,createdAt])
   @@index([customerId,createdAt])
@@ -1090,4 +1091,30 @@ model TransferCorrection {
  original InternalTransferReceipt @relation("TransferCorrectionOriginal",fields:[originalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  reversal InternalTransferReceipt? @relation("TransferCorrectionMirror",fields:[reversalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  @@unique([originalReceiptId,revision])
+}
+
+model CashCorrection {
+ id String @id @default(cuid())
+ collectionId String
+ reference String
+ branch String
+ customerId String
+ amountP Int
+ sourceHash String
+ requestId String @unique
+ revision Int
+ preparedBy String
+ preparationNote String
+ status String @default("pending")
+ reviewedBy String?
+ reviewedAt DateTime?
+ reviewNote String?
+ journalEntryNo String? @unique
+ transactionRef String? @unique
+ balanceBeforeP Int?
+ balanceAfterP Int?
+ createdAt DateTime @default(now())
+ collection CashCollection @relation(fields:[collectionId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([collectionId,revision])
+ @@index([branch,status,reviewedAt])
 }

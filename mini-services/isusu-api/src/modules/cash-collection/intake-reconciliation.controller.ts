@@ -18,6 +18,9 @@ function note(s:string){const n=s.trim();if(n.length<5)throw new BadRequestExcep
 function conflict(e:unknown):never{if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034','P2028'].includes(e.code))throw new ConflictException('Intake evidence changed; reload before further action');throw e;}
 export async function snapshot(tx:Tx,day:string,tellerId:string,branch:string){
  let range:ReturnType<typeof intakeDay>;try{range=intakeDay(day);}catch{throw new BadRequestException('Select a valid Ghana calendar day');}
+ // A posted synthetic cash correction is not proof of a physical cash return.
+ // Until custody accounting is commissioned, neither affected day may certify intake.
+ if(await tx.cashCorrection.count({where:{branch,status:'posted',OR:[{reviewedAt:{gte:range.start,lt:range.end}},{collection:{reviewedAt:{gte:range.start,lt:range.end}}}]}}))throw new BadRequestException('Cash correction requires independent physical custody reconciliation');
  const rows=await tx.cashCollection.findMany({where:{branch,reviewedBy:tellerId,state:'accepted',reviewedAt:{gte:range.start,lt:range.end}},take:2001,select:{id:true,reference:true,amountP:true,countedP:true,journalEntryNo:true,reviewedAt:true,reviewedBy:true,branch:true}});
  try{
  const s=intakeSnapshot(day,tellerId,branch,rows);
