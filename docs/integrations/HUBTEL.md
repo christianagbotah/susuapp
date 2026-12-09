@@ -96,3 +96,7 @@ Until these gates pass, `src/proxy.ts` must continue to block live payment, KYC 
 
 - https://developers.hubtel.com/docs/api/v1/transaction-status/get-transaction-status
 - https://developers.hubtel.com/docs/api/v1/transaction-status
+
+## Bounded recovery pass (disposable CI)
+
+The internal recovery pass discovers processing sandbox collections with a recorded original dispatch claim, walks them by stable ID cursor, and performs only the existing independent original-reference status checks with explicit mock transport. No automatic redispatch is possible. It records attempted, deferred and confirmed synthetic settlement outcomes using the existing audit trail. Unpaid, unknown, mismatched or unavailable status leaves the collection unresolved. A later pass can retry it; previously settled rows are excluded. The pass is not a running scheduler, public route, production recovery service or commercial settlement authority. Production commissioning still requires account-bound credentials and independently verified provider acceptance.
