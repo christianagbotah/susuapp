@@ -142,7 +142,7 @@ jobs:
       - name: Rehearse atomic synthetic wallet settlement and replay on PostgreSQL
         env:
           ISUSU_SYNTHETIC_PAYMENT_REHEARSAL: '1'
-        run: node --test --test-concurrency=1 dist/modules/integrations/payment-settlement-rehearsal.test.js dist/modules/integrations/hubtel-dispatch-rehearsal.test.js dist/modules/integrations/paystack-settlement-rehearsal.test.js dist/modules/integrations/refund-settlement-rehearsal.test.js
+        run: node --test --test-concurrency=1 dist/modules/integrations/payment-settlement-rehearsal.test.js dist/modules/integrations/hubtel-dispatch-rehearsal.test.js dist/modules/integrations/paystack-settlement-rehearsal.test.js dist/modules/integrations/refund-settlement-rehearsal.test.js dist/modules/integrations/loan-payout-claim-rehearsal.test.js
       - name: Verify closed-period SQL mutation denial
         env:
           ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}

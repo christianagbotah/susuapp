@@ -168,6 +168,7 @@ model Loan {
 
   repayments LoanRepayment[]
   externalPayoutReviews LoanExternalPayoutReview[]
+  externalPayoutClaim LoanExternalPayoutClaim?
   paymentIntents PaymentIntent[]
 
   @@index([applicantId])
@@ -973,7 +974,23 @@ model LoanExternalPayoutReview {
  reviewedAt DateTime?
  createdAt DateTime @default(now())
  loan Loan @relation(fields:[loanId],references:[id])
+ claim LoanExternalPayoutClaim?
  @@unique([loanId,revision])
+}
+
+model LoanExternalPayoutClaim {
+ id String @id @default(cuid())
+ loanId String @unique
+ reviewId String @unique
+ clientReference String @unique
+ claimHash String @unique
+ claimedBy String
+ status String @default("claimed")
+ providerReference String? @unique
+ createdAt DateTime @default(now())
+ acceptedAt DateTime?
+ loan Loan @relation(fields:[loanId],references:[id],onDelete:Restrict,onUpdate:Cascade)
+ review LoanExternalPayoutReview @relation(fields:[reviewId],references:[id],onDelete:Restrict,onUpdate:Cascade)
 }
 
 model AdminNotificationPreference {
