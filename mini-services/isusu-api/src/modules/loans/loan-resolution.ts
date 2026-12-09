@@ -3,7 +3,7 @@ import {allocationAt,type LoanQuote} from './loan-quote';
 import {reconcileRepaymentEvidence} from './repayment-evidence';
 import type {PostingLoan,PostingProof} from './portfolio-posting-evidence';
 export type ResolutionKind='negotiated_settlement'|'write_off';
-type SourceLoan=PostingLoan&{status:string;totalPaidP:number;remainingBalanceP:number};
+type SourceLoan=PostingLoan&{status:string;totalPaidP:number;remainingBalanceP:number;repayments:Parameters<typeof reconcileRepaymentEvidence>[4]};
 export function resolutionSource(loan:SourceLoan,proof:PostingProof|undefined,now:Date){
  if(!loan.id||!loan.applicantId||!['active','defaulted'].includes(loan.status)||!loan.quoteJson||!loan.disbursedAt||proof?.status!=='matched'||!(/^[a-f0-9]{64}$/).test(proof.hash))throw Error('Complete recorded loan source required');
  const quote=JSON.parse(loan.quoteJson) as LoanQuote;

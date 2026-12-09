@@ -54,7 +54,7 @@ export class LoansService {
       const audits=await tx.auditLog.findMany({where:{action:'loan.disburse',entityType:'loan',entityId:{in:rows.map(l=>l.id)}},take:1001,select:{id:true,entityId:true,actorId:true,actorRole:true,detail:true,createdAt:true}});
       if(audits.length>1000)throw new BadRequestException('Portfolio disbursement evidence limit exceeded');
       const refs=[...new Set([...rows.map(l=>'LOAN-'+l.id),...rows.flatMap(l=>l.repayments.map(r=>r.reference))])];
-      const jrefs=[...new Set([...audits.map(disbursementAuditReference).filter((r):r is string=>!!r),...rows.flatMap(l=>l.repayments.map(r=>r.journalEntryNo))])];
+      const jrefs=[...new Set([...audits.map(disbursementAuditReference).filter((r):r is string=>!!r),...rows.flatMap(l=>l.repayments.map(r=>r.journalEntryNo).filter((r):r is string=>!!r))])];
       const journals:Evidence['journals']=[],transactions:Evidence['transactions']=[],reversed=new Set<string>();
       for(let i=0;i<refs.length;i+=200)transactions.push(...await tx.txn.findMany({where:{reference:{in:refs.slice(i,i+200)}},select:{reference:true,userId:true,type:true,amountP:true,currency:true,status:true,balanceAfterP:true}}));
       for(let i=0;i<jrefs.length;i+=200){const chunk=jrefs.slice(i,i+200);journals.push(...await tx.journalEntry.findMany({where:{entryNo:{in:chunk}},select:{entryNo:true,source:true,postedByUserId:true,lines:{take:4,select:{account:true,debitP:true,creditP:true}}}}));const reversals=await tx.journalEntry.groupBy({by:['source'],where:{source:{in:chunk.map(r=>'reversal:'+r)}}});for(const r of reversals)if(r.source)reversed.add(r.source.slice('reversal:'.length));}
