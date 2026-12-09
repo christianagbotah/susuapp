@@ -94,3 +94,13 @@ test('receipt identity collisions including unposted cash cannot produce a match
  const difference=openingEvidence(day,openingRows,[],reviewedOpeningCatalog,cut),different=JSON.stringify(difference);
  assert.equal(statementEvidence('2026-11',entries.slice(1),reviewedOpeningCatalog,null,cut,[{...row,evidenceJson:different,evidenceHash:digest(different)}]).gates.openingReviewMatched,false);
 });
+
+test('linked savings correction verifies independent actor without pretending customer submitted it',()=>{
+ const e=fixture();e.savings[0].id='original';e.savings.push({...e.savings[0],id:'mirror',direction:'release',reference:'SAV-M',journalEntryNo:'JV-M',mainBeforeP:875,mainAfterP:1000,savingsBeforeP:125,savingsAfterP:0});
+ e.journals.push(journal('JV-M','individual_savings_release','checker',[[S,125,0],[W,0,125]]));e.transactions.push(txn('SAV-M','u','individual_savings_release',125,1000));
+ const c={id:'c',originalReceiptId:'original',reversalReceiptId:'mirror',userId:'u',reference:'SAV-1',direction:'release',amountP:125,preparedBy:'maker',reviewedBy:'checker',status:'posted',sourceMatched:true};
+ assert.equal(reconcileSources(e).counts.savings.matched,1);
+ e.savingsCorrections=[c];assert.equal(reconcileSources(e).issueCount,0);assert.equal(reconcileSources(e).counts.savings.matched,2);
+ for(const patch of [{sourceMatched:false},{reviewedBy:'maker'},{amountP:126},{originalReceiptId:'mirror'}])assert.ok(reconcileSources({...e,savingsCorrections:[{...c,...patch}]}).issueCount>0);
+ assert.ok(reconcileSources({...e,savingsCorrections:[c,{...c,id:'duplicate'}]}).issueCount>0);
+});

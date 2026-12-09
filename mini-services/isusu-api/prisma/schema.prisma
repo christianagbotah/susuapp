@@ -697,6 +697,8 @@ model IndividualSavingsReceipt {
   reference String @unique
   journalEntryNo String @unique
   createdAt DateTime @default(now())
+  correctionProposals SavingsCorrection[] @relation("SavingsCorrectionOriginal")
+  correctiveMovement SavingsCorrection? @relation("SavingsCorrectionMirror")
   @@unique([userId,requestId])
   @@index([userId,createdAt])
 }
@@ -1040,4 +1042,27 @@ model LoanResolutionReview {
  reviewNote String?
  createdAt DateTime @default(now())
  @@unique([loanId,revision])
+}
+
+model SavingsCorrection {
+ id String @id @default(cuid())
+ originalReceiptId String
+ reference String
+ userId String
+ requestId String @unique
+ revision Int
+ direction String
+ amountP Int
+ sourceHash String
+ preparedBy String
+ preparationNote String
+ status String @default("pending")
+ reviewedBy String?
+ reviewedAt DateTime?
+ reviewNote String?
+ reversalReceiptId String? @unique
+ createdAt DateTime @default(now())
+ original IndividualSavingsReceipt @relation("SavingsCorrectionOriginal",fields:[originalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ reversal IndividualSavingsReceipt? @relation("SavingsCorrectionMirror",fields:[reversalReceiptId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([originalReceiptId,revision])
 }

@@ -1157,6 +1157,39 @@ if os.environ.get('ISUSU_CI_POSTGRES_RACES')=='1':
     s,_=call('POST',sp,ama_token,{'direction':'release','amountP':1,'requestId':str(uuid4())})
     check('53m SAVINGS-RACE-RELEASE',s==201)
 
+# Linked savings correction: independent maker/checker, opposite movement and exact evidence.
+s,sc_before=call('GET',sp,ama_token)
+s,sc_move=call('POST',sp,ama_token,{'direction':'save','amountP':125,'requestId':str(uuid4())})
+check('53n CORRECTION-ORIGINAL-SAVINGS',s==201)
+sc_original=sc_move['receipt']
+sc_path='/wallets/savings-corrections'
+sc_terms={'reference':sc_original['reference'],'requestId':str(uuid4()),'note':'Synthetic source-linked savings correction'}
+s,_=call('POST',sc_path,ama_token,sc_terms)
+check('53n2 SAVINGS-CUSTOMER-CORRECTION-DENIED',s==403)
+s,sc=call('POST',sc_path,daniel_token,sc_terms)
+check('53n3 SAVINGS-CORRECTION-PREPARED',s==201 and sc['record']['status']=='pending' and sc['record']['amountP']==125 and sc['record']['direction']=='release')
+sc_id=sc['record']['id']
+s,sc=call('POST',sc_path,daniel_token,sc_terms)
+check('53n4 SAVINGS-CORRECTION-PREPARE-REPLAY',s==201 and sc['replayed'] and sc['record']['id']==sc_id)
+sc_decision={'decision':'post','note':'Independent synthetic correction review'}
+s,_=call('POST',sc_path+'/'+sc_id+'/decision',daniel_token,sc_decision)
+check('53n5 SAVINGS-CORRECTION-MAKER-DENIED',s==403)
+s,sc=call('POST',sc_path+'/'+sc_id+'/decision',kwesi_token,sc_decision)
+check('53n6 SAVINGS-CORRECTION-POSTED',s==200 and sc['record']['status']=='posted' and sc['record']['reversalReceiptId'])
+sc_mirror=sc['record']['reversalReceiptId']
+s,sc=call('POST',sc_path+'/'+sc_id+'/decision',kwesi_token,sc_decision)
+check('53n7 SAVINGS-CORRECTION-REPLAY',s==200 and sc['replayed'] and sc['record']['reversalReceiptId']==sc_mirror)
+s,sc_after=call('GET',sp,ama_token)
+check('53n8 SAVINGS-CORRECTION-BALANCES',s==200 and sc_after['mainP']==sc_before['mainP'] and sc_after['savingsP']==sc_before['savingsP'])
+sc_mirrors=[x for x in sc_after['receipts'] if x['id']==sc_mirror]
+check('53n9 SAVINGS-CORRECTION-LINKED-RECEIPT',len(sc_mirrors)==1 and sc_mirrors[0]['correctionOf']==sc_original['reference'] and any(x['id']==sc_original['id'] and x['corrected'] for x in sc_after['receipts']))
+s,_=call('POST',sc_path,daniel_token,{**sc_terms,'requestId':str(uuid4())})
+check('53n10 SAVINGS-DUPLICATE-CORRECTION-DENIED',s==409)
+s,_=call('POST',sc_path,daniel_token,{**sc_terms,'requestId':str(uuid4()),'reference':sc_mirrors[0]['reference']})
+check('53n11 SAVINGS-CORRECTION-CHAIN-DENIED',s==400)
+s,sc_rep=call('GET','/journal/source-reconciliation',kwesi_token)
+check('53n12 SAVINGS-CORRECTION-RECONCILES',s==200 and sc_rep['counts']['savings']['matched']>=4 and not any(x['kind']=='savings' and x['reference'] in [sc_original['reference'],sc_mirrors[0]['reference']] for x in sc_rep['issues']))
+
 # Synthetic fixture cash intake, with separately authenticated staff roles.
 s,agent_fixture=login('0265566778');assert s==200
 s,teller_fixture=login('0201110003');assert s==200
