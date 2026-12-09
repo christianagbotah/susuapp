@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import {ManualCorrectionPanel} from '@/components/pages/shared/manual-correction-panel';
 import {JournalTrialBalance} from './journal-trial-balance';
 import {SourceReconciliation} from './source-reconciliation';
 import {WalletLiability} from './wallet-liability';
@@ -53,6 +54,7 @@ export function AccountantLedger() {
       <JournalTrialBalance />
       <SourceReconciliation />
       <WalletLiability />
+      <ManualCorrectionPanel role="accountant"/>
       <p role="note" className="rounded-lg border bg-muted/40 p-3 text-sm">Direct manual posting and reversals are unavailable until independently authorized, source-linked accounting corrections are implemented. Recorded journal history is read-only.</p>
       {/* Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

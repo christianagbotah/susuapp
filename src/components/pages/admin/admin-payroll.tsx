@@ -7,6 +7,7 @@ import {StatementComparison} from '@/components/pages/shared/statement-compariso
 import {StatementReviewHistory} from '@/components/pages/shared/statement-review-history';
 import {JournalStatementComparison} from '@/components/pages/shared/journal-statement-comparison';
 import {AccountCatalogReview} from '@/components/pages/shared/account-catalog-review';
+import {ManualCorrectionPanel} from '@/components/pages/shared/manual-correction-panel';
 import {AccountingPeriodClose} from '@/components/pages/shared/accounting-period-close';
 import {OpeningBalanceReview} from '@/components/pages/shared/opening-balance-review';
 import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
@@ -242,6 +243,7 @@ export function AdminPayroll() {
       <PayrollRunReview role="admin"/>
       <AccountCatalogReview role="admin"/>
       <AccountingPeriodClose role="admin"/>
+      <ManualCorrectionPanel role="admin"/>
       <OpeningBalanceReview role="admin"/>
       <StatementComparison role="admin"/>
       <JournalStatementComparison role="admin"/>

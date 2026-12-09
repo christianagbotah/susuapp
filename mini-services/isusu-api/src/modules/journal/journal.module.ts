@@ -7,9 +7,10 @@ import {OpeningBalanceController} from './opening-balance.controller';
 import {StatementEvidenceController} from './statement-evidence.controller';
 import {PortfolioReconciliationController} from './portfolio-reconciliation.controller';
 import {SourceReconciliationController} from './source-reconciliation.controller';
+import {ManualCorrectionController} from './manual-correction.controller';
 import { JournalController } from './journal.controller';
 
 @Module({
-  controllers: [JournalController,AccountCatalogController,PeriodCloseController,SourceReconciliationController,PortfolioReconciliationController,StatementEvidenceController,OpeningBalanceController,CashFlowEvidenceController,YearEndEvidenceController],
+  controllers: [ManualCorrectionController,JournalController,AccountCatalogController,PeriodCloseController,SourceReconciliationController,PortfolioReconciliationController,StatementEvidenceController,OpeningBalanceController,CashFlowEvidenceController,YearEndEvidenceController],
 })
 export class JournalModule {}
