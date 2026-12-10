@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {Prisma} from '@prisma/client';
 import {prisma} from '../../data/persistence';
 import {paymentRehearsalAllowed} from './payment-settlement-rehearsal';
 import {claimSyntheticLoanPayout,bindSyntheticLoanPayoutAcknowledgement} from './loan-payout-claim-rehearsal';
@@ -58,5 +59,16 @@ export async function recoverClaimedHubtelPayout(t:PayoutStatusTerms,actorId:str
   claim.clientReference!==t.clientReference)throw Error('Original durable payout claim required');
  const proof=await querySyntheticHubtelPayoutStatus({...t,providerReference:claim.providerReference},c,binding,transport);
  await bindSyntheticLoanPayoutAcknowledgement(claim.id,binding.claimHash,proof.providerReference);
- return {claimId:claim.id,proof,authorization:noAuthority};
+ const fields={providerReference:proof.providerReference,networkReference:proof.networkReference,amountP:proof.amountP,feeP:proof.feeP,currencyEvidence:proof.currencyEvidence};
+ // Store only normalized evidence and a payload digest. An exact replay is
+ // idempotent; a changed response is a separate observation, not a settlement.
+ const where={claimId_payloadHash:{claimId:claim.id,payloadHash:proof.payloadHash}};
+ let observation=await prisma.loanExternalPayoutObservation.findUnique({where});
+ if(!observation){
+  try{observation=await prisma.loanExternalPayoutObservation.create({data:{claimId:claim.id,payloadHash:proof.payloadHash,...fields}});}
+  catch(e){if(!(e instanceof Prisma.PrismaClientKnownRequestError)||e.code!=='P2002')throw e;
+   observation=await prisma.loanExternalPayoutObservation.findUniqueOrThrow({where});}
+ }
+ for(const k of Object.keys(fields) as (keyof typeof fields)[])if(observation[k]!==fields[k])throw Error('Conflicting persisted observation');
+ return {claimId:claim.id,observationId:observation.id,proof,authorization:noAuthority};
 }

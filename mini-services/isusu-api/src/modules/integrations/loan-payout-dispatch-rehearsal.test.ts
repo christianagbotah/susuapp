@@ -42,6 +42,15 @@ test('claim before POST, interrupted dispatch never repeats, and recovery uses o
  await assert.rejects(recoverClaimedHubtelPayout(t,checker.id,{...c,disbursement:{...c.disbursement,account:'2002'}},get));assert.equal(gets,0);
  const recovered=await recoverClaimedHubtelPayout(t,checker.id,c,get);assert.equal(recovered.proof.currencyEvidence,'missing');assert.equal(recovered.authorization,'not_authorized');
  const again=await recoverClaimedHubtelPayout(t,checker.id,c,get);assert.equal(again.claimId,recovered.claimId);assert.equal(gets,2);assert.equal(sends,1);
+ assert.equal(again.observationId,recovered.observationId);
+ const observation=await prisma.loanExternalPayoutObservation.findUniqueOrThrow({where:{id:recovered.observationId}});
+ assert.equal(observation.currencyEvidence,'missing');assert.equal(observation.amountP,t.amountP);assert.equal(observation.feeP,10);
+ await assert.rejects(prisma.loanExternalPayoutObservation.update({where:{id:observation.id},data:{currencyEvidence:'explicit_match'}}));
+ await assert.rejects(prisma.loanExternalPayoutObservation.delete({where:{id:observation.id}}));
+ await assert.rejects(prisma.loanExternalPayoutObservation.create({data:{claimId:observation.claimId,payloadHash:'e'.repeat(64),providerReference:observation.providerReference,networkReference:observation.networkReference,amountP:t.amountP+1,feeP:10,currencyEvidence:'missing'}}));
+ const explicit=await recoverClaimedHubtelPayout(t,checker.id,c,(async()=>response({...proof,Data:{...proof.Data,Currency:'GHS'}})) as typeof fetch);
+ assert.equal(explicit.proof.currencyEvidence,'explicit_match');assert.notEqual(explicit.observationId,recovered.observationId);
+ assert.equal(await prisma.loanExternalPayoutObservation.count({where:{claimId:recovered.claimId}}),2);
  const stored=await prisma.loanExternalPayoutClaim.findUniqueOrThrow({where:{loanId:loan.id}});assert.equal(stored.providerReference,'qa-payout-recovered');assert.equal(stored.status,'accepted');
  assert.equal((await prisma.loan.findUniqueOrThrow({where:{id:loan.id}})).status,'approved');
  assert.deepEqual(await prisma.wallet.findMany({where:{userId:customer.id},orderBy:{id:'asc'}}),before);
