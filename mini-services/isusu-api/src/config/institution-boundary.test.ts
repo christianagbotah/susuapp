@@ -6,7 +6,7 @@ test('actual database identity and least-privilege role proof must match; cross-
 test('schema proof requires exact migrated domain tables, runtime DML and no migration metadata access',()=>{const yes={canRead:true,canInsert:true,canUpdate:true,canDelete:true},no={canRead:false,canInsert:false,canUpdate:false,canDelete:false};const rows=[{name:'User',...yes},{name:'Wallet',...yes},{name:'_prisma_migrations',...no}];assert.doesNotThrow(()=>verifySchemaBoundary(['User','Wallet'],rows));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.slice(1)));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],[...rows,{name:'Unexpected',...yes}]));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.map(r=>r.name==='Wallet'?{...r,canUpdate:false}:r)));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.map(r=>r.name==='_prisma_migrations'?{...r,canRead:true}:r)));});
 
 import {subscriptionRehearsalConfig,evaluateSubscriptionRow} from './subscription-rehearsal';
-import {trialFeatures,verifiedSoftwareModules,moduleAllows,capacityReview} from './subscription-features';
+import {trialFeatures,verifiedSoftwareModules,verifiedPackageModules,moduleAllows,capacityReview} from './subscription-features';
 const tenant='12345678-1234-4234-8234-123456789abc',hostname='qa-one-isusu.lightworldtech.com';
 const trialEnv={...env,ISUSU_SUBSCRIPTION_MODE:'bound_trial_rehearsal',ISUSU_SAAS_TENANT_ID:tenant,ISUSU_SAAS_HOSTNAME:hostname,
  ISUSU_SAAS_MIN_REVISION:'1',ISUSU_SAAS_READER_URL:'postgresql://lwsaas_product_'+tenant.replaceAll('-','')+':synthetic@127.0.0.1:5432/lightworld_saas?schema=saas'};
@@ -31,15 +31,16 @@ test('server-authoritative exact expiry and paid conversion gate',()=>{
  const identity={tenant,hostname,minimumRevision:1};
  for(const at of [begin,begin+7*86400000,end-1])assert.equal(evaluateSubscriptionRow([row],identity,at,at).status,200);
  assert.equal(evaluateSubscriptionRow([row],identity,end,end).status,402);
- const paid={...row,state:'paid',revision:2n,startsAt:new Date(end),paidUntil:new Date(end+30*86400000),graceUntil:new Date(end+30*86400000)};
+ const paid={...row,state:'paid',revision:2n,startsAt:new Date(end),paidUntil:new Date(end+30*86400000),graceUntil:new Date(end+30*86400000),modules:['core_savings','rotating_susu','basic_reports','audit_security','data_export','offline_capture','loans','field_agents'],branches:3};
  assert.equal(evaluateSubscriptionRow([paid],identity,end,end).status,200);
+ for(const patch of [{modules:[...trialFeatures]},{branches:4},{package:'unknown'},{modules:paid.modules.filter(x=>x!=='loans')},{modules:[...paid.modules,'custom_domain']}])assert.equal(evaluateSubscriptionRow([{...paid,...patch}],identity,end,end).status,403);
  assert.equal(evaluateSubscriptionRow([{...paid,state:'revoked'}],identity,end,end).status,403);
 });
 test('missing, foreign, stale, malformed and downgraded responses fail closed',()=>{
  const identity={tenant,hostname,minimumRevision:1};
  for(const rows of [[],[row,row],[{...row,tenant:'other'}],[{...row,hostname:'other-isusu.lightworldtech.com'}],
  [{...row,product:'iedupro'}],[{...row,modules:[]}],[{...row,paidUntil:new Date(begin+7*86400000)}],
- [{...row,state:'suspended'}]])assert.equal(evaluateSubscriptionRow(rows,identity,begin,begin).status,403);
+ [{...row,state:'suspended'}],[{...row,package:'unknown'}],[{...row,branches:10001}]])assert.equal(evaluateSubscriptionRow(rows,identity,begin,begin).status,403);
  assert.equal(evaluateSubscriptionRow([row],{...identity,minimumRevision:2},begin,begin).status,403);
  assert.equal(evaluateSubscriptionRow([row],identity,begin,begin+5001).status,503);
 });
@@ -93,4 +94,16 @@ test('new payment routes have explicit trial and paid entitlement classification
  assert.equal(moduleAllows(starter,'paid','integrations/payments/refund-reviews',1,''),false);
  assert.equal(moduleAllows([...starter,'advanced_accounting'],'paid','integrations/payments/refund-reviews',1,':id/decision'),true);
  for(const [root,method,leaf] of [['integrations/payments',0,'unknown'],['integrations/payments',1,'my-wallet-payments'],['integrations/payments/refund-reviews',1,'send-money'],['integrations/payments/refund-reviews',2,''],['integrations/payments',0,null]] as const)assert.equal(moduleAllows([...trialFeatures],'trial',root,method,leaf),false);
+});
+
+test('exact package catalog, trial override and paid branch caps deny over-entitlement',()=>{
+ const starter=['core_savings','rotating_susu','basic_reports','audit_security','data_export','offline_capture','loans','field_agents'];
+ assert.equal(verifiedPackageModules('starter','paid',starter,3),true);
+ assert.equal(verifiedPackageModules('starter','paid',starter,4),false);
+ assert.equal(verifiedPackageModules('starter','paid',[...starter,'payroll'],3),false);
+ assert.equal(verifiedPackageModules('starter','paid',starter.slice(0,-1),3),false);
+ assert.equal(verifiedPackageModules('starter','trial',[...trialFeatures],30),true);
+ assert.equal(verifiedPackageModules('unrecognized','trial',[...trialFeatures],30),false);
+ assert.equal(verifiedPackageModules('toString','paid',starter,3),false);
+ assert.equal(verifiedPackageModules('starter','paid',starter,'3'),false);
 });
