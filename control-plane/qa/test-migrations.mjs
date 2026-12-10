@@ -10,6 +10,7 @@ import {billingStore,commercialBilling} from '../src/subscription-billing.mjs';
 import {onlineCheckout} from '../src/subscription-hubtel-online.mjs';
 import {subscriberAccess} from '../src/subscriber-access.mjs';
 import {subscriberPortalResponse} from '../src/subscriber-portal.mjs';
+import {runDnsRehearsal} from '../src/workspace-dns-rehearsal.mjs';
 import {renewalCandidatePage} from '../src/subscription-renewal-worker.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));const db=new PGlite();
 const shell=readFileSync(root+'/scripts/test-control-plane-ci.sh','utf8');
@@ -59,4 +60,19 @@ try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('A
  const verifiedReceipt=await subscriberPortalResponse(new Request(origin+'/subscriber/receipt/00000000-0000-4000-8000-000000000100/download',{headers:{cookie}}),{access});assert.equal(verifiedReceipt.status,200);assert.match(verifiedReceipt.headers.get('content-disposition'),/attachment/);assert.match(await verifiedReceipt.text(),/Verified payment receipt[\s\S]*₵399\.00[\s\S]*₵400\.00/);
  assert.equal(await access.redeem(invited.invitation),null);const logout=await subscriberPortalResponse(new Request(origin+'/subscriber/sign-out',{method:'POST',headers:{origin,cookie}}),{access});assert.equal(logout.status,303);assert.match(await (await subscriberPortalResponse(new Request(origin+'/subscriber/',{headers:{cookie}}),{access})).text(),/Access your subscription/);
  console.log('PASS SQL-backed customer portal login, session-scoped subscription snapshot and logout');
- const candidates=await renewalCandidatePage(query,{limit:1});assert.equal(candidates.scanned,1);assert.equal(typeof candidates.nextAfter,'string');const next=await renewalCandidatePage(query,{after:candidates.nextAfter,limit:100});assert.ok(next.candidates.every(c=>c.proposalId>candidates.nextAfter));assert.equal(next.nextAfter,null);console.log('PASS SQL-backed bounded renewal discovery and keyset continuation');}finally{await db.close();}
+ const candidates=await renewalCandidatePage(query,{limit:1});assert.equal(candidates.scanned,1);assert.equal(typeof candidates.nextAfter,'string');const next=await renewalCandidatePage(query,{after:candidates.nextAfter,limit:100});assert.ok(next.candidates.every(c=>c.proposalId>candidates.nextAfter));assert.equal(next.nextAfter,null);console.log('PASS SQL-backed bounded renewal discovery and keyset continuation');
+ // The SQL block exercised adoption. Exercise the separate create path through
+ // the real adapter and a stateful, in-memory provider fixture.
+ let dnsWrites=0;const dnsRecords=[];const workspaceId='00000000-0000-4000-8000-000000000010';
+ const transport=async(url,opts)=>{
+  if(opts.method==='POST'){dnsWrites++;dnsRecords.push({...JSON.parse(opts.body),id:'fixture-race-replay'});return {ok:true,json:async()=>({success:true,errors:[],result:dnsRecords[0]})};}
+  if(url.pathname.endsWith('/dns_records'))return {ok:true,json:async()=>({success:true,errors:[],result:dnsRecords,result_info:{page:1,count:dnsRecords.length,total_pages:1,total_count:dnsRecords.length}})};
+  return {ok:true,json:async()=>({success:true,errors:[],result:{id:'a'.repeat(32),name:'lightworldtech.com',status:'active',type:'full'}})};
+ };
+ const input={query,allocationId,workspaceId,slug:'race-replay',fixtureTransport:transport};
+ assert.equal((await runDnsRehearsal(input)).state,'verified_fixture');
+ assert.deepEqual(await runDnsRehearsal(input),{scope:'synthetic_dns_rehearsal',state:'verified_fixture',replayed:true,activation:'disabled'});
+ assert.equal(dnsWrites,1);
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_dns_rehearsal_receipt')).rows[0].n,2);
+ console.log('PASS SQL-backed DNS claim, exact fixture creation and replay without duplicate POST');
+}finally{await db.close();}
