@@ -1,7 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {renderWorkspaceServices} from './workspace-systemd.mjs';
-import {apiLaunchEnvironment} from './tenant-api-launch.mjs';
+import {apiLaunchEnvironment,packagedEngineName,readPrivateCredential} from './tenant-api-launch.mjs';
+import {mkdtempSync,writeFileSync,chmodSync,symlinkSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 const row={workspaceId:'00000000-0000-4000-8000-000000000001',slug:'sample-one',hosting:'managed',releaseSha:'a'.repeat(40),webPort:21001,apiPort:21002};
 test('isolated services pin exact release, users and ports; secrets only in API credentials',()=>{
  const p=renderWorkspaceServices({...row,JWT_SECRET:'not-a-value-for-unit',DATABASE_URL:'not-a-url-for-unit'});
@@ -24,4 +27,20 @@ test('API launcher accepts only exact dedicated loopback identity and explicit c
  assert.equal(env.DATABASE_URL,url);assert.equal(env.JWT_SECRET,jwt);assert.equal(env.NODE_ENV,'production');assert.equal(env.PORT,'21002');assert.equal(env.API_BIND_HOST,'127.0.0.1');assert.equal(env.NODE_OPTIONS,undefined);
  for(const bad of [url.replace('127.0.0.1','localhost'),url.replace('sample_one_app','sample_two_app'),url.replace('/isusupro_sample_one?','/isusupro_sample_two?'),url+'&schema=public',url+'&options=x',url+'#other'])assert.throws(()=>apiLaunchEnvironment('sample_one','21002',bad,jwt));
  assert.throws(()=>apiLaunchEnvironment('sample_one','4000',url,jwt));assert.throws(()=>apiLaunchEnvironment('sample_one','21002',url,'short'));assert.throws(()=>apiLaunchEnvironment('sample_one','21002',url,jwt+'\n'));
+});
+
+test('selects exact supported packaged Prisma engine, refuses unknown or incompatible platform',()=>{
+ assert.equal(packagedEngineName('NAME="AlmaLinux"\nID="almalinux"\n','linux','x64','3.5.9'),'libquery_engine-rhel-openssl-3.0.x.so.node');
+ assert.equal(packagedEngineName('ID=ubuntu\n','linux','x64','3.0.16'),'libquery_engine-debian-openssl-3.0.x.so.node');
+ for(const args of [['ID=unknown','linux','x64','3.0.0'],['ID=ubuntu','linux','arm64','3.0.0'],['ID=ubuntu','linux','x64','1.1.1'],['ID=ubuntu','darwin','x64','3.0.0']])assert.throws(()=>packagedEngineName(...args));
+});
+test('credential reader refuses links, exposed permissions and unexpected filenames',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'isu-credential-fixture-'));
+ try{
+  const p=join(dir,'db-url');writeFileSync(p,'fixture-only\n',{mode:0o600});
+  assert.equal(readPrivateCredential(dir,'db-url'),'fixture-only');
+  chmodSync(p,0o644);assert.throws(()=>readPrivateCredential(dir,'db-url'));
+  chmodSync(p,0o600);symlinkSync(p,join(dir,'jwt-secret'));assert.throws(()=>readPrivateCredential(dir,'jwt-secret'));
+  assert.throws(()=>readPrivateCredential(dir,'../db-url'));
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
