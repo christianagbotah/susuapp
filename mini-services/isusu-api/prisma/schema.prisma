@@ -259,6 +259,7 @@ model JournalEntry {
   user  User?         @relation("JournalPoster", fields: [postedByUserId], references: [id])
   postedByUserId String?
   paymentSettlement PaymentSettlement?
+  syntheticExternalPayoutSettlement LoanExternalPayoutSettlement?
 
   @@index([date])
 }
@@ -992,6 +993,23 @@ model LoanExternalPayoutClaim {
  loan Loan @relation(fields:[loanId],references:[id],onDelete:Restrict,onUpdate:Cascade)
  review LoanExternalPayoutReview @relation(fields:[reviewId],references:[id],onDelete:Restrict,onUpdate:Cascade)
  statusObservations LoanExternalPayoutObservation[]
+ syntheticSettlement LoanExternalPayoutSettlement?
+}
+
+model LoanExternalPayoutSettlement {
+ id String @id @default(cuid())
+ claimId String @unique
+ statementReference String @unique
+ statementHash String @unique
+ sourceHash String
+ amountP Int
+ networkReference String @unique
+ postedBy String
+ journalEntryNo String @unique
+ activatedAt DateTime
+ createdAt DateTime @default(now())
+ claim LoanExternalPayoutClaim @relation(fields:[claimId],references:[id],onDelete:Restrict,onUpdate:Cascade)
+ journal JournalEntry @relation(fields:[journalEntryNo],references:[entryNo],onDelete:Restrict,onUpdate:Cascade)
 }
 
 model LoanExternalPayoutObservation {

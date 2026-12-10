@@ -1,0 +1,58 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
+import {prisma} from '../../data/persistence';import {quoteLoan} from '../loans/loan-quote';
+import {paymentRehearsalAllowed} from './payment-settlement-rehearsal';
+import {lookupSyntheticPayoutRecipient,type SandboxPayoutConfig,type SandboxRecipient} from './hubtel-sandbox-payout-client';
+import type {PayoutStatusTerms} from './hubtel-payout-status';
+import {rehearseClaimedHubtelPayout,recoverClaimedHubtelPayout} from './loan-payout-dispatch-rehearsal';
+import {settleSyntheticZeroFeePayout} from './loan-payout-settlement-rehearsal';
+test('zero-fee fixture settlement commits exact journal and activation once without member wallet mutation',async()=>{
+ assert.ok(paymentRehearsalAllowed(process.env));
+ try{
+ const customer=await prisma.user.findFirstOrThrow({where:{role:'customer'},orderBy:{id:'asc'}});
+ const maker=await prisma.user.findFirstOrThrow({where:{role:'admin'},orderBy:{id:'asc'}});
+ const checker=await prisma.user.findFirstOrThrow({where:{role:'accountant'},orderBy:{id:'asc'}});
+ const q=quoteLoan(1000,10,0,1,'months'),quoteJson=JSON.stringify(q);
+ const loan=await prisma.loan.create({data:{applicantId:customer.id,applicantName:'Synthetic borrower',applicantPhone:'233240000001',type:'personal',amountP:1000,interestRate:10,term:1,status:'approved',monthlyPaymentP:1100,remainingBalanceP:1100,purpose:'Synthetic claim',quoteJson}});
+ const app=await prisma.loanApplication.create({data:{loanId:loan.id,applicantId:customer.id,applicantName:'Synthetic borrower',phone:'233240000001',productName:'Synthetic',amountP:1000,tenorMonths:1,purpose:'Synthetic claim',stage:'approved'}});
+ const appraisal=await prisma.loanAppraisal.create({data:{applicationId:app.id,officerName:'Synthetic officer',recommendation:'approve',character:4,capacity:4,capital:4,collateral:4,conditions:4}});
+ const approval=await prisma.loanApprovalRequest.create({data:{applicationId:app.id,loanId:loan.id,applicantName:'Synthetic borrower',applicantId:customer.id,productName:'Synthetic',amountP:1000,tenorMonths:1,interestRate:10,officerRecommendation:'approve',officerName:'Synthetic officer',appraisalScore:80,creditGrade:'A',status:'approved',purpose:'Synthetic claim',monthlyDeductionP:1100}});
+ const review=await prisma.loanExternalPayoutReview.create({data:{loanId:loan.id,requestId:'qa-payout-settle-review-0003',revision:1,channel:'momo',amountP:q.netP,quoteHash:createHash('sha256').update(quoteJson).digest('hex'),approvalId:approval.id,appraisalId:appraisal.id,preparedBy:maker.id}});
+ await prisma.loanExternalPayoutReview.update({where:{id:review.id},data:{status:'reviewed',reviewedBy:checker.id,reviewedAt:new Date()}});
+ const r:SandboxRecipient={applicantId:customer.id,recipient:'233240000001',registeredName:'Synthetic borrower',channel:'mtn-gh',consentEvidenceId:'fixture-consent'};
+ const c:SandboxPayoutConfig={mode:'sandbox',collection:{account:'1001',apiId:'collection-fixture',apiKey:'collection-test'},disbursement:{account:'2001',apiId:'payout-fixture',apiKey:'payout-test'},callbackUrl:'https://example.invalid/payout'};
+ const response=(x:unknown)=>new Response(JSON.stringify(x),{headers:{'content-type':'application/json'}});
+ const d=await lookupSyntheticPayoutRecipient(r,c,(async()=>response({responseCode:'0000',data:{isRegistered:true,name:r.registeredName,status:'active'}})) as typeof fetch);
+ const t:PayoutStatusTerms={mode:'sandbox',provider:'hubtel',purpose:'loan_disbursement',channel:r.channel,loanId:loan.id,reviewId:review.id,quoteHash:review.quoteHash,approvalId:approval.id,appraisalId:appraisal.id,destinationEvidenceId:d.destinationEvidenceId,recipient:r.recipient,clientReference:'QASETTLE0003',providerReference:null,amountP:q.netP,maxFeeP:0,currency:'GHS'};
+
+ const before=await prisma.wallet.findMany({where:{userId:customer.id},orderBy:{id:'asc'}});
+ const ack='qa-settlement-payout-3',network='qa-settlement-network-3';
+ const dispatched=await rehearseClaimedHubtelPayout(t,checker.id,r,d,c,(async()=>response({ResponseCode:'0001',Data:{TransactionId:ack,ClientReference:t.clientReference,Amount:t.amountP/100}})) as typeof fetch);
+ assert.equal(dispatched.outcome,'accepted');
+ const status={ResponseCode:'success',Data:{TransactionId:ack,networkTransactionId:network,Amount:t.amountP/100,Fees:0,ClientReference:t.clientReference,Channel:t.channel,CustomerNumber:t.recipient,transactionStatus:'success'}};
+ await recoverClaimedHubtelPayout(t,checker.id,c,(async()=>response(status)) as typeof fetch);
+ const statement={fixture:'isusu-external-payout-statement-v1',reference:'qa-external-statement-3',providerReference:ack,networkReference:network,clientReference:t.clientReference,currency:'GHS',direction:'debit',debitP:t.amountP,feeP:0};
+ const raw=JSON.stringify(statement);
+ const source='synthetic_external_loan_payout:'+dispatched.claimId;
+ await assert.rejects(settleSyntheticZeroFeePayout(t,checker.id,c,raw),/currency evidence missing/);
+ await recoverClaimedHubtelPayout(t,checker.id,c,(async()=>response({...status,Data:{...status.Data,Currency:'GHS'}})) as typeof fetch);
+ await assert.rejects(settleSyntheticZeroFeePayout(t,maker.id,c,raw));
+ await assert.rejects(settleSyntheticZeroFeePayout(t,checker.id,c,JSON.stringify({...statement,debitP:999})));
+ assert.equal(await prisma.journalEntry.count({where:{source}}),0);
+ assert.equal((await prisma.loan.findUniqueOrThrow({where:{id:loan.id}})).status,'approved');
+ const race=await Promise.allSettled([settleSyntheticZeroFeePayout(t,checker.id,c,raw),settleSyntheticZeroFeePayout(t,checker.id,c,raw)]);
+ assert.equal(race.filter(x=>x.status==='fulfilled'&&!x.value.replayed).length,1);
+ const again=await settleSyntheticZeroFeePayout(t,checker.id,c,raw);assert.equal(again.replayed,true);
+ assert.equal(await prisma.loanExternalPayoutSettlement.count({where:{claimId:dispatched.claimId}}),1);
+ const j=await prisma.journalEntry.findUniqueOrThrow({where:{entryNo:again.journalEntryNo},include:{lines:true}});
+ assert.equal(await prisma.journalEntry.count({where:{source}}),1);
+ assert.deepEqual(j.lines.map(x=>[x.account,x.debitP,x.creditP]).sort(),[['1020 Mobile money settlement float',0,1000],['1040 Loan Portfolio',1000,0]]);
+ const activated=await prisma.loan.findUniqueOrThrow({where:{id:loan.id}});
+ assert.equal(activated.status,'active');assert.equal(activated.remainingBalanceP,1100);assert.ok(activated.disbursedAt);
+ assert.equal((await prisma.loanApplication.findUniqueOrThrow({where:{id:app.id}})).stage,'disbursed');
+ assert.equal((await prisma.loanApprovalRequest.findUniqueOrThrow({where:{id:approval.id}})).status,'disbursed');
+ assert.deepEqual(await prisma.wallet.findMany({where:{userId:customer.id},orderBy:{id:'asc'}}),before);
+ await assert.rejects(prisma.loanExternalPayoutSettlement.update({where:{id:again.id},data:{amountP:1}}));
+ await assert.rejects(prisma.journalLine.update({where:{id:j.lines[0].id},data:{debitP:1}}));
+ await assert.rejects(settleSyntheticZeroFeePayout(t,checker.id,c,JSON.stringify({...statement,reference:'other'})));
+ }finally{await prisma.$disconnect();}
+});
