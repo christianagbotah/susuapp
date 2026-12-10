@@ -44,7 +44,7 @@ END $$;
 CREATE TRIGGER immutable_dns_rehearsal_dispatch BEFORE UPDATE OR DELETE ON workspace_dns_rehearsal_dispatch FOR EACH ROW EXECUTE FUNCTION reject_dns_intent_mutation();
 CREATE TRIGGER retain_dns_rehearsal_dispatch BEFORE TRUNCATE ON workspace_dns_rehearsal_dispatch FOR EACH STATEMENT EXECUTE FUNCTION reject_dns_intent_mutation();
 CREATE FUNCTION mark_workspace_dns_fixture_dispatch(i uuid,d text) RETURNS text
-LANGUAGE plpgsql SET search_path=pg_catalog,public AS $
+LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE c public.workspace_dns_rehearsal_claim%ROWTYPE;
 BEGIN
  SELECT * INTO STRICT c FROM public.workspace_dns_rehearsal_claim WHERE id=i FOR UPDATE;
@@ -52,7 +52,7 @@ BEGIN
  INSERT INTO public.workspace_dns_rehearsal_dispatch(claim_id) VALUES(i) ON CONFLICT DO NOTHING;
  IF NOT FOUND THEN RETURN 'already_dispatched'; END IF;
  RETURN 'dispatch_reserved';
-END $;
+END $$;
 CREATE FUNCTION finish_workspace_dns_fixture(i uuid,d text,s text,r text,e text) RETURNS text
 LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE c public.workspace_dns_rehearsal_claim%ROWTYPE; prior public.workspace_dns_rehearsal_receipt%ROWTYPE;
