@@ -3,6 +3,8 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {runProvisioningRehearsal,rehearsalStore} from '../src/provisioning-rehearsal.mjs';
+import {workspaceQueuePage} from '../src/workspace-queue.mjs';
+import {runWorkspaceRehearsalPage} from '../src/workspace-rehearsal-worker.mjs';
 import {operatorReport} from '../src/operator-report.mjs';
 import {readWorkspaceOverview} from '../src/workspace-overview.mjs';
 import {rehearseSubscription} from '../src/subscription-rehearsal.mjs';
@@ -80,4 +82,34 @@ try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('A
  assert.equal(dnsWrites,1);
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_dns_rehearsal_receipt')).rows[0].n,2);
  console.log('PASS SQL-backed DNS dispatch reservation, interrupted receipt recovery and replay without duplicate POST');
+ // New, distinct allocations for queue acceptance; never reuse a terminal receipt.
+ const workerRelease='e'.repeat(40);
+ const workerIds=[1,2,3].map(n=>({workspace:'00000000-0000-4000-8000-00000000020'+n,proposal:'00000000-0000-4000-8000-00000000021'+n,intent:'00000000-0000-4000-8000-00000000022'+n,allocation:'00000000-0000-4000-8000-00000000023'+n,slug:'worker-fixture-'+n,web:20980+n*2,api:20981+n*2}));
+ for(const x of workerIds){
+  await db.query("SELECT record_workspace_proposal($1::uuid,$2::uuid,$3,'starter',3,'managed')",[x.workspace,x.proposal,x.slug]);
+  await db.query('SELECT record_dns_intent($1::uuid,$2::uuid)',[x.intent,x.workspace]);
+  await db.query('SELECT record_workspace_allocation($1::uuid,$2::uuid,$3,$4,$5)',[x.allocation,x.workspace,workerRelease,x.web,x.api]);
+ }
+ const workerCalls=[];
+ let mismatch=false;
+ const workerFixtures=Object.fromEntries(stages.map(stage=>[stage,async input=>{
+  workerCalls.push([input.allocationId,stage]);
+  return {...input,purpose:'synthetic_rehearsal',verified:true,workspaceId:mismatch&&stage==='services'?'00000000-0000-4000-8000-000000000299':input.manifest.workspaceId,releaseSha:input.manifest.releaseSha};
+ }]));
+ const workerOptions={query,releaseSha:workerRelease,purpose:'synthetic_rehearsal',fixtures:workerFixtures};
+ const discovery=await workspaceQueuePage(query,{releaseSha:workerRelease,limit:1});
+ assert.equal(discovery.rows[0].allocationId,workerIds[0].allocation);assert.equal(discovery.nextAfter,workerIds[0].allocation);
+ const done=await runWorkspaceRehearsalPage({...workerOptions,limit:1});
+ assert.equal(done.state,'page_complete');assert.equal(done.results[0].state,'rehearsal_complete');assert.equal(done.nextAfter,workerIds[0].allocation);
+ const again=await runWorkspaceRehearsalPage({...workerOptions,limit:1});
+ assert.equal(again.results[0].attempted,false);assert.equal(workerCalls.length,6);
+ mismatch=true;
+ const stopped=await runWorkspaceRehearsalPage({...workerOptions,after:done.nextAfter,limit:2});
+ assert.equal(stopped.state,'review_required');assert.equal(stopped.blockedAllocationId,workerIds[1].allocation);assert.equal(stopped.nextAfter,null);
+ assert.equal(workerCalls.length,9);
+ const snapshot=await workspaceQueuePage(query,{releaseSha:workerRelease,limit:10});
+ assert.deepEqual(snapshot.rows.map(r=>[r.state,r.verifiedStages]),[['rehearsal_complete',6],['review_required',2],['rehearsal_pending',0]]);
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_rehearsal_attempt WHERE allocation_id=$1::uuid',[workerIds[2].allocation])).rows[0].n,0);
+ assert.equal(snapshot.activation,'disabled');
+ console.log('PASS SQL-backed bounded provisioning worker, manifest mismatch stop, durable replay and untouched next allocation');
 }finally{await db.close();}
