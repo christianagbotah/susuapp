@@ -11,6 +11,7 @@ DIGEST=re.compile(r"^[a-f0-9]{64}$")
 REPO="christianagbotah/susuapp"
 REQUIRED={
  "preview":{"isusu-api-runtime.tar.gz","isusu-web-runtime.tar.gz","RUNTIME-SHA256SUMS.txt"},
+ "postgres":{"isusu-postgres-api-runtime.tar.gz","isusu-web-runtime.tar.gz","isusu-postgres-runtime-manifest.txt","RUNTIME-SHA256SUMS.txt"},
  "pilot":{"isusu-subscription-pilot.tar.gz","RUNTIME-SHA256SUMS.txt"},
 }
 def validate_receipt(sha,kind,receipt,release,tag_commit):
