@@ -1,8 +1,32 @@
-import {Prisma} from '@prisma/client';
+import {Prisma,type LoanExternalPayoutReview} from '@prisma/client';
+import {createHash} from 'node:crypto';
+import {validateLoanQuote,type LoanQuote} from '../loans/loan-quote';
 import {prisma} from '../../data/persistence';
 import {paymentRehearsalAllowed} from './payment-settlement-rehearsal';
 const options={isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:3000,timeout:10000};
 function guard(){if(!paymentRehearsalAllowed(process.env))throw Error('Disposable payment rehearsal required');}
+// Recheck the full approval economics and appraisal score inside the same
+// serializable transaction as a new claim. A reviewed row alone is not enough.
+async function validateCurrentSource(tx:Prisma.TransactionClient,r:LoanExternalPayoutReview){
+ const loan=await tx.loan.findUnique({where:{id:r.loanId}});
+ const app=await tx.loanApplication.findUnique({where:{loanId:r.loanId},include:{approval:true,appraisals:{orderBy:[{createdAt:'desc'},{id:'desc'}],take:1}}});
+ if(!loan||loan.status!=='approved'||loan.disbursedAt||!loan.quoteJson||
+  createHash('sha256').update(loan.quoteJson).digest('hex')!==r.quoteHash||
+  !app||app.stage!=='approved'||app.applicantId!==loan.applicantId)throw Error('Current approved loan source required');
+ const q=JSON.parse(loan.quoteJson) as LoanQuote;validateLoanQuote(q);
+ const a=app.appraisals[0],b=app.approval;
+ if(!a||!b||a.id!==r.appraisalId||b.id!==r.approvalId||a.recommendation!=='approve'||
+  a.recommendedAmountP!==null&&a.recommendedAmountP!==q.principalP||
+  b.status!=='approved'||b.loanId!==loan.id||b.applicantId!==loan.applicantId||
+  b.officerRecommendation!=='approve'||b.amountP!==q.principalP||b.tenorMonths!==q.term||
+  b.monthlyDeductionP!==q.installments[0].amountP||app.amountP!==q.principalP||app.tenorMonths!==q.term||
+  loan.amountP!==q.principalP||loan.term!==q.term||loan.termUnit!==q.unit||r.amountP!==q.netP)
+  throw Error('Current appraisal, quote and branch approval must agree');
+ const scores=[a.character,a.capacity,a.capital,a.collateral,a.conditions];
+ if(scores.some(x=>!Number.isInteger(x)||x<1||x>5))throw Error('Invalid appraisal score');
+ const score=scores.reduce((sum,x)=>sum+x,0)*4,grade=score>=80?'A':score>=70?'B':score>=60?'C':score>=50?'D':'E';
+ if(b.appraisalScore!==score||b.creditGrade!==grade)throw Error('Branch appraisal score or grade differs');
+}
 type ClaimTerms={loanId:string;reviewId:string;actorId:string;clientReference:string;claimHash:string};
 // Only a newly committed claim is eligible for future dispatch. A replay,
 // interruption or conflicting claim never grants another send. No I/O here.
@@ -19,6 +43,7 @@ export async function claimSyntheticLoanPayout(t:ClaimTerms){
    if(old.reviewId!==t.reviewId||old.claimedBy!==t.actorId||old.clientReference!==t.clientReference||old.claimHash!==t.claimHash)throw Error('Original payout claim differs');
    return {id:old.id,created:false,authorization:'not_authorized' as const};
   }
+  await validateCurrentSource(tx,review);
   const r=await tx.loanExternalPayoutClaim.create({data:{loanId:t.loanId,reviewId:t.reviewId,claimedBy:t.actorId,clientReference:t.clientReference,claimHash:t.claimHash}});
   await tx.auditLog.create({data:{actorId:t.actorId,actorName:'Synthetic payout rehearsal',actorRole:'accountant',action:'loan.synthetic.payout_claimed',entityType:'loan_external_payout_claim',entityId:r.id,detail:'Durable claim only; no send or financial authority'}});
   return {id:r.id,created:true,authorization:'not_authorized' as const};
