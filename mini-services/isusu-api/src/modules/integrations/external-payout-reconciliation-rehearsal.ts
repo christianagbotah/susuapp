@@ -15,5 +15,5 @@ export async function reconcileSyntheticExternalPayouts(){
    rows.push({claim:c,review:c.review,loan:c.loan,observations:c.statusObservations,receipt:c.syntheticSettlement,journal:c.syntheticSettlement?.journal??null,audit,applicationStage:app?.stage??null,approvalStatus:app?.approval?.status??null});
   }
   return summarizeExternalPayoutEvidence(rows,asOf);
- },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,maxWait:3000,timeout:15000});
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:3000,timeout:15000});
 }
