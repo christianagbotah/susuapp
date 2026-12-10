@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {workspaceManifest,assertUniqueManifests,resolveWorkspace} from './workspace-manifest.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {workspaceManifest,assertUniqueManifests,resolveWorkspace,workspaceRuntimePlan} from './workspace-manifest.mjs';
 const a={workspaceId:'00000000-0000-4000-8000-000000000001',slug:'sample-one',hosting:'managed',releaseSha:'a'.repeat(40),webPort:20001,apiPort:20002};
 const b={...a,workspaceId:'00000000-0000-4000-8000-000000000002',slug:'sample-two',webPort:20003,apiPort:20004};
 test('dedicated paths, roles, loopback bindings, activation disabled',()=>{const x=workspaceManifest(a),y=workspaceManifest(b);assert.equal(x.hostname,'sample-one-isusu.lightworldtech.com');assert.equal(x.database,'isusupro_sample_one');assert.notEqual(x.configDirectory,y.configDirectory);assert.notEqual(x.runtimeRole,y.runtimeRole);assert.equal(x.webBind,'127.0.0.1');assert.equal(x.activation,'disabled');assert.doesNotThrow(()=>assertUniqueManifests([a,b]));});
@@ -9,3 +9,15 @@ import {workspacePreflight} from './workspace-manifest.mjs';
 const observedAt='2026-12-02T12:00:00.000Z',now=new Date('2026-12-02T12:04:00.000Z'),inventory={purpose:'synthetic_rehearsal',complete:true,ports:[],hostnames:[],databases:[],roles:[],paths:[],allocations:[b]};
 test('preflight checks fresh complete inventory but grants no reservation or activation',()=>{const r=workspacePreflight({candidate:a,inventory,observedAt,now});assert.equal(r.state,'no_conflicts_observed');assert.equal(r.reservation,'not_granted');assert.equal(r.activation,'disabled');assert.deepEqual(r.conflicts,[]);assert.throws(()=>workspacePreflight({candidate:a,inventory:{...inventory,complete:false},observedAt,now}));assert.throws(()=>workspacePreflight({candidate:a,inventory,observedAt,now:new Date('2026-12-02T12:06:00Z')}));assert.throws(()=>workspacePreflight({candidate:a,inventory,observedAt,now:new Date('2026-12-02T11:59:00Z')}));});
 test('preflight detects conflicting allocation, host, database, roles, paths and ports without leaking other inventory',()=>{const m=workspaceManifest(a),r=workspacePreflight({candidate:a,inventory:{...inventory,allocations:[a,b],ports:[a.webPort],hostnames:[m.hostname],databases:[m.database,'unrelated_database'],roles:[m.runtimeRole],paths:[m.runtimeDirectory+'/current']},observedAt,now});assert.equal(r.state,'review_required');assert.deepEqual(r.conflicts,['allocation_conflict','occupied_port','existing_hostname','existing_database','existing_role','existing_workspace_path']);assert.ok(!JSON.stringify(r).includes('unrelated_database'));assert.throws(()=>workspacePreflight({candidate:a,inventory:{...inventory,ports:[20001,20001]},observedAt,now}));assert.throws(()=>workspacePreflight({candidate:a,inventory:{...inventory,paths:['/opt/../etc']},observedAt,now}));});
+
+test('runtime plan fixes the dedicated API target and never inherits caller environment or credentials',()=>{
+ const x=workspaceRuntimePlan({...a,ISUSU_API_BASE:'http://127.0.0.1:4000/api/v1',DATABASE_URL:'not a connection',JWT_SECRET:'not a credential'}),y=workspaceRuntimePlan(b);
+ assert.deepEqual(x.web,{NODE_ENV:'production',HOSTNAME:'127.0.0.1',PORT:'20001',ISUSU_PREVIEW_MODE:'1',ISUSU_INSTANCE_CODE:'sample_one',ISUSU_API_BASE:'http://127.0.0.1:20002/api/v1'});
+ assert.deepEqual(x.api,{NODE_ENV:'production',API_BIND_HOST:'127.0.0.1',PORT:'20002',ISUSU_INSTANCE_CODE:'sample_one',ISUSU_DEPLOYMENT_CLASS:'synthetic_preview'});
+ assert.equal(x.database.name,'isusupro_sample_one');assert.equal(x.database.runtimeRole,'isusupro_sample_one_app');
+ assert.notEqual(x.web.ISUSU_API_BASE,y.web.ISUSU_API_BASE);assert.notEqual(x.api.ISUSU_INSTANCE_CODE,y.api.ISUSU_INSTANCE_CODE);
+ assert.equal(x.activation,'disabled');assert.ok(Object.isFrozen(x.web));assert.ok(Object.isFrozen(x.api));
+ assert.ok(!Object.hasOwn(x.api,'DATABASE_URL'));assert.ok(!Object.hasOwn(x.api,'JWT_SECRET'));
+ assert.throws(()=>workspaceRuntimePlan({...a,apiPort:4000}));
+ assert.throws(()=>workspaceRuntimePlan({...a,apiPort:a.webPort}));
+});

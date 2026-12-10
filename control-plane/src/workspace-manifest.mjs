@@ -44,3 +44,19 @@ export function workspacePreflight({candidate,inventory,observedAt,now=new Date(
  if([m.stateDirectory,m.configDirectory,m.runtimeDirectory].some(p=>paths.has(p)||[...paths].some(v=>v.startsWith(p+'/'))))conflicts.push('existing_workspace_path');
  return Object.freeze({purpose:'synthetic_rehearsal',workspaceId:m.workspaceId,observedAt,releaseSha:m.releaseSha,state:conflicts.length?'review_required':'no_conflicts_observed',conflicts:Object.freeze(conflicts),reservation:'not_granted',activation:'disabled'});
 }
+
+/** Non-secret runtime settings generated from the same immutable allocation.
+ * These are candidate settings, not an installer, secret resolver or authorization.
+ * The operator must use a clean process environment and independently verify
+ * the reserved port owners, migration state and per-tenant credentials. */
+export function workspaceRuntimePlan(row){
+ const m=workspaceManifest(row),code=m.database.slice('isusupro_'.length);
+ return Object.freeze({
+  scope:'synthetic_runtime_plan',workspaceId:m.workspaceId,releaseSha:m.releaseSha,
+  web:Object.freeze({NODE_ENV:'production',HOSTNAME:m.webBind,PORT:String(m.webPort),ISUSU_PREVIEW_MODE:'1',ISUSU_INSTANCE_CODE:code,ISUSU_API_BASE:'http://'+m.apiBind+':'+m.apiPort+'/api/v1'}),
+  api:Object.freeze({NODE_ENV:'production',API_BIND_HOST:m.apiBind,PORT:String(m.apiPort),ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:m.deploymentClass}),
+  database:Object.freeze({name:m.database,runtimeRole:m.runtimeRole,migrationRole:m.migrationRole}),
+  requiredPrivateApiSettings:Object.freeze(['DATABASE_URL','JWT_SECRET']),
+  activation:'disabled'
+ });
+}
