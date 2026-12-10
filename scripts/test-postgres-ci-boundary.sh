@@ -30,7 +30,8 @@ if runtime_sql 'SELECT count(*) FROM public._prisma_migrations' >/dev/null 2>&1;
 base='postgresql://isusupro_qa_one_app:ci-boundary-fixture-one@127.0.0.1:5432/isusupro_qa_one?schema=public'
 log=$(mktemp "$RUNNER_TEMP/isusu-boundary.XXXXXX")
 pid=''
-cleanup(){ if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; }
+second_pid=''
+cleanup(){ if [[ -n $second_pid ]]; then kill "$second_pid" 2>/dev/null || true; wait "$second_pid" 2>/dev/null || true; fi; if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; }
 trap cleanup EXIT
 launch(){ NODE_ENV=production ISUSU_DEPLOYMENT_CLASS=synthetic_preview ISUSU_INSTANCE_CODE=qa_one API_BIND_HOST=127.0.0.1 PORT=4400 DATABASE_URL="$base" node dist/main.js >"$log" 2>&1 & pid=$!; }
 launch
@@ -64,3 +65,33 @@ grep -Fq 'Institution database boundary not verified' "$log"
 if curl -fsS http://127.0.0.1:4400/api/v1/health >/dev/null 2>&1; then echo 'Rejected instance still listening'; exit 1; fi
 docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U isusu_ci -d isusupro_qa_one -c 'GRANT UPDATE ON TABLE public."Wallet" TO isusupro_qa_one_app'
 echo 'PostgreSQL migrated schema, dedicated role, cross-instance connection denial and startup rejection on privilege drift verified'
+
+# Two fully migrated disposable tenants with deliberately identical local user
+# identities, but different wallet balances. The shared CI signing key is
+# intentional: persisted session binding must independently reject foreign JWTs.
+DATABASE_URL='postgresql://isusu_ci:isusu_ci_ephemeral@127.0.0.1:5432/isusupro_qa_two?schema=public' npx prisma migrate deploy --schema prisma/postgresql/schema.postgresql.ci.prisma
+docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U isusu_ci -d isusupro_qa_two <<'SQL'
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO isusupro_qa_two_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO isusupro_qa_two_app;
+REVOKE ALL ON TABLE public._prisma_migrations FROM isusupro_qa_two_app;
+SQL
+fixture_hash=$(node -e "process.stdout.write(require('bcryptjs').hashSync('739251',10))")
+for tenant in one two; do
+  if [[ $tenant == one ]]; then balance=1234; display='Synthetic Tenant One'; else balance=9876; display='Synthetic Tenant Two'; fi
+  docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U isusu_ci -d "isusupro_qa_$tenant" -v "fixture_hash=$fixture_hash" -v "display=$display" -v "balance=$balance" <<'SQL'
+INSERT INTO public."User"(id,name,email,phone,role,"memberSince","passwordHash") VALUES ('qa-identical-user',:'display','qa@example.invalid','0240000001','customer','2026-01-01',:'fixture_hash');
+INSERT INTO public."Wallet"(id,"userId",type,"balanceP","isDefault") VALUES ('qa-identical-wallet','qa-identical-user','main',:balance,true);
+SQL
+done
+unset fixture_hash
+launch
+second_log=$(mktemp "$RUNNER_TEMP/isusu-boundary-two.XXXXXX")
+NODE_ENV=production ISUSU_DEPLOYMENT_CLASS=synthetic_preview ISUSU_INSTANCE_CODE=qa_two API_BIND_HOST=127.0.0.1 PORT=4401 DATABASE_URL='postgresql://isusupro_qa_two_app:ci-boundary-fixture-two@127.0.0.1:5432/isusupro_qa_two?schema=public' node dist/main.js >"$second_log" 2>&1 & second_pid=$!
+for i in $(seq 1 25); do
+  if curl -fsS http://127.0.0.1:4400/api/v1/health >/dev/null 2>&1 && curl -fsS http://127.0.0.1:4401/api/v1/health >/dev/null 2>&1; then break; fi
+  kill -0 "$pid" && kill -0 "$second_pid" || { echo 'Two-tenant startup failed'; exit 1; }
+  sleep 1
+done
+node ../../scripts/test-tenant-session-isolation.cjs
+echo 'Two-tenant API session and wallet isolation verified'
