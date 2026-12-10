@@ -4,6 +4,7 @@ import {paymentRehearsalAllowed} from './payment-settlement-rehearsal';
 import {lookupSyntheticPayoutRecipient,type SandboxPayoutConfig,type SandboxRecipient} from './hubtel-sandbox-payout-client';
 import type {PayoutStatusTerms} from './hubtel-payout-status';
 import {rehearseClaimedHubtelPayout,recoverClaimedHubtelPayout} from './loan-payout-dispatch-rehearsal';
+import {reconcileSyntheticExternalPayouts} from './external-payout-reconciliation-rehearsal';
 import {settleSyntheticZeroFeePayout} from './loan-payout-settlement-rehearsal';
 test('zero-fee fixture settlement commits exact journal and activation once without member wallet mutation',async()=>{
  assert.ok(paymentRehearsalAllowed(process.env));
@@ -54,5 +55,6 @@ test('zero-fee fixture settlement commits exact journal and activation once with
  await assert.rejects(prisma.loanExternalPayoutSettlement.update({where:{id:again.id},data:{amountP:1}}));
  await assert.rejects(prisma.journalLine.update({where:{id:j.lines[0].id},data:{debitP:1}}));
  await assert.rejects(settleSyntheticZeroFeePayout(t,checker.id,c,JSON.stringify({...statement,reference:'other'})));
+ const report=await reconcileSyntheticExternalPayouts();assert.equal(report.counts.matchedSyntheticSettlements,1);assert.equal(report.matchedPrincipalP,1000);assert.equal(report.counts.exceptions,0);
  }finally{await prisma.$disconnect();}
 });
