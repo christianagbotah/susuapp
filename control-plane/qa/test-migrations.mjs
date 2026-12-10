@@ -69,9 +69,9 @@ try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('A
   if(url.pathname.endsWith('/dns_records'))return {ok:true,json:async()=>({success:true,errors:[],result:dnsRecords,result_info:{page:1,count:dnsRecords.length,total_pages:1,total_count:dnsRecords.length}})};
   return {ok:true,json:async()=>({success:true,errors:[],result:{id:'a'.repeat(32),name:'lightworldtech.com',status:'active',type:'full'}})};
  };
- const input={query,allocationId,workspaceId,slug:'race-replay',fixtureTransport:transport};
- assert.equal((await runDnsRehearsal(input)).state,'verified_fixture');
- assert.deepEqual(await runDnsRehearsal(input),{scope:'synthetic_dns_rehearsal',state:'verified_fixture',replayed:true,activation:'disabled'});
+ const dnsInput={query,allocationId,workspaceId,slug:'race-replay',fixtureTransport:transport};
+ assert.equal((await runDnsRehearsal(dnsInput)).state,'verified_fixture');
+ assert.deepEqual(await runDnsRehearsal(dnsInput),{scope:'synthetic_dns_rehearsal',state:'verified_fixture',replayed:true,activation:'disabled'});
  assert.equal(dnsWrites,1);
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_dns_rehearsal_receipt')).rows[0].n,2);
  console.log('PASS SQL-backed DNS claim, exact fixture creation and replay without duplicate POST');
