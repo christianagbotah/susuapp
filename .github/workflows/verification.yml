@@ -70,7 +70,7 @@ jobs:
             ${{ runner.temp }}/isusu-api-SHA256SUMS
           if-no-files-found: error
   postgres-domain:
-    needs: domain
+    needs: [domain, web]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -203,6 +203,12 @@ jobs:
           printf 'database_engine=postgresql\ncommit=%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/isusu-postgres-runtime-manifest.txt"
           tar -czf "$RUNNER_TEMP/isusu-postgres-api-runtime.tar.gz" dist node_modules package.json prisma/postgresql
           sha256sum "$RUNNER_TEMP/isusu-postgres-api-runtime.tar.gz" "$RUNNER_TEMP/isusu-postgres-runtime-manifest.txt" | sed "s|$RUNNER_TEMP/||g" > "$RUNNER_TEMP/isusu-postgres-SHA256SUMS"
+      - uses: actions/download-artifact@v4
+        with:
+          name: isusu-web-runtime
+          path: ${{ runner.temp }}/packaged-web-acceptance
+      - name: Accept packaged web and PostgreSQL API across two isolated institutions
+        run: bash ../../scripts/test-packaged-tenant-runtime.sh
       - uses: actions/upload-artifact@v4
         with:
           name: isusu-postgres-api-runtime
