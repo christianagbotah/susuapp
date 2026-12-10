@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {cloudflareIpv4Transport} from './cloudflare-ipv4.mjs';
 import {managedHostname,dnsPlan} from './dns-policy.mjs';
 const endpoint='https://api.cloudflare.com/client/v4';
@@ -35,11 +36,17 @@ export function cloudflareReader({token,zoneId,transport=cloudflareIpv4Transport
   const result=(state,reason,recordId=null)=>({name,state,reason,recordId,activation:'disabled'});
   if(before.action==='review')return result('review',before.reason);
   // Existing records still require a matching durable authorization before they may be adopted.
-  let claim;try{claim=await claimAttempt({workspaceId,name,record:before.action==='create_proposal'?before.record:null,existingRecordId:before.recordId??null});}catch{return result('review','CLAIM_NOT_VERIFIED');}
-  if(claim?.decision!=='claimed'||claim.workspaceId!==workspaceId||claim.hostname!==name||claim.origin!==input.origin||claim.operation!==(before.action==='create_proposal'?'create':'reconcile')||typeof claim.attemptId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claim.attemptId))return result('review','CLAIM_NOT_VERIFIED');
-  if(before.action==='already_matches')return result('verified_record','OWNED_RECORD_MATCH',before.recordId);
-  // Re-check after the claim, so any observed intervening changes block POST.
-  const fresh=dnsPlan({...input,records:await exactRecords(name)});if(fresh.action==='review')return result('review',fresh.reason);if(fresh.action==='already_matches')return result('verified_record','OWNED_RECORD_MATCH',fresh.recordId);
+  const operation=before.action==='create_proposal'?'create':'reconcile',existingRecordId=before.recordId??null;
+  const claimTerms={workspaceId,name,origin:input.origin,operation,record:operation==='create'?before.record:null,existingRecordId};
+  const termsSha=createHash('sha256').update(JSON.stringify(claimTerms)).digest('hex');
+  let claim;try{claim=await claimAttempt({...claimTerms,termsSha});}catch{return result('review','CLAIM_NOT_VERIFIED');}
+  if(claim?.decision!=='claimed'||claim.workspaceId!==workspaceId||claim.hostname!==name||claim.origin!==input.origin||claim.operation!==operation||claim.existingRecordId!==existingRecordId||claim.termsSha!==termsSha||typeof claim.attemptId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claim.attemptId))return result('review','CLAIM_NOT_VERIFIED');
+  // Re-read for both operations. A claim to create cannot adopt an intervening
+  // record; a claim to reconcile cannot adopt a replacement record or create.
+  let fresh;try{fresh=dnsPlan({...input,records:await exactRecords(name)});}catch{return result('review','POST_CLAIM_LOOKUP_UNVERIFIED');}
+  if(fresh.action==='review')return result('review',fresh.reason);
+  if(operation==='reconcile')return fresh.action==='already_matches'&&fresh.recordId===existingRecordId?result('verified_record','OWNED_RECORD_MATCH',fresh.recordId):result('review','CLAIM_INVENTORY_CHANGED');
+  if(fresh.action!=='create_proposal'||JSON.stringify(fresh.record)!==JSON.stringify(before.record))return result('review','CLAIM_INVENTORY_CHANGED');
   // Exactly one attempt, no blind retry, no update or delete. Provider response is not settlement evidence.
   try{await transport(new URL(endpoint+`/zones/${zoneId}/dns_records`),{method:'POST',headers:{Authorization:`Bearer ${token}`,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(fresh.record),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});}catch{/* Ambiguous outcome: independently re-read below. */}
   try{const after=dnsPlan({...input,records:await exactRecords(name)});if(after.action==='already_matches')return result('verified_record','OWNED_RECORD_MATCH',after.recordId);}catch{/* Do not retry or disclose provider response. */}
