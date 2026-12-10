@@ -9,6 +9,10 @@ CREATE TABLE workspace_dns_rehearsal_claim (
  created_at timestamptz NOT NULL DEFAULT now(),
  CHECK((operation='create' AND existing_record_id IS NULL) OR (operation='reconcile' AND existing_record_id IS NOT NULL))
 );
+CREATE TABLE workspace_dns_rehearsal_dispatch (
+ claim_id uuid PRIMARY KEY REFERENCES workspace_dns_rehearsal_claim(id),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
 CREATE TABLE workspace_dns_rehearsal_receipt (
  claim_id uuid PRIMARY KEY REFERENCES workspace_dns_rehearsal_claim(id),
  outcome text NOT NULL CHECK(outcome IN ('verified_fixture','review_required')),
@@ -37,16 +41,29 @@ BEGIN
  INSERT INTO public.workspace_dns_rehearsal_claim(id,allocation_id,operation,existing_record_id,terms_sha) VALUES(i,a,op,r,d);
  RETURN 'claimed';
 END $$;
+CREATE TRIGGER immutable_dns_rehearsal_dispatch BEFORE UPDATE OR DELETE ON workspace_dns_rehearsal_dispatch FOR EACH ROW EXECUTE FUNCTION reject_dns_intent_mutation();
+CREATE TRIGGER retain_dns_rehearsal_dispatch BEFORE TRUNCATE ON workspace_dns_rehearsal_dispatch FOR EACH STATEMENT EXECUTE FUNCTION reject_dns_intent_mutation();
+CREATE FUNCTION mark_workspace_dns_fixture_dispatch(i uuid,d text) RETURNS text
+LANGUAGE plpgsql SET search_path=pg_catalog,public AS $
+DECLARE c public.workspace_dns_rehearsal_claim%ROWTYPE;
+BEGIN
+ SELECT * INTO STRICT c FROM public.workspace_dns_rehearsal_claim WHERE id=i FOR UPDATE;
+ IF c.operation<>'create' OR c.terms_sha IS DISTINCT FROM d OR EXISTS(SELECT 1 FROM public.workspace_dns_rehearsal_receipt WHERE claim_id=i) THEN RETURN 'review_required'; END IF;
+ INSERT INTO public.workspace_dns_rehearsal_dispatch(claim_id) VALUES(i) ON CONFLICT DO NOTHING;
+ IF NOT FOUND THEN RETURN 'already_dispatched'; END IF;
+ RETURN 'dispatch_reserved';
+END $;
 CREATE FUNCTION finish_workspace_dns_fixture(i uuid,d text,s text,r text,e text) RETURNS text
 LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
 DECLARE c public.workspace_dns_rehearsal_claim%ROWTYPE; prior public.workspace_dns_rehearsal_receipt%ROWTYPE;
 BEGIN
  SELECT * INTO STRICT c FROM public.workspace_dns_rehearsal_claim WHERE id=i FOR UPDATE;
- IF c.terms_sha IS DISTINCT FROM d OR (s='verified_fixture' AND c.operation='reconcile' AND c.existing_record_id IS DISTINCT FROM r) THEN RAISE EXCEPTION 'DNS evidence mismatch' USING ERRCODE='check_violation'; END IF;
+ IF c.terms_sha IS DISTINCT FROM d OR (s='verified_fixture' AND c.operation='reconcile' AND c.existing_record_id IS DISTINCT FROM r) OR (s='verified_fixture' AND c.operation='create' AND NOT EXISTS(SELECT 1 FROM public.workspace_dns_rehearsal_dispatch WHERE claim_id=i)) THEN RAISE EXCEPTION 'DNS evidence mismatch' USING ERRCODE='check_violation'; END IF;
  INSERT INTO public.workspace_dns_rehearsal_receipt(claim_id,outcome,record_id,evidence_sha) VALUES(i,s,r,e) ON CONFLICT(claim_id) DO NOTHING;
  SELECT * INTO STRICT prior FROM public.workspace_dns_rehearsal_receipt WHERE claim_id=i;
  IF (prior.outcome,prior.record_id,prior.evidence_sha) IS DISTINCT FROM (s,r,e) THEN RAISE EXCEPTION 'DNS receipt conflict' USING ERRCODE='check_violation'; END IF;
  RETURN prior.outcome;
 END $$;
-REVOKE ALL ON workspace_dns_rehearsal_claim,workspace_dns_rehearsal_receipt FROM PUBLIC;
+REVOKE ALL ON workspace_dns_rehearsal_claim,workspace_dns_rehearsal_dispatch,workspace_dns_rehearsal_receipt FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION mark_workspace_dns_fixture_dispatch(uuid,text) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION claim_workspace_dns_fixture(uuid,uuid,uuid,text,text,text,text,text),finish_workspace_dns_fixture(uuid,text,text,text,text) FROM PUBLIC;

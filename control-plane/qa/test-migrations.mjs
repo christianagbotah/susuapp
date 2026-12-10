@@ -70,9 +70,14 @@ try{for(let i=0;i<migrations.length;i++){const file=migrations[i];console.log('A
   return {ok:true,json:async()=>({success:true,errors:[],result:{id:'a'.repeat(32),name:'lightworldtech.com',status:'active',type:'full'}})};
  };
  const dnsInput={query,allocationId,workspaceId,slug:'race-replay',fixtureTransport:transport};
- assert.equal((await runDnsRehearsal(dnsInput)).state,'verified_fixture');
+ // Simulate interruption after provider write but before receipt persistence.
+ const interrupt=async(sql,args)=>{if(sql.startsWith('SELECT finish_workspace_dns_fixture'))throw Error('fixture receipt connection lost');return query(sql,args);};
+ assert.equal((await runDnsRehearsal({...dnsInput,query:interrupt})).state,'attempt_unresolved');
+ assert.equal(dnsWrites,1);
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_dns_rehearsal_dispatch')).rows[0].n,1);
+ assert.deepEqual(await runDnsRehearsal(dnsInput),{scope:'synthetic_dns_rehearsal',state:'verified_fixture',replayed:true,activation:'disabled'});
  assert.deepEqual(await runDnsRehearsal(dnsInput),{scope:'synthetic_dns_rehearsal',state:'verified_fixture',replayed:true,activation:'disabled'});
  assert.equal(dnsWrites,1);
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM workspace_dns_rehearsal_receipt')).rows[0].n,2);
- console.log('PASS SQL-backed DNS claim, exact fixture creation and replay without duplicate POST');
+ console.log('PASS SQL-backed DNS dispatch reservation, interrupted receipt recovery and replay without duplicate POST');
 }finally{await db.close();}
