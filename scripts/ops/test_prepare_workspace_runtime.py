@@ -1,10 +1,13 @@
 import io
+import hashlib
+import json
 import os
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
-from prepare_workspace_runtime import extract_runtime, private_directory, private_file
+from prepare_workspace_runtime import extract_runtime, private_directory, private_file, prepare, API, WEB, MANIFEST, SUMS
 
 
 def make_archive(entries):
@@ -90,6 +93,49 @@ class PrepareRuntimeTests(unittest.TestCase):
             root.chmod(0o755)
             with self.assertRaises(ValueError):
                 private_directory(root)
+
+    def test_full_preparation_with_mocked_remote_authority_only(self):
+        sha = "a" * 40
+        with tempfile.TemporaryDirectory(prefix="isu-runtime-", dir="/tmp") as d:
+            root = Path(d)
+            assets, out = root / "assets", root / "out"
+            assets.mkdir(mode=0o700)
+            out.mkdir(mode=0o700)
+            files = {
+                API: make_archive([
+                    ("dist/main.js", "file", b"fixture"),
+                    ("tenant-api-launch.mjs", "file", b"fixture"),
+                    ("node_modules/.prisma/client/schema.prisma", "file", b'provider = "postgresql"'),
+                    ("node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node", "file", b"fixture"),
+                ]).getvalue(),
+                WEB: make_archive([("server.js", "file", b"fixture")]).getvalue(),
+                MANIFEST: ("database_engine=postgresql\ncommit=" + sha + "\n").encode(),
+            }
+            files[SUMS] = "".join(hashlib.sha256(files[n]).hexdigest() + "  " + n + "\n" for n in sorted(files)).encode()
+            receipt = {"tag": "postgres-runtime-" + sha, "verified_download": True, "assets": {
+                n: {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()} for n, b in files.items()
+            }}
+            for name, data in files.items():
+                (assets / name).write_bytes(data)
+            # Only the remote authorization check is mocked. Every asset is
+            # actually hashed and extracted by the production preparation code.
+            with patch("prepare_workspace_runtime.durable_ok", return_value=False):
+                with self.assertRaises(ValueError):
+                    prepare(sha, assets, receipt, root, out)
+                self.assertEqual(list(out.iterdir()), [])
+            with patch("prepare_workspace_runtime.durable_ok", return_value=True):
+                first = prepare(sha, assets, receipt, root, out)
+                second = prepare(sha, assets, receipt, root, out)
+                self.assertNotEqual(first, second)
+                r = json.loads((first / "PREPARED-RUNTIME.json").read_text())
+                self.assertEqual(r["releaseSha"], sha)
+                self.assertEqual(r["activation"], "disabled")
+                self.assertEqual(r["installation"], "not_authorized")
+                self.assertEqual((first / "PREPARED-RUNTIME.json").stat().st_mode & 0o777, 0o600)
+                (assets / WEB).write_bytes(b"altered")
+                with self.assertRaises(ValueError):
+                    prepare(sha, assets, receipt, root, out)
+                self.assertEqual(len(list(out.glob("*/PREPARED-RUNTIME.json"))), 2)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import posixpath
+import re
 import shutil
 import stat
 import tarfile
@@ -158,7 +159,7 @@ def prepare(sha, assets, receipt, source, output_root):
             results[subdir] = extract_runtime(f, target, required)
             verify_asset(f, evidence[name])
     schema = (dest / "api/node_modules/.prisma/client/schema.prisma").read_text()
-    if not __import__("re").search(r'provider\s*=\s*"postgresql"', schema):
+    if not re.search(r'provider\s*=\s*"postgresql"', schema):
         raise ValueError("Packaged API database engine is not PostgreSQL")
     result = {"scope": "offline_postgres_runtime_candidate", "releaseSha": sha,
               "archiveEvidence": evidence, "extraction": results,
@@ -166,6 +167,7 @@ def prepare(sha, assets, receipt, source, output_root):
     with (dest / "PREPARED-RUNTIME.json").open("x") as f:
         json.dump(result, f, indent=2)
         f.write("\n")
+    (dest / "PREPARED-RUNTIME.json").chmod(0o600)
     return dest
 
 
