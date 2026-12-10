@@ -1,5 +1,5 @@
 import type {Boundary} from './institution-boundary';
-import {verifiedSoftwareModules} from './subscription-features';
+import {verifiedPackageModules} from './subscription-features';
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const slugPattern=/^[a-z][a-z0-9-]{1,21}[a-z0-9]$/;
@@ -58,7 +58,7 @@ export function evaluateSubscriptionRow(rows:unknown,identity:Pick<BoundReaderCo
  if((r.state!=='trial'&&r.state!=='paid')||typeof r.package!=='string'||!code.test(r.package)||
     !validTime(r.startsAt)||!validTime(r.paidUntil)||!validTime(r.graceUntil)||
     !(+r.startsAt<+r.paidUntil&&+r.paidUntil<=+r.graceUntil&&+r.graceUntil-+r.paidUntil<=7*day)||
-    now<+r.startsAt||!verifiedSoftwareModules(r.modules,r.state)||
+    now<+r.startsAt||!verifiedPackageModules(r.package,r.state,r.modules,r.branches)||
     ![r.users,r.branches].every(v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=1&&v<=1000000))return {status:403};
  if(r.state==='trial'&&(+r.paidUntil-+r.startsAt!==duration||+r.graceUntil!==+r.paidUntil))return {status:403};
  if(r.state==='paid'&&+r.paidUntil-+r.startsAt>367*day)return {status:403};

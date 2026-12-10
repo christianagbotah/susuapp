@@ -47,6 +47,23 @@ export function verifiedSoftwareModules(modules:unknown,state:unknown):modules i
  if(state!=='paid')return false;
  return ['core_savings','rotating_susu','basic_reports','audit_security','data_export','offline_capture'].every(f=>modules.includes(f));
 }
+// Exact proposed catalogue, independently checked against the customer-facing
+// catalogue in CI. A paid tier cannot acquire extra modules through an altered
+// entitlement row. Trial remains full-feature for its existing 15-day window.
+const core:readonly string[]=Object.freeze(['core_savings','rotating_susu','basic_reports','audit_security','data_export','offline_capture']);
+const starter=Object.freeze([...core,'loans','field_agents']);
+const growth=Object.freeze([...starter,'advanced_accounting','sms','multi_branch_reporting']);
+const professional=Object.freeze([...growth,'payroll']);
+const packagePolicy=Object.freeze({
+ free:{modules:core,branches:1},starter:{modules:starter,branches:3},growth:{modules:growth,branches:5},
+ professional:{modules:professional,branches:10},enterprise:{modules:Object.freeze([...professional,'custom_domain','client_hosting']),branches:10000}
+});
+export function verifiedPackageModules(packageId:unknown,state:unknown,modules:unknown,branches:unknown):boolean{
+ if(typeof packageId!=='string'||!Object.hasOwn(packagePolicy,packageId)||typeof branches!=='number'||!Number.isSafeInteger(branches)||branches<1||branches>10000||!verifiedSoftwareModules(modules,state))return false;
+ if(state==='trial')return true;
+ const policy=packagePolicy[packageId as keyof typeof packagePolicy];
+ return branches<=policy.branches&&modules.length===policy.modules.length&&policy.modules.every(f=>modules.includes(f));
+}
 export function moduleAllows(modules:unknown,state:unknown,root:unknown,method:unknown,leaf:unknown=undefined){
  const feature=requiredSoftwareFeature(root,method,leaf);
  return feature!==null&&verifiedSoftwareModules(modules,state)&&modules.includes(feature);
