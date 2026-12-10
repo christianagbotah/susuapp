@@ -6,6 +6,14 @@ on:
         description: Successful Release verification run for the current main commit
         required: true
         type: string
+      runtime_kind:
+        description: Runtime archive type (never a database)
+        required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - postgres
 permissions:
   contents: read
 concurrency:
@@ -27,9 +35,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERIFIED_RUN: ${{ inputs.verification_run }}
+          RUNTIME_KIND: ${{ inputs.runtime_kind }}
         run: bash scripts/ops/publish-synthetic-preview.sh prepare
       - name: Publish only verified runtime archives
         env:
           GH_TOKEN: ${{ github.token }}
           VERIFIED_RUN: ${{ inputs.verification_run }}
+          RUNTIME_KIND: ${{ inputs.runtime_kind }}
         run: bash scripts/ops/publish-synthetic-preview.sh publish

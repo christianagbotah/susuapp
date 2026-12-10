@@ -9,6 +9,15 @@ RELEASE={"tagName":TAG,"isDraft":False,"isPrerelease":True,"assets":[{"name":n,"
 class RecoveryTests(unittest.TestCase):
     def test_exact_receipt(self):
         self.assertTrue(validate_receipt(SHA,"preview",RECEIPT,RELEASE,SHA))
+    def test_postgres_exact_assets_and_kind(self):
+        tag="postgres-runtime-"+SHA
+        files={n:{"size":100,"sha256":"b"*64} for n in REQUIRED["postgres"]}
+        receipt={"tag":tag,"verified_download":True,"assets":files}
+        release={**RELEASE,"tagName":tag,"assets":[{"name":n,"size":100,"digest":"sha256:"+"b"*64} for n in files]}
+        self.assertTrue(validate_receipt(SHA,"postgres",receipt,release,SHA))
+        self.assertFalse(validate_receipt(SHA,"preview",receipt,release,SHA))
+        release["assets"]=[a for a in release["assets"] if a["name"]!="isusu-postgres-runtime-manifest.txt"]
+        self.assertFalse(validate_receipt(SHA,"postgres",receipt,release,SHA))
     def test_missing_and_unverified_download(self):
         for receipt in ({},{**RECEIPT,"verified_download":False},{**RECEIPT,"assets":{}}):
             self.assertFalse(validate_receipt(SHA,"preview",receipt,RELEASE,SHA))
