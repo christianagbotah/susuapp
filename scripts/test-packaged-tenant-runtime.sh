@@ -15,7 +15,7 @@ printf 'database_engine=postgresql\ncommit=%s\n' "$GITHUB_SHA" | cmp - "$RUNNER_
 tar -xzf "$RUNNER_TEMP/isusu-postgres-api-runtime.tar.gz" -C "$d/api"
 tar -xzf "$RUNNER_TEMP/packaged-web-acceptance/isusu-web-runtime.tar.gz" -C "$d/web"
 grep -Eq 'provider[[:space:]]*=[[:space:]]*"postgresql"' "$d/api/node_modules/.prisma/client/schema.prisma"
-node --check "$d/api/dist/main.js"; node --check "$d/web/server.js"
+node --check "$d/api/dist/main.js"; node --check "$d/api/tenant-api-launch.mjs"; node --check "$d/web/server.js"
 pids=()
 cleanup(){
  local p
@@ -29,7 +29,12 @@ for port in 29461 29462 29463 29464 29465; do
 done
 start_api(){
  local code=$1 port=$2 db=$3
- (cd "$d/api" && exec env -i PATH="$PATH" HOME="$HOME" NODE_ENV=production API_BIND_HOST=127.0.0.1 PORT="$port" ISUSU_INSTANCE_CODE="$code" ISUSU_DEPLOYMENT_CLASS=synthetic_preview DATABASE_URL="$db" JWT_SECRET="$JWT_SECRET" node dist/main.js) >"$d/api-$code.log" 2>&1 &
+ local credentials="$d/credentials-$code"
+ mkdir -m 700 "$credentials"
+ printf '%s\n' "$db" >"$credentials/db-url"
+ printf '%s\n' "$JWT_SECRET" >"$credentials/jwt-secret"
+ chmod 400 "$credentials/db-url" "$credentials/jwt-secret"
+ (cd "$d/api" && exec env -i PATH="$PATH" node tenant-api-launch.mjs "$code" "$port" "$credentials") >"$d/api-$code.log" 2>&1 &
  pids+=("$!")
 }
 start_web(){
