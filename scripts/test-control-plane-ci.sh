@@ -331,3 +331,20 @@ END $$;
 SQL
 [[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','request_subscriber_checkout(text,uuid,uuid,text)','EXECUTE') OR has_function_privilege('$runtime','take_subscriber_checkout(uuid)','EXECUTE') OR has_function_privilege('$runtime','read_subscriber_receipt(text,uuid)','EXECUTE') OR has_table_privilege('$runtime','subscriber_checkout_request','SELECT,INSERT')") == f ]]
 echo 'Scoped checkout requests, once-only worker claims and verified receipts passed'
+
+psql_control < "$root/control-plane/migrations/015_workspace_dns_rehearsal.sql"
+psql_control <<'SQL'
+DO $$ DECLARE a uuid:='00000000-0000-4000-8000-000000000030'; w uuid:='00000000-0000-4000-8000-000000000003'; i uuid:='00000000-0000-4000-8000-000000000110'; d text:=repeat('a',64); h text:='sample-three-isusu.lightworldtech.com'; o text:='isusu-origin.lightworldtech.com'; BEGIN
+IF claim_workspace_dns_fixture(i,a,w,h,o,'reconcile','fixture-original',d)<>'claimed' THEN RAISE EXCEPTION 'DNS claim failed'; END IF;
+IF claim_workspace_dns_fixture(i,a,w,h,o,'reconcile','fixture-original',d)<>'already_claimed' OR claim_workspace_dns_fixture(i,a,w,h,o,'create',NULL,d)<>'review_required' THEN RAISE EXCEPTION 'DNS duplicate claim'; END IF;
+BEGIN PERFORM claim_workspace_dns_fixture(i,a,w,'wrong-isusu.lightworldtech.com',o,'create',NULL,d); RAISE EXCEPTION 'Wrong hostname accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF mark_workspace_dns_fixture_dispatch(i,d)<>'review_required' THEN RAISE EXCEPTION 'Adoption dispatch accepted'; END IF;
+BEGIN PERFORM finish_workspace_dns_fixture(i,d,'verified_fixture','fixture-replacement',d); RAISE EXCEPTION 'Wrong adoption'; EXCEPTION WHEN check_violation THEN NULL; END;
+IF finish_workspace_dns_fixture(i,d,'verified_fixture','fixture-original',d)<>'verified_fixture' THEN RAISE EXCEPTION 'DNS receipt failed'; END IF;
+BEGIN UPDATE workspace_dns_rehearsal_receipt SET record_id='fixture-other' WHERE claim_id=i; RAISE EXCEPTION 'Mutable DNS receipt'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN PERFORM finish_workspace_dns_fixture(i,d,'review_required',NULL,d); RAISE EXCEPTION 'Terminal evidence overwritten'; EXCEPTION WHEN check_violation THEN NULL; END;
+BEGIN TRUNCATE workspace_dns_rehearsal_receipt; RAISE EXCEPTION 'Truncated DNS receipts'; EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+SQL
+[[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','claim_workspace_dns_fixture(uuid,uuid,uuid,text,text,text,text,text)','EXECUTE') OR has_function_privilege('$runtime','finish_workspace_dns_fixture(uuid,text,text,text,text)','EXECUTE') OR has_function_privilege('$runtime','mark_workspace_dns_fixture_dispatch(uuid,text)','EXECUTE') OR has_table_privilege('$runtime','workspace_dns_rehearsal_dispatch','SELECT,INSERT') OR has_table_privilege('$runtime','workspace_dns_rehearsal_claim','SELECT,INSERT')") == f ]]
+echo 'Synthetic DNS durable claim, exact adoption, immutable receipts and runtime access denial verified'

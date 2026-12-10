@@ -28,7 +28,7 @@ export function cloudflareReader({token,zoneId,transport=cloudflareIpv4Transport
   }
   fail();
  }
- async function createAfterClaim({slug,workspaceId,claimAttempt}){
+ async function createAfterClaim({slug,workspaceId,claimAttempt,reserveDispatch}){
   // The future private worker must provide an atomic, durable claim. No HTTP route or CLI invokes this method.
   if(typeof claimAttempt!=='function')throw new Error('Durable DNS authorization required');
   await verifyZone();const name=managedHostname(slug),input={slug,workspaceId,origin:'isusu-origin.lightworldtech.com',complete:true};
@@ -47,11 +47,27 @@ export function cloudflareReader({token,zoneId,transport=cloudflareIpv4Transport
   if(fresh.action==='review')return result('review',fresh.reason);
   if(operation==='reconcile')return fresh.action==='already_matches'&&fresh.recordId===existingRecordId?result('verified_record','OWNED_RECORD_MATCH',fresh.recordId):result('review','CLAIM_INVENTORY_CHANGED');
   if(fresh.action!=='create_proposal'||JSON.stringify(fresh.record)!==JSON.stringify(before.record))return result('review','CLAIM_INVENTORY_CHANGED');
+  // The durable worker reserves dispatch in its own committed transaction.
+  // A failed or duplicate reservation must never send a provider request.
+  if(reserveDispatch!==undefined){
+   try{if(typeof reserveDispatch!=='function'||await reserveDispatch({attemptId:claim.attemptId,termsSha})!==true)return result('review','DISPATCH_NOT_RESERVED');}catch{return result('review','DISPATCH_NOT_RESERVED');}
+  }
   // Exactly one attempt, no blind retry, no update or delete. Provider response is not settlement evidence.
   try{await transport(new URL(endpoint+`/zones/${zoneId}/dns_records`),{method:'POST',headers:{Authorization:`Bearer ${token}`,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(fresh.record),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});}catch{/* Ambiguous outcome: independently re-read below. */}
   try{const after=dnsPlan({...input,records:await exactRecords(name)});if(after.action==='already_matches')return result('verified_record','OWNED_RECORD_MATCH',after.recordId);}catch{/* Do not retry or disclose provider response. */}
   return result('review','CREATE_OUTCOME_UNVERIFIED');
  }
  async function inspectProjectEndpoints(){await verifyZone();const result=[];for(const name of ['isusupro.lightworldtech.com','isusu-demo.lightworldtech.com','dist.lightworldtech.com','isusu-origin.lightworldtech.com']){const records=await exactRecords(name);const addresses=records.filter(r=>['A','AAAA','CNAME'].includes(r.type));result.push({name,recordStatus:addresses.length?'address_record_present':'no_address_record',addressRecordCount:addresses.length,proxied:addresses.length>0&&addresses.every(r=>r.proxied===true),authority:'read_only',activation:'disabled'});}return result;}
- return {verifyZone,diagnose,inspectProjectEndpoints,createAfterClaim,async inspectWorkspace({slug,workspaceId}){await verifyZone();const name=managedHostname(slug);const records=await exactRecords(name);const plan=dnsPlan({slug,workspaceId,origin:'isusu-origin.lightworldtech.com',records,complete:true});return {name,decision:plan.action,reason:plan.reason??null,authority:'read_only',writePermission:'not_verified',activation:'disabled'};}};
+ async function inspectClaimedRecord({slug,workspaceId,operation,existingRecordId,termsSha}){
+  const name=managedHostname(slug),origin='isusu-origin.lightworldtech.com';
+  const input={slug,workspaceId,origin,complete:true};
+  const empty=dnsPlan({...input,records:[]});
+  if(operation!=='create'&&operation!=='reconcile'||operation==='create'&&existingRecordId!==null||operation==='reconcile'&&(typeof existingRecordId!=='string'||!existingRecordId))fail();
+  const terms={workspaceId,name,origin,operation,record:operation==='create'?empty.record:null,existingRecordId};
+  if(createHash('sha256').update(JSON.stringify(terms)).digest('hex')!==termsSha)fail();
+  await verifyZone();
+  const current=dnsPlan({...input,records:await exactRecords(name)});
+  return current.action==='already_matches'&&(operation==='create'||current.recordId===existingRecordId)?{state:'owned_record_observed',recordId:current.recordId,activation:'disabled'}:{state:'unresolved',activation:'disabled'};
+ }
+ return {verifyZone,diagnose,inspectProjectEndpoints,createAfterClaim,inspectClaimedRecord,async inspectWorkspace({slug,workspaceId}){await verifyZone();const name=managedHostname(slug);const records=await exactRecords(name);const plan=dnsPlan({slug,workspaceId,origin:'isusu-origin.lightworldtech.com',records,complete:true});return {name,decision:plan.action,reason:plan.reason??null,authority:'read_only',writePermission:'not_verified',activation:'disabled'};}};
 }
