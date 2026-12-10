@@ -4,7 +4,7 @@ test('failed credentials or database never disclose raw output',async()=>{await 
 
 const readiness={dedicatedIdentity:true,restrictedRole:true,noCreation:true,reportViewReadable:true,noPrivateTableAccess:true,noProductFunctionExecution:true,subscriptionCheckout:true,otp:true,collectionApproval:true,subscriberAccess:true,renewal:true,subscriberQueue:true};
 test('metadata probe is fixed, read-only, fail-closed and never grants activation',()=>{
- const result=controlPlaneReadiness({check:()=>{},run:(cmd,args,opts)=>{assert.equal(cmd,'/usr/bin/psql');assert.ok(args.includes('isusu_control_reporter'));assert.match(opts.input,/BEGIN READ ONLY/);assert.match(opts.input,/has_any_column_privilege/);assert.match(opts.env.PGOPTIONS,/default_transaction_read_only=on/);return JSON.stringify(readiness);}});
+ const result=controlPlaneReadiness({check:()=>{},run:(cmd,args,opts)=>{assert.equal(cmd,'/usr/bin/psql');assert.ok(args.includes('isusu_control_reporter'));assert.match(opts.input,/BEGIN READ ONLY/);assert.match(opts.input,/has_any_column_privilege/);assert.match(opts.input,/p\.prorettype<>'trigger'::regtype OR p\.prosecdef/);assert.match(opts.env.PGOPTIONS,/default_transaction_read_only=on/);return JSON.stringify(readiness);}});
  assert.equal(result.state,'metadata_present_requires_acceptance');assert.equal(result.migrationHashesVerified,false);assert.equal(result.activation,'disabled');
  const probe=patch=>controlPlaneReadiness({check:()=>{},run:()=>JSON.stringify({...readiness,...patch})});
  assert.equal(probe({subscriberQueue:false}).state,'schema_upgrade_required');assert.equal(probe({subscriberQueue:false,noProductFunctionExecution:false}).state,'privilege_review_required');
