@@ -55,6 +55,16 @@ test('zero-fee fixture settlement commits exact journal and activation once with
  await assert.rejects(prisma.loanExternalPayoutSettlement.update({where:{id:again.id},data:{amountP:1}}));
  await assert.rejects(prisma.journalLine.update({where:{id:j.lines[0].id},data:{debitP:1}}));
  await assert.rejects(settleSyntheticZeroFeePayout(t,checker.id,c,JSON.stringify({...statement,reference:'other'})));
+ // Direct writes cannot corrupt the closed fixture or alter the evidence digest.
+ const settledObservation=await prisma.loanExternalPayoutObservation.findFirstOrThrow({where:{claimId:dispatched.claimId}});
+ await assert.rejects(prisma.loanExternalPayoutObservation.create({data:{claimId:dispatched.claimId,payloadHash:'f'.repeat(64),providerReference:ack,networkReference:network,amountP:t.amountP,feeP:0,currencyEvidence:'explicit_match'}}));
+ await assert.rejects(prisma.loan.update({where:{id:loan.id},data:{totalPaidP:100,remainingBalanceP:1000}}));
+ await assert.rejects(prisma.loan.update({where:{id:loan.id},data:{disbursementMethod:'wallet'}}));
+ await assert.rejects(prisma.loanRepayment.create({data:{loanId:loan.id,requestId:'synthetic-denied',amountP:100,principalP:100,interestP:0,remainingP:1000,balanceAfterP:0,reference:'REPAY-SYNTHETIC-DENIED',journalEntryNo:'JV-SYNTHETIC-DENIED'}}));
+ await assert.rejects(prisma.journalEntry.create({data:{entryNo:'JV-SYNTHETIC-REV-DENIED',date:new Date(),memo:'Synthetic reversal denial fixture',postedBy:'QA',source:'reversal:'+j.entryNo}}));
+ assert.equal(await prisma.loanExternalPayoutObservation.count({where:{claimId:dispatched.claimId}}),2);
+ assert.ok(settledObservation.id);
+ assert.equal((await settleSyntheticZeroFeePayout(t,checker.id,c,raw)).replayed,true);
  const report=await reconcileSyntheticExternalPayouts();assert.equal(report.counts.matchedSyntheticSettlements,1);assert.equal(report.matchedPrincipalP,1000);assert.equal(report.counts.exceptions,0);
  }finally{await prisma.$disconnect();}
 });
