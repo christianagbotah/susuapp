@@ -1,6 +1,7 @@
 import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { backendBase } from './backend-routing';
 
 /**
  * Server-side manager for the NestJS backend (mini-services/isusu-api).
@@ -11,7 +12,6 @@ import path from 'path';
  * starts the API automatically via its `dev` script.
  */
 
-const API_HEALTH = (process.env.ISUSU_API_BASE || 'http://127.0.0.1:4000/api/v1') + '/health';
 const API_DIR = path.join(process.cwd(), 'mini-services', 'isusu-api');
 const API_LOG = path.join(API_DIR, 'api.log');
 
@@ -20,7 +20,7 @@ let lastSpawnAt = 0;
 
 export async function isBackendUp(timeoutMs = 800): Promise<boolean> {
   try {
-    const res = await fetch(API_HEALTH, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
+    const res = await fetch(backendBase()+'/health', { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store', redirect:'manual' });
     return res.ok;
   } catch {
     return false;
@@ -29,6 +29,7 @@ export async function isBackendUp(timeoutMs = 800): Promise<boolean> {
 
 export function spawnBackend(): void {
   if (process.env.NODE_ENV === 'production') return;
+  try { if(backendBase()!=='http://127.0.0.1:4000/api/v1')return; } catch { return; }
   // Avoid double-spawn within 30s
   if (spawning || Date.now() - lastSpawnAt < 30_000) return;
   spawning = true;

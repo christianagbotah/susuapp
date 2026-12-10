@@ -1,29 +1,19 @@
 import { ensureBackend, isBackendUp } from '@/lib/backend-manager';
+import { backendBase, backendTarget } from '@/lib/backend-routing';
 
 export const dynamic = 'force-dynamic';
 
-/**
- * Universal proxy to the NestJS API (mini-services/isusu-api on port 4000).
- *
- * Works from EVERYWHERE — direct localhost:3000, the Caddy gateway preview URL,
- * or any deployed origin — because the forwarding happens server-side.
- * Also self-heals: boots the NestJS service if it is not running.
- */
-
-const API_BASE = process.env.ISUSU_API_BASE || 'http://127.0.0.1:4000/api/v1';
+// Production proxies only to its configured loopback API; no child process startup.
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
 async function proxy(request: Request, ctx: Ctx): Promise<Response> {
   const { path } = await ctx.params;
   const url = new URL(request.url);
-  const qs = url.search && !url.search.startsWith('?XTransformPort') ? url.search : '';
-  const target = `${API_BASE}/${(path || []).join('/')}${qs}`;
-
-  // Self-healing: make sure the NestJS service is up (fast check, boot if needed)
-  if (!(await isBackendUp(400))) {
-    await ensureBackend(25000);
-  }
+  let base:string,target:string;
+  try { base=backendBase(); } catch { return Response.json({message:'Backend configuration unavailable'},{status:503}); }
+  try { target=backendTarget(base,path,url.search); } catch { return Response.json({message:'Invalid API path'},{status:400}); }
+  if(process.env.NODE_ENV!=='production' && !(await isBackendUp(400))) await ensureBackend(25000);
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const auth = request.headers.get('authorization');
@@ -33,6 +23,7 @@ async function proxy(request: Request, ctx: Ctx): Promise<Response> {
     method: request.method,
     headers,
     cache: 'no-store',
+    redirect: 'manual',
   };
   if (!['GET', 'HEAD'].includes(request.method)) {
     init.body = await request.text();
@@ -40,7 +31,8 @@ async function proxy(request: Request, ctx: Ctx): Promise<Response> {
 
   try {
     const res = await fetch(target, { ...init, signal: AbortSignal.timeout(15000) });
-    const text = await res.text();
+    if(res.status>=300&&res.status<400)throw Error('Unexpected backend redirect');
+    const text = res.status===204||res.status===205?null:await res.text();
     return new Response(text, {
       status: res.status,
       headers: { 'Content-Type': res.headers.get('content-type') || 'application/json', 'Cache-Control':'no-store' },
