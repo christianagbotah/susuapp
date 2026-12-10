@@ -104,3 +104,7 @@ Migration 014 connects the private subscriber portal to a durable session-scoped
 ### Read-only control-plane commissioning probe
 
 From a trusted administrative checkout, run `node --input-type=module -e 'import {controlPlaneReadiness} from "./control-plane/src/report-db.mjs"; console.log(JSON.stringify(controlPlaneReadiness()))'` as the authorized operator. The fixed query uses the existing protected reporting connection, returns only schema-presence and privilege booleans, and detects column-level access, directly callable product function execution, security-definer trigger grants and role privilege drift (ordinary non-security-definer trigger-only functions cannot be invoked directly). Presence is not migration-hash verification or authorization. No customer data, credentials, runtime grants, DNS or financial changes are made. Apply any required upgrade through the separately approved DBA procedure, then verify exact migration hashes and isolated runtime roles.
+
+### Tenant web proxy isolation
+
+For managed workspace web services, set `ISUSU_INSTANCE_CODE` and an explicit `ISUSU_API_BASE` using the allocated loopback API port (not the default demo port 4000). The proxy and health manager reject noncanonical endpoints, ambiguous path segments and upstream redirects; production never spawns a backend. The existing standalone demo may use its default local API. This is a routing configuration guard, not proof of correct OS-level port ownership, TLS, or database isolation; the provisioning service must still verify those independently.
