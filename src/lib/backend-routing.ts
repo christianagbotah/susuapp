@@ -1,6 +1,6 @@
 // Server-owned loopback routing. Never derive a backend from a browser Host.
 type BackendEnv={ISUSU_API_BASE?:string;ISUSU_INSTANCE_CODE?:string;NODE_ENV?:string};
-export function backendBase(env:BackendEnv=process.env):string{
+export function backendBase(env:BackendEnv={ISUSU_API_BASE:process.env.ISUSU_API_BASE,ISUSU_INSTANCE_CODE:process.env.ISUSU_INSTANCE_CODE,NODE_ENV:process.env.NODE_ENV}):string{
  const value=env.ISUSU_API_BASE;
  if(value===undefined){
   if(env.ISUSU_INSTANCE_CODE!==undefined)throw Error('Explicit workspace backend required');
