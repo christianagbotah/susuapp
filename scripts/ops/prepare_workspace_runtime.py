@@ -21,6 +21,9 @@ API = "isusu-postgres-api-runtime.tar.gz"
 WEB = "isusu-web-runtime.tar.gz"
 MANIFEST = "isusu-postgres-runtime-manifest.txt"
 SUMS = "RUNTIME-SHA256SUMS.txt"
+API_REQUIRED = ["dist/main.js", "tenant-api-launch.mjs", "node_modules/.prisma/client/schema.prisma",
+                "node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node",
+                "node_modules/.prisma/client/libquery_engine-debian-openssl-3.0.x.so.node"]
 
 
 def private_directory(path):
@@ -78,7 +81,9 @@ def extract_runtime(f, destination, required):
     with tarfile.open(fileobj=f, mode="r:gz") as archive:
         entries = {}
         total = 0
-        for m in archive:
+        for count, m in enumerate(archive, 1):
+            if count > MAX_MEMBERS or m.sparse is not None:
+                raise ValueError("Archive header limit or sparse entry")
             name = member_path(m.name)
             if name == "." and m.isdir():
                 continue
@@ -98,9 +103,24 @@ def extract_runtime(f, destination, required):
                 target = m.linkname
                 if not target or target.startswith("/") or "\\" in target or any(ord(c) < 32 or ord(c) == 127 for c in target):
                     raise ValueError("Unsafe archive symlink")
-                resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
-                if resolved == ".." or resolved.startswith("../") or resolved not in entries or not (entries[resolved].isfile() or entries[resolved].isdir()):
-                    raise ValueError("Archive symlink escapes or lacks a regular target")
+                # Walk the target without following any other link, even if a
+                # later '..' would hide that link from lexical normalization.
+                parts = list(PurePosixPath(name).parent.parts)
+                for component in target.split("/"):
+                    if component in ("", "."):
+                        continue
+                    if component == "..":
+                        if not parts:
+                            raise ValueError("Archive symlink escapes")
+                        parts.pop()
+                    else:
+                        parts.append(component)
+                    entry = entries.get("/".join(parts))
+                    if entry is not None and entry.issym():
+                        raise ValueError("Chained archive symlink")
+                resolved = "/".join(parts)
+                if resolved not in entries or not (entries[resolved].isfile() or entries[resolved].isdir()):
+                    raise ValueError("Archive symlink lacks a regular target")
         if any(name not in entries or not entries[name].isfile() for name in required):
             raise ValueError("Required packaged entry missing")
         for name, m in entries.items():
@@ -148,8 +168,7 @@ def prepare(sha, assets, receipt, source, output_root):
     dest = Path(tempfile.mkdtemp(prefix="runtime-" + sha[:12] + "-", dir=output_root))
     results = {}
     for name, subdir, required in (
-        (API, "api", ["dist/main.js", "tenant-api-launch.mjs", "node_modules/.prisma/client/schema.prisma",
-                      "node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node"]),
+        (API, "api", API_REQUIRED),
         (WEB, "web", ["server.js"]),
     ):
         target = dest / subdir

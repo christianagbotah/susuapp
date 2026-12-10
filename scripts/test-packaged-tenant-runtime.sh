@@ -12,8 +12,18 @@ mkdir "$d/api" "$d/web"
 (cd "$RUNNER_TEMP" && sha256sum -c isusu-postgres-SHA256SUMS)
 (cd "$RUNNER_TEMP/packaged-web-acceptance" && sha256sum -c isusu-web-SHA256SUMS)
 printf 'database_engine=postgresql\ncommit=%s\n' "$GITHUB_SHA" | cmp - "$RUNNER_TEMP/isusu-postgres-runtime-manifest.txt"
-tar -xzf "$RUNNER_TEMP/isusu-postgres-api-runtime.tar.gz" -C "$d/api"
-tar -xzf "$RUNNER_TEMP/packaged-web-acceptance/isusu-web-runtime.tar.gz" -C "$d/web"
+# Exercise the exact production extraction implementation before starting the
+# actual packaged runtimes. CI checksums above are not publication authority.
+PYTHONPATH="$root/scripts/ops" python3 - "$RUNNER_TEMP" "$d" <<'PY'
+from pathlib import Path
+import sys
+from prepare_workspace_runtime import extract_runtime, API, WEB, API_REQUIRED
+source, destination = map(Path, sys.argv[1:])
+for archive, part, required in [(source / API, "api", API_REQUIRED),
+                                (source / "packaged-web-acceptance" / WEB, "web", ["server.js"])]:
+    with archive.open("rb") as f:
+        print(part, extract_runtime(f, destination / part, required), flush=True)
+PY
 grep -Eq 'provider[[:space:]]*=[[:space:]]*"postgresql"' "$d/api/node_modules/.prisma/client/schema.prisma"
 node --check "$d/api/dist/main.js"; node --check "$d/api/tenant-api-launch.mjs"; node --check "$d/web/server.js"
 pids=()
