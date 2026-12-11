@@ -57,7 +57,8 @@ for code in qa_one qa_two; do
   sudo tar --extract --gzip --file "$archive" --directory "$target" --no-same-owner --no-same-permissions
   # The package contains internal npm symlinks only. Never chmod through a link.
   sudo find "$target" -type d -exec chmod 0755 '{}' +
-  sudo find "$target" -type f -exec chmod a-s,go-w '{}' +
+  sudo find "$target" -type f -perm /111 -exec chmod 0755 '{}' +
+  sudo find "$target" -type f ! -perm /111 -exec chmod 0644 '{}' +
   sudo chmod 0750 "$target"
   sudo chown root:"isu-$code-$suffix" "$target"
  done
@@ -74,6 +75,9 @@ for code in qa_one qa_two; do
   other=qa_one; [[ $code != qa_one ]] || other=qa_two
   if sudo -u "$account" test -r "$credential/db-url" || sudo -u "$account" test -w "$release" || sudo -u "$account" test -x "/etc/isusupro-instances/$other"; then echo 'Fixture OS isolation failed'; exit 1; fi
  done
+ sudo -u "isu-$code-a" test -r "$release/api/dist/main.js"
+ sudo -u "isu-$code-w" test -r "$release/web/server.js"
+ if sudo -u "isu-$code-w" test -r "$release/api/dist/main.js" || sudo -u "isu-$code-a" test -r "$release/web/server.js"; then echo 'API/web runtime identity separation failed'; exit 1; fi
 done
 for code in qa_one qa_two; do
  other=qa_one; [[ $code != qa_one ]] || other=qa_two
