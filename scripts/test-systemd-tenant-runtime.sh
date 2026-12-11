@@ -129,6 +129,15 @@ for i in $(seq 1 30); do
 done
 $api_ready || { echo 'Systemd API fixture readiness failed'; exit 1; }
 echo 'Both dedicated systemd APIs ready'
+# Check that other runtime accounts cannot read the delivered systemd
+# credentials, in addition to the root-only original source files.
+for code in qa_one qa_two; do
+ other=qa_one; [[ $code != qa_one ]] || other=qa_two
+ delivered="/run/credentials/isusupro-$code-api.service"
+ for account in "isu-$code-w" "isu-$other-a" "isu-$other-w"; do
+  if sudo -u "$account" test -r "$delivered/db-url" || sudo -u "$account" test -r "$delivered/jwt-secret"; then echo 'Cross-service delivered credential access'; exit 1; fi
+ done
+done
 sudo systemctl start isusupro-qa_one-web.service isusupro-qa_two-web.service
 ready=false
 for i in $(seq 1 40); do
