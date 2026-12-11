@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {renderWorkspaceServices} from './workspace-systemd.mjs';
-import {apiLaunchEnvironment,packagedEngineName,readPrivateCredential} from './tenant-api-launch.mjs';
+import {apiLaunchEnvironment,packagedEngineName,readPrivateCredential,systemdCredentialMount} from './tenant-api-launch.mjs';
 import {mkdtempSync,writeFileSync,chmodSync,symlinkSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -39,8 +39,22 @@ test('credential reader refuses links, exposed permissions and unexpected filena
  try{
   const p=join(dir,'db-url');writeFileSync(p,'fixture-only\n',{mode:0o600});
   assert.equal(readPrivateCredential(dir,'db-url'),'fixture-only');
-  chmodSync(p,0o644);assert.throws(()=>readPrivateCredential(dir,'db-url'));
+  chmodSync(p,0o644);assert.throws(()=>readPrivateCredential(dir,'db-url'));chmodSync(p,0o440);assert.throws(()=>readPrivateCredential(dir,'db-url','sample_one'));
   chmodSync(p,0o600);symlinkSync(p,join(dir,'jwt-secret'));assert.throws(()=>readPrivateCredential(dir,'jwt-secret'));
   assert.throws(()=>readPrivateCredential(dir,'../db-url'));
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('ACL-backed credentials accepted only on the exact protected systemd mount',()=>{
+ const dir='/run/credentials/isusupro-sample_one-api.service',metadata={isDirectory:()=>true,uid:0,gid:0,mode:0o550};
+ const mount='123 1 0:48 / '+dir+' ro,nosuid,nodev,noexec,relatime - tmpfs tmpfs rw,size=1024k\n';
+ assert.equal(systemdCredentialMount(dir,'sample_one',metadata,mount),true);
+ for(const args of [
+  [dir,'sample_two',metadata,mount],['/tmp/credentials','sample_one',metadata,mount],
+  [dir,'sample_one',{...metadata,uid:1000},mount],[dir,'sample_one',{...metadata,mode:0o755},mount],
+  [dir,'sample_one',metadata,mount.replace('ro,nosuid','rw,nosuid')],
+  [dir,'sample_one',metadata,mount.replace('tmpfs tmpfs','ext4 /dev/sda')],
+  [dir,'sample_one',metadata,mount.replace('nodev,','')],
+  [dir,'sample_one',metadata,mount+mount]
+ ])assert.equal(systemdCredentialMount(...args),false);
 });
