@@ -210,6 +210,8 @@ jobs:
           path: ${{ runner.temp }}/packaged-web-acceptance
       - name: Accept packaged web and PostgreSQL API across two isolated institutions
         run: bash ../../scripts/test-packaged-tenant-runtime.sh
+      - name: Accept actual systemd-managed isolated institutional runtimes
+        run: bash ../../scripts/test-systemd-tenant-runtime.sh
       - uses: actions/upload-artifact@v4
         with:
           name: isusu-postgres-api-runtime
