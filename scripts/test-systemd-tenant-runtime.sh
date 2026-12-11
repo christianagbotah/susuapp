@@ -47,7 +47,24 @@ for archive, part, required in [(source / API, "api", API_REQUIRED),
 PY
 installed=()
 cleanup(){
+ local status=$?
+ if (( status != 0 )); then
+  echo 'Systemd synthetic fixture diagnostics (no production credentials)'
+  for unit in "${installed[@]}"; do
+   sudo systemctl show "$unit" --property=ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,MainPID,User,NRestarts || true
+   # Only disposable fixture service logs, with connection strings and tokens redacted.
+   sudo journalctl -u "$unit" --no-pager -n 60 -o cat | sed -E 's#postgres(ql)?://[^[:space:]"<>]+#[redacted database URL]#g;s#(Bearer |eyJ)[A-Za-z0-9._-]+#[redacted token]#g;s#ci-only-ephemeral-key-not-for-deployment-0000#[redacted fixture key]#g;s#ci-boundary-fixture-(one|two)#[redacted fixture password]#g' || true
+  done
+  for port in 29461 29462 29463 29464; do
+   ss -H -ltn "sport = :$port" || true
+   endpoint=/api/nest/health
+   if [[ $port == 29462 || $port == 29464 ]]; then endpoint=/api/v1/health; fi
+   printf 'Fixture port %s health status: ' "$port"
+   curl -sS --max-time 2 -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:$port$endpoint" || true
+  done
+ fi
  for unit in "${installed[@]}"; do sudo systemctl stop "$unit" >/dev/null 2>&1 || true; done
+ return "$status"
  # Files and users exist only on this disposable hosted runner; preserve
  # evidence until runner disposal. Never remove or alter any other unit.
 }
@@ -105,6 +122,13 @@ for unit in "${units[@]}"; do
 done
 sudo systemctl daemon-reload
 sudo systemctl start isusupro-qa_one-api.service isusupro-qa_two-api.service
+api_ready=false
+for i in $(seq 1 30); do
+ if curl -fsS --max-time 2 http://127.0.0.1:29462/api/v1/health >/dev/null 2>&1 && curl -fsS --max-time 2 http://127.0.0.1:29464/api/v1/health >/dev/null 2>&1; then api_ready=true; break; fi
+ sleep 1
+done
+$api_ready || { echo 'Systemd API fixture readiness failed'; exit 1; }
+echo 'Both dedicated systemd APIs ready'
 sudo systemctl start isusupro-qa_one-web.service isusupro-qa_two-web.service
 ready=false
 for i in $(seq 1 40); do
