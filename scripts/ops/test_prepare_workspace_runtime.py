@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+from verify_installed_workspace_runtime import verify_tree
 from prepare_workspace_runtime import extract_runtime, private_directory, private_file, prepare, API, WEB, MANIFEST, SUMS
 
 
@@ -40,6 +41,46 @@ class PrepareRuntimeTests(unittest.TestCase):
             self.assertEqual((root / "dist/main.js").read_bytes(), b"fixture")
             self.assertEqual((root / "dist/main.js").stat().st_mode & 0o7777, 0o755)
             self.assertEqual((root / "node_modules/.bin/tool").read_bytes(), b"tool")
+
+    def test_independent_installed_byte_verification(self):
+        entries = [("dist/main.js", "file", b"fixture"),
+                   ("node_modules/tool/cli.js", "file", b"tool"),
+                   ("node_modules/.bin/tool", "link", "../tool/cli.js")]
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            extract_runtime(make_archive(entries), root, ["dist/main.js"])
+            for directory, dirs, files in os.walk(root):
+                for name in dirs:
+                    p = Path(directory) / name
+                    if not p.is_symlink():
+                        p.chmod(0o755)
+            root.chmod(0o750)
+            def verify():
+                return verify_tree(make_archive(entries), root, ["dist/main.js"],
+                                   owner=os.geteuid(), group=os.getegid())
+            self.assertEqual(verify()["regularBytes"], 11)
+            file = root / "dist/main.js"
+            file.write_bytes(b"altered")
+            with self.assertRaises(ValueError):
+                verify()
+            file.write_bytes(b"fixture")
+            file.chmod(0o777)
+            with self.assertRaises(ValueError):
+                verify()
+            file.chmod(0o755)
+            extra = root / "extra"
+            extra.write_bytes(b"x")
+            with self.assertRaises(ValueError):
+                verify()
+            extra.unlink()
+            link = root / "node_modules/.bin/tool"
+            link.unlink()
+            link.symlink_to("/etc/passwd")
+            with self.assertRaises(ValueError):
+                verify()
+            link.unlink()
+            link.symlink_to("../tool/cli.js")
+            self.assertEqual(verify()["regularBytes"], 11)
 
     def test_reject_malicious_headers_before_any_write(self):
         cases = [
