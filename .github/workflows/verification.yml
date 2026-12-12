@@ -37,6 +37,8 @@ jobs:
         run: cp /tmp/isusu-ci.db "$RUNNER_TEMP/isusu-preview.db"
       - name: Domain regression
         run: |
+          node --test ../../scripts/refresh-ci-payout-fixture.test.cjs
+          node ../../scripts/refresh-ci-payout-fixture.cjs
           node dist/main.js > /tmp/isusu-ci.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/isusu-ci.log' EXIT
@@ -122,6 +124,7 @@ jobs:
         env:
           ISUSU_CI_POSTGRES_RACES: "1"
         run: |
+          node ../../scripts/refresh-ci-payout-fixture.cjs
           node dist/main.js > /tmp/isusu-pg-ci.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/isusu-pg-ci.log' EXIT
@@ -178,6 +181,8 @@ jobs:
           DATABASE_URL: postgresql://isusu_ci:isusu_ci_ephemeral@127.0.0.1:5432/isusu_ci_transfer?schema=public
           ISUSU_CI_POSTGRES_RACES: "1"
         run: |
+          # All original transferred rows were compared before this fixture-only preparation.
+          node ../../scripts/refresh-ci-payout-fixture.cjs
           node dist/main.js > /tmp/isusu-transfer-ci.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; cat /tmp/isusu-transfer-ci.log' EXIT
