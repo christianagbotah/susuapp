@@ -300,6 +300,7 @@ jobs:
         run: |
           node --test control-plane/src/subscription-integrations.test.mjs control-plane/src/subscription-credentials.test.mjs control-plane/src/subscription-pilot.test.mjs control-plane/src/subscription-hubtel-direct.test.mjs control-plane/src/subscription-direct-callback.test.mjs control-plane/src/pilot-nginx.test.mjs control-plane/src/subscription-online.test.mjs control-plane/src/subscriber-access.test.mjs control-plane/src/subscriber-portal.test.mjs control-plane/src/subscription-renewal.test.mjs control-plane/src/subscriber-checkout-worker.test.mjs
           bash -n control-plane/admin/run-subscription-pilot.sh
+          bash -n control-plane/admin/verify-control-plane-recovery.sh
           node --check control-plane/src/subscription-pilot-cli.mjs
           node --check control-plane/src/subscription-pilot-store.mjs
           node --check control-plane/src/subscription-online-cli.mjs
