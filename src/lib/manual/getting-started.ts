@@ -30,7 +30,7 @@ export const gettingStartedGroup: ManualGroup = {
       summary: 'Phone number + 6-digit PIN, biometric unlock, and what to do if you forget.',
       screenshot: '/manual/login.jpg',
       overview: [
-        'You sign in with the phone number registered to your account and a 6-digit PIN. On the login screen you can also pick one of the demo accounts to explore a portal before using your own credentials.',
+        'You sign in with the phone number registered to your account and a 6-digit PIN. On the public demo login screen you can pick a sample account to explore a portal. A dedicated institutional pilot requires privately enrolled credentials; it does not offer sample accounts.',
         'Customers and agents can enable biometric login (fingerprint or face) from their Settings page, so daily sign-in is one touch. Staff accounts sign in with the same phone + PIN and always land on their staff dashboard.',
       ],
       actions: [

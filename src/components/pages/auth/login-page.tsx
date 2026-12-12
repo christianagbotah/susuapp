@@ -13,7 +13,6 @@ import { InputOTP, InputOTPGroup, InputOTPSlot, InputOTPSeparator } from '@/comp
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { Switch } from '@/components/ui/switch';
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -166,7 +165,6 @@ export function LoginPage() {
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const setPortal = useNavigationStore((s) => s.setPortal);
@@ -506,19 +504,13 @@ export function LoginPage() {
                   </div>
                 </motion.div>
 
-                {/* Remember me + forgot PIN */}
-                <motion.div variants={formFieldVariants} className="mt-5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Switch id="remember-me" checked={rememberMe} onCheckedChange={setRememberMe} />
-                    <Label htmlFor="remember-me" className="cursor-pointer text-xs text-muted-foreground sm:text-sm">
-                      Remember me
-                    </Label>
-                  </div>
+                {/* Recovery is not implemented by this preview. Never claim a message was sent. */}
+                <motion.div variants={formFieldVariants} className="mt-5 flex justify-end">
                   <button
                     type="button"
                     className="text-xs font-medium text-emerald-600 transition-colors hover:text-emerald-700 hover:underline sm:text-sm dark:text-emerald-400"
-                    onClick={() => toast.info('PIN Reset', {
-                      description: 'A PIN reset link has been sent to your registered phone number.',
+                    onClick={() => toast.info('PIN recovery unavailable', {
+                      description: 'This preview cannot send a PIN reset message. Contact your institution administrator for help.',
                     })}
                   >
                     Forgot PIN?
