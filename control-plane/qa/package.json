@@ -5,6 +5,6 @@
   "name": "isusupro-control-plane-qa",
   "private": true,
   "scripts": {
-    "test": "node --max-old-space-size=256 test-migrations.mjs && node --max-old-space-size=256 test-managed-registration.mjs"
+    "test": "node --max-old-space-size=256 test-migrations.mjs && node --max-old-space-size=256 test-managed-registration.mjs && node --max-old-space-size=256 test-registration-transaction.mjs"
   }
 }
