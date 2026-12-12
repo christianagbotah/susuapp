@@ -6,3 +6,9 @@ export function deploymentView(env: { NODE_ENV?: string; ISUSU_PREVIEW_MODE?: st
   if (env.ISUSU_INSTANCE_CODE === undefined) return 'demo';
   return /^[a-z][a-z0-9_]{2,22}$/.test(env.ISUSU_INSTANCE_CODE) ? 'institution' : 'unavailable';
 }
+
+/** The dedicated pilot permits reads and only session lifecycle mutations. */
+export function allowsInstitutionRequest(method:string,path:readonly string[]):boolean {
+  if(method==='GET'||method==='HEAD')return true;
+  return method==='POST'&&path.length===2&&path[0]==='auth'&&(path[1]==='login'||path[1]==='logout');
+}
