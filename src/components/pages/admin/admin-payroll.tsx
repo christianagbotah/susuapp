@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import { DocumentActions } from '@/components/shared/document-actions';
 import {Tier3Registry} from '@/components/pages/shared/tier3-registry';
 import {Tier3Estimate} from '@/components/pages/shared/tier3-estimate';
@@ -308,7 +309,7 @@ export function AdminPayroll() {
                         <TableHead className="text-right">SSNIT</TableHead>
                         <TableHead className="text-right">PAYE</TableHead>
                         <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="w-px whitespace-nowrap px-2 text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -326,35 +327,8 @@ export function AdminPayroll() {
                               {run.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => handleViewPayslips(run)}
-                              >
-                                <Eye className="mr-1 h-3 w-3" /> Payslips
-                              </Button>
-                              {(run.status === 'draft' || run.status === 'processing') && (
-                                <Button
-                                  size="sm"
-                                  className="h-7 px-2 text-xs bg-blue-600 hover:bg-blue-700 text-white"
-                                  onClick={() => setApproveDialog(run)}
-                                >
-                                  <CheckCircle className="mr-1 h-3 w-3" /> Approve
-                                </Button>
-                              )}
-                              {run.status === 'approved' && (
-                                <Button
-                                  size="sm"
-                                  className="h-7 px-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                                  onClick={() => setPayDialog(run)}
-                                >
-                                  <CreditCard className="mr-1 h-3 w-3" /> Pay
-                                </Button>
-                              )}
-                            </div>
+                          <TableCell className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={run.period}><RowAction onSelect={() => handleViewPayslips(run)}><Eye/> Payslips</RowAction>{(run.status === 'draft' || run.status === 'processing') && <RowAction onSelect={() => setApproveDialog(run)}><CheckCircle/> Approve</RowAction>}{run.status === 'approved' && <RowAction onSelect={() => setPayDialog(run)}><CreditCard/> Pay</RowAction>}</RowActions>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -635,7 +609,7 @@ export function AdminPayroll() {
                         <TableHead className="text-right">Deductions</TableHead>
                         <TableHead className="text-right">Net Pay</TableHead>
                         <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Action</TableHead>
+                        <TableHead className="w-px whitespace-nowrap px-2 text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -669,10 +643,8 @@ export function AdminPayroll() {
                               {ps.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-right">
-                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setSelectedPayslip(ps)}>
-                              <Eye className="h-3.5 w-3.5" />
-                            </Button>
+                          <TableCell className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={ps.employeeName}><RowAction onSelect={() => setSelectedPayslip(ps)}><Eye/> View details</RowAction></RowActions>
                           </TableCell>
                         </TableRow>
                       ))}

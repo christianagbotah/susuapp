@@ -1,4 +1,5 @@
 'use client';
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
 import {SusuCycleReview} from '../accountant/susu-cycle-review';
 
@@ -188,7 +189,7 @@ export function AdminSusuGroups() {
                     <th className="px-4 py-3 text-left font-medium">Round</th>
                     <th className="px-4 py-3 text-left font-medium">Status</th>
                     <th className="px-4 py-3 text-left font-medium">Treasurer</th>
-                    <th className="px-4 py-3 text-left font-medium">Actions</th>
+                    <th className="w-px whitespace-nowrap px-2 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -225,16 +226,9 @@ export function AdminSusuGroups() {
                         <Badge variant="secondary" className={`text-xs ${getStatusColor(group.status)}`}>{group.status}</Badge>
                       </td>
                       <td className="px-4 py-3 text-muted-foreground text-xs">{group.treasurerName}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-1">
-                          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openDetails(group)}>
-                            <Eye className="mr-1 h-3 w-3" /> Details
-                          </Button>
-                          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => openMembers(group)}>
-                            <Users className="mr-1 h-3 w-3" /> Members
-                          </Button>
-                        </div>
-                      </td>
+                      <td className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={group.name}><RowAction onSelect={() => openDetails(group)}><Eye/> Details</RowAction><RowAction onSelect={() => openMembers(group)}><Users/> Members</RowAction></RowActions>
+                          </td>
                     </tr>
                   ))}
                 </tbody>

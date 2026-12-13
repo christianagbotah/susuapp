@@ -96,7 +96,8 @@ const roles = [
     const dialog=async(title,expected)=>{
       const modal=page.getByRole('dialog').filter({has:page.getByText(title,{exact:true})}); await modal.waitFor(); if(expected)await modal.getByText(expected,{exact:false}).filter({visible:true}).first().waitFor(); await page.waitForTimeout(250);
       const b=await modal.boundingBox(); const m=await modal.evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth}));
-      if(!b||b.x<7||b.x+b.width>width-7||Math.abs(b.x+b.width/2-width/2)>2||b.y<0||b.y+b.height>801||m.scroll>m.client+1) failures.push(`${width} ${title} ${JSON.stringify({b,m})}`);
+      const viewport=page.viewportSize();
+      if(!b||b.x<7||b.x+b.width>viewport.width-7||Math.abs(b.x+b.width/2-viewport.width/2)>2||b.y<0||b.y+b.height>viewport.height+1||m.scroll>m.client+1) failures.push(`${viewport.width} ${title} ${JSON.stringify({b,m})}`);
 
       const body=modal.locator('[data-slot="dialog-body"]').first();
       const header=modal.locator('[data-slot="dialog-header"]').first();
@@ -155,6 +156,27 @@ const roles = [
       await desktop.getByRole('button',{name:'Dashboard',exact:true}).click();
       assert.equal(await desktopScroll.evaluate(el=>el.scrollTop),0,'Desktop same-page menu click must reset scroll');
       await desktopScroll.evaluate(el=>el.querySelector('[data-navigation-scroll-fixture]')?.remove());
+      // Actual desktop Susu table: one compact trigger per row, both original
+      // actions remain accessible, including when the table scrolls sideways.
+      await desktop.getByRole('button',{name:'Susu',exact:true}).click();
+      const row=root.locator('table tbody tr').filter({has:page.locator('[data-row-actions]')}).filter({visible:true}).first();
+      await row.waitFor();
+      const trigger=row.locator('[data-row-actions]');
+      assert.equal(await trigger.count(),1);
+      assert.ok((await trigger.boundingBox()).width<=44,'Action button must stay compact');
+      await trigger.scrollIntoViewIfNeeded();
+      await trigger.focus();await page.keyboard.press('Enter');
+      await page.getByRole('menuitem',{name:'Details',exact:true}).waitFor();
+      await page.getByRole('menuitem',{name:'Members',exact:true}).waitFor();
+      assert.equal(await page.getByRole('dialog').count(),0,'Opening menu must not activate a row');
+      await page.getByRole('menuitem',{name:'Details',exact:true}).click();
+      await dialog('Group Details');
+      await trigger.click();await page.getByRole('menuitem',{name:'Members',exact:true}).click();
+      await dialog('Group Members');
+      await trigger.click();await page.keyboard.press('Escape');
+      await page.getByRole('menu').waitFor({state:'hidden'});
+      assert.equal(await page.getByRole('dialog').count(),0);
+      await desktop.getByRole('button',{name:'Dashboard',exact:true}).click();
       await page.setViewportSize({width,height:800});
     }
 

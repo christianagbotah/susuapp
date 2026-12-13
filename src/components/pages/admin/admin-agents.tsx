@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import { useState } from 'react';
 import { useAdminStore } from '@/store/app-store';
 import { formatGHS, formatDate, formatDateTime, getStatusColor, getInitials, formatCompactNumber } from '@/lib/formatters';
@@ -196,7 +197,7 @@ export function AdminAgents() {
                     <th className="px-4 py-3 text-left font-medium">Collections</th>
                     <th className="px-4 py-3 text-left font-medium">Rating</th>
                     <th className="px-4 py-3 text-left font-medium">Last Active</th>
-                    <th className="px-4 py-3 text-left font-medium">Actions</th>
+                    <th className="w-px whitespace-nowrap px-2 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -221,19 +222,9 @@ export function AdminAgents() {
                       <td className="px-4 py-3 font-medium">{formatGHS(agent.totalCollections)}</td>
                       <td className="px-4 py-3"><StarRating rating={agent.rating} /></td>
                       <td className="px-4 py-3 text-muted-foreground text-xs">{formatDate(agent.lastActive)}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-1">
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setSelectedAgent(agent)}>
-                            <Eye className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleToggleSuspend(agent)}>
-                            {suspendedAgents.has(agent.id)
-                              ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                              : <Ban className="h-3.5 w-3.5 text-orange-500" />
-                            }
-                          </Button>
-                        </div>
-                      </td>
+                      <td className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={agent.name}><RowAction onSelect={() => setSelectedAgent(agent)}><Eye/> View profile</RowAction><RowAction onSelect={() => handleToggleSuspend(agent)}>{suspendedAgents.has(agent.id)? <><CheckCircle2/> Reinstate</>:<><Ban/> Suspend</>}</RowAction></RowActions>
+                          </td>
                     </tr>
                   ))}
                 </tbody>

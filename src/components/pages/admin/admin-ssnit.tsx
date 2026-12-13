@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import { DocumentActions } from '@/components/shared/document-actions';
 import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
@@ -267,7 +268,7 @@ export function AdminSSNIT() {
                         <TableHead className="text-right">Grand Total</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead>Reference</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="w-px whitespace-nowrap px-2 text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -293,17 +294,8 @@ export function AdminSSNIT() {
                             </Badge>
                           </TableCell>
                           <TableCell className="font-mono text-xs text-muted-foreground">{filing.reference}</TableCell>
-                          <TableCell className="text-right">
-                            {filing.status === 'paid' && filing.ssnitReceiptNumber && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 px-2 text-xs"
-                                onClick={(e) => { e.stopPropagation(); setReceiptFiling(filing); }}
-                              >
-                                <Receipt className="mr-1 h-3 w-3" /> View sample record
-                              </Button>
-                            )}
+                          <TableCell className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={filing.period}><RowAction onSelect={() => setDetailFiling(filing)}>View details</RowAction>{filing.status === 'paid' && filing.ssnitReceiptNumber && <RowAction onSelect={() => setReceiptFiling(filing)}><Receipt/> View sample record</RowAction>}</RowActions>
                           </TableCell>
                         </TableRow>
                       ))}

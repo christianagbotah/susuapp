@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import { useState, useMemo } from 'react';
 import { useKYCStore } from '@/store/app-store';
 import { formatDate, formatDateTime, getInitials } from '@/lib/formatters';
@@ -216,7 +217,7 @@ export function AdminKYCVerification() {
             <th className="px-4 py-3 text-left font-medium">Recommendation</th>
             <th className="px-4 py-3 text-left font-medium">Status</th>
             <th className="px-4 py-3 text-left font-medium">Date</th>
-            <th className="px-4 py-3 text-left font-medium">Actions</th>
+            <th className="w-px whitespace-nowrap px-2 text-right">Action</th>
           </tr>
         </thead>
         <tbody>
@@ -276,37 +277,9 @@ export function AdminKYCVerification() {
                 {formatDate(record.submittedAt)}
               </td>
               {/* Actions */}
-              <td className="px-4 py-3">
-                <div className="flex gap-1">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-7 w-7"
-                    onClick={() => setDetailRecord(record)}
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                  </Button>
-                  {(record.status === 'pending_review' || record.status === 'in_review') && (
-                    <>
-                      <Button
-                        size="sm"
-                        className="h-7 px-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                        onClick={() => handleApprove(record)}
-                      >
-                        <CheckCircle className="mr-1 h-3 w-3" /> Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        className="h-7 px-2 text-xs"
-                        onClick={() => openRejectDialog(record)}
-                      >
-                        <XCircleIcon className="mr-1 h-3 w-3" /> Reject
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </td>
+              <td className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions><RowAction onSelect={() => setDetailRecord(record)}><Eye/> Details</RowAction>{(record.status === 'pending_review' || record.status === 'in_review') && <><RowAction onSelect={() => handleApprove(record)}><CheckCircle/> Approve</RowAction><RowAction variant="destructive" onSelect={() => openRejectDialog(record)}><XCircleIcon/> Reject</RowAction></>}</RowActions>
+                          </td>
             </tr>
           ))}
         </tbody>
