@@ -85,7 +85,24 @@ jobs:
       - run: xcodebuild -version
       - run: npm ci && npm run typecheck && npm test
       - run: npx expo prebuild --platform ios --no-install
-      - run: cd ios && pod install
+      - name: Install iOS dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ios
+          log="$RUNNER_TEMP/isusu-ios-pods.log"
+          # Retry only the observed official CocoaPods CDN initialization error.
+          # Never switch sources, change versions, or suppress a failed install.
+          for attempt in 1 2 3; do
+            if pod install 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if ! grep -Fq 'Unable to add a source with url `https://cdn.cocoapods.org/` named `trunk`.' "$log" || [[ "$attempt" == 3 ]]; then
+              exit 1
+            fi
+            sleep "$((attempt * 15))"
+          done
+          exit 1
       - name: Archive unsigned QA application
         shell: bash
         run: |
