@@ -1,5 +1,6 @@
 import { ensureBackend, isBackendUp } from '@/lib/backend-manager';
 import { backendBase, backendTarget } from '@/lib/backend-routing';
+import { deploymentView, allowsInstitutionRequest } from '@/lib/deployment-view';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +10,9 @@ type Ctx = { params: Promise<{ path: string[] }> };
 
 async function proxy(request: Request, ctx: Ctx): Promise<Response> {
   const { path } = await ctx.params;
+  // Defense in depth: dedicated pilot restrictions also apply on loopback,
+  // independent of the public Nginx configuration.
+  if (deploymentView(process.env)==='institution' && !allowsInstitutionRequest(request.method,path)) return Response.json({message:'Financial and other mutations are not enabled for this institutional pilot'},{status:405,headers:{'Cache-Control':'no-store'}});
   const url = new URL(request.url);
   let base:string,target:string;
   try { base=backendBase(); } catch { return Response.json({message:'Backend configuration unavailable'},{status:503}); }
