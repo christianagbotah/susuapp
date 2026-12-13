@@ -51,6 +51,46 @@ def login(phone, pin='123456'):
     return status, body
 
 
+# Every advertised demo identity must be backed by the actual synthetic seed.
+# These assertions run against the disposable CI server, never a public tenant.
+if os.environ.get('CI') == 'true' and os.environ.get('GITHUB_ACTIONS') == 'true':
+    import pathlib
+    import re
+    root = pathlib.Path(__file__).resolve().parents[1]
+    login_source = (root / 'src/components/pages/auth/login-page.tsx').read_text()
+    seed_source = (root / 'mini-services/isusu-api/src/data/seed-db.ts').read_text()
+    advertised = re.findall(
+        r"\{ id: '[^']+', name: '([^']+)', role: '[^']+', portal: '([^']+)', phone: '(\d{10})', icon: \w+, live: true \}",
+        login_source,
+    )
+    seed = re.findall(
+        r"\{ id: 'usr-\d+', name: '([^']+)', email: '[^']+', phone: '(\d{10})', role: '([^']+)'",
+        seed_source,
+    )
+    expected = {(name, role, phone) for name, phone, role in seed}
+    actual = {(name, portal.replace('-', '_'), phone) for name, portal, phone in advertised}
+    if len(advertised) != 11 or len(actual) != 11 or actual != expected:
+        raise SystemExit('Advertised demo identities differ from the canonical seed')
+    if "const DEMO_PIN = '123456';" not in login_source or "const DEMO_PIN = '123456';" not in seed_source:
+        raise SystemExit('Demo fixture PIN contract changed')
+    for name, portal, phone in advertised:
+        status, result = login(phone)
+        token = result.get('accessToken') if isinstance(result, dict) else None
+        if status != 200 or not token:
+            raise SystemExit(f'Advertised demo login failed: {portal}')
+        try:
+            s, profile = call('GET', '/auth/me', token)
+            check('DEMO-ACCOUNT-' + name, s == 200 and profile.get('name') == name
+                  and profile.get('role') == portal.replace('-', '_')
+                  and result.get('user', {}).get('id') == profile.get('id'))
+        finally:
+            s, logout = call('POST', '/auth/logout', token, {})
+            check('DEMO-LOGOUT-' + name, s == 200 and logout.get('revoked') is True)
+            s, _ = call('GET', '/auth/me', token)
+            check('DEMO-REVOKED-' + name, s == 401)
+    if failed:
+        raise SystemExit('Demo roster acceptance failed')
+
 # 1 AUTH
 s, ama = login('0241234567')
 check('1 CUSTOMER-LOGIN', s == 200 and ama.get('accessToken') and ama['user']['role'] == 'customer', f"{ama['user']['name']}")
