@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import { useState } from 'react';
 import { useAdminStore } from '@/store/app-store';
 import { formatDate, formatDateTime, getStatusColor } from '@/lib/formatters';
@@ -192,7 +193,7 @@ export function AdminCompliance() {
                     <th className="px-4 py-3 text-left font-medium">Status</th>
                     <th className="px-4 py-3 text-left font-medium">Date</th>
                     <th className="px-4 py-3 text-left font-medium">Assigned To</th>
-                    <th className="px-4 py-3 text-left font-medium">Actions</th>
+                    <th className="w-px whitespace-nowrap px-2 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -217,21 +218,9 @@ export function AdminCompliance() {
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{formatDate(report.date)}</td>
                       <td className="px-4 py-3 text-muted-foreground">{report.assignedTo || '—'}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-1">
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setSelectedReport(report)}>
-                            <Eye className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setUpdateReport(report); setUpdateStatus(report.status); setUpdateNotes(''); }}>
-                            <RefreshCw className="h-3.5 w-3.5" />
-                          </Button>
-                          {!report.assignedTo && (
-                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleAssign(report)}>
-                              <UserCheck className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                        </div>
-                      </td>
+                      <td className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={report.title}><RowAction onSelect={() => setSelectedReport(report)}><Eye/> Details</RowAction><RowAction onSelect={() => { setUpdateReport(report); setUpdateStatus(report.status); setUpdateNotes(''); }}><RefreshCw/> Update</RowAction>{!report.assignedTo && <RowAction onSelect={() => handleAssign(report)}><UserCheck/> Assign</RowAction>}</RowActions>
+                          </td>
                     </tr>
                   ))}
                 </tbody>

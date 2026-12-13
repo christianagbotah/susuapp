@@ -1,4 +1,5 @@
 'use client';
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import {PayrollRunReview} from '@/components/pages/shared/payroll-run-review';
 
 import { useState, useMemo } from 'react';
@@ -320,7 +321,7 @@ export function AdminTax() {
                         <TableHead>Filing Date</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead>Reference</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="w-px whitespace-nowrap px-2 text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -341,24 +342,8 @@ export function AdminTax() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-muted-foreground text-xs font-mono">{filing.reference}</TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-1">
-                              {filing.status === 'draft' && (
-                                <Button size="sm" variant="outline" className="h-7 text-xs min-h-[32px]" onClick={() => handleFile(filing.id)}>
-                                  <Send className="mr-1 h-3 w-3" /> File
-                                </Button>
-                              )}
-                              {filing.status === 'paid' && (
-                                <Button size="sm" variant="ghost" className="h-7 text-xs min-h-[32px]" onClick={() => setSelectedFiling(filing)}>
-                                  <Eye className="mr-1 h-3 w-3" /> Receipt
-                                </Button>
-                              )}
-                              {filing.status !== 'draft' && filing.status !== 'paid' && (
-                                <Button size="sm" variant="ghost" className="h-7 text-xs min-h-[32px]" onClick={() => setSelectedFiling(filing)}>
-                                  <Eye className="mr-1 h-3 w-3" /> View
-                                </Button>
-                              )}
-                            </div>
+                          <TableCell className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={filing.period}>{filing.status === 'draft' && <RowAction onSelect={() => handleFile(filing.id)}><Send/> File</RowAction>}{filing.status === 'paid' && <RowAction onSelect={() => setSelectedFiling(filing)}><Eye/> Receipt</RowAction>}{filing.status !== 'draft' && filing.status !== 'paid' && <RowAction onSelect={() => setSelectedFiling(filing)}><Eye/> View</RowAction>}</RowActions>
                           </TableCell>
                         </TableRow>
                       ))}

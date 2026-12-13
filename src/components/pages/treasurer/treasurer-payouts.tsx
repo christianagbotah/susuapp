@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import { DocumentActions } from '@/components/shared/document-actions';
 import {SusuPayoutReview} from '@/components/pages/shared/susu-payout-review';
 
@@ -217,7 +218,7 @@ export function TreasurerPayouts() {
                     <TableHead className="text-xs hidden lg:table-cell">Method</TableHead>
                     <TableHead className="text-xs hidden lg:table-cell">MoMo Number</TableHead>
                     <TableHead className="text-xs">Status</TableHead>
-                    <TableHead className="text-xs">Actions</TableHead>
+                    <TableHead className="w-px whitespace-nowrap px-2 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -250,35 +251,9 @@ export function TreasurerPayouts() {
                             {payout.status}
                           </Badge>
                         </TableCell>
-                        <TableCell>
-                          {payout.status === 'pending' && (
-                            <Button
-                              size="sm"
-                              className="h-7 min-h-[44px] px-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white touch-manipulation"
-                              onClick={() => setProcessDialogId(payout.id)}
-                            >
-                              <CircleDollarSign className="mr-1 h-3 w-3" />
-                              Process
-                            </Button>
-                          )}
-                          {payout.status === 'completed' && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 min-h-[44px] px-2 text-xs touch-manipulation"
-                              onClick={() => setReceiptDialogId(payout.id)}
-                            >
-                              <FileText className="mr-1 h-3 w-3" />
-                              Receipt
-                            </Button>
-                          )}
-                          {payout.status === 'processing' && (
-                            <Badge className="text-[10px] bg-amber-100 text-amber-800">
-                              <Clock className="mr-1 h-3 w-3" />
-                              Processing...
-                            </Badge>
-                          )}
-                        </TableCell>
+                        <TableCell className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={payout.memberName}>{payout.status === 'pending' && <RowAction onSelect={() => setProcessDialogId(payout.id)}><CircleDollarSign/> Process</RowAction>}{payout.status === 'completed' && <RowAction onSelect={() => setReceiptDialogId(payout.id)}><FileText/> Receipt</RowAction>}{payout.status !== 'pending' && payout.status !== 'completed' && <RowAction disabled>{payout.status === 'processing' ? 'Processing…' : 'No available actions'}</RowAction>}</RowActions>
+                          </TableCell>
                       </TableRow>
                     ))
                   )}

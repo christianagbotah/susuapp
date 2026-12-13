@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { apiFetch,getApiToken } from '@/lib/api-client';
 import {RepaymentReceiptCopy} from './repayment-receipt-copy';
@@ -668,7 +669,7 @@ export function CustomerLoans() {
                             <TableHead className="hidden text-xs font-semibold text-slate-500 md:table-cell">Monthly Payment</TableHead>
                             <TableHead className="text-xs font-semibold text-slate-500">Status</TableHead>
                             <TableHead className="hidden text-xs font-semibold text-slate-500 lg:table-cell">Remaining</TableHead>
-                            <TableHead className="text-xs font-semibold text-slate-500">Actions</TableHead>
+                            <TableHead className="w-px whitespace-nowrap px-2 text-right">Action</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -722,24 +723,9 @@ export function CustomerLoans() {
                                   <TableCell className="hidden py-3.5 text-sm text-slate-600 lg:table-cell">
                                     {formatGHS(loan.remainingBalance)}
                                   </TableCell>
-                                  <TableCell className="py-3.5">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="h-7 gap-1 px-2 text-xs text-slate-500 hover:text-slate-700"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        toggleExpand(loan.id);
-                                      }}
-                                    >
-                                      Details
-                                      <ChevronRight
-                                        className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                                          isExpanded ? 'rotate-90' : ''
-                                        }`}
-                                      />
-                                    </Button>
-                                  </TableCell>
+                                  <TableCell className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions><RowAction onSelect={() => toggleExpand(loan.id)}>{isExpanded ? 'Hide details' : 'Details'}</RowAction></RowActions>
+                          </TableCell>
                                 </motion.tr>
 
                                 {/* Expanded Detail Row */}

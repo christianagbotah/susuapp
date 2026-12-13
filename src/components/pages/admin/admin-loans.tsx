@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import {ExternalPayoutReviewPanel} from '@/components/pages/shared/external-payout-review-panel';
 import { useState, useMemo } from 'react';
 import { useAdminStore } from '@/store/app-store';
@@ -506,7 +507,7 @@ export function AdminLoans() {
                     <th className="px-4 py-3 text-left font-medium">Status</th>
                     <th className="px-4 py-3 text-left font-medium">Credit Score</th>
                     <th className="px-4 py-3 text-left font-medium">Date</th>
-                    <th className="px-4 py-3 text-left font-medium">Actions</th>
+                    <th className="w-px whitespace-nowrap px-2 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -548,35 +549,9 @@ export function AdminLoans() {
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{loan.startDate ? formatDate(loan.startDate) : '—'}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-1" onClick={e => e.stopPropagation()}>
-                          {(loan.status === 'pending' || loan.status === 'under_review') && (
-                            <>
-                              <Button size="sm" className="h-7 px-2 text-xs bg-violet-600 hover:bg-violet-700 text-white"
-                                onClick={() => runAiAssessment(loan)}>
-                                <Sparkles className="mr-1 h-3 w-3" /> AI Check
-                              </Button>
-                              <Button size="sm" className="h-7 px-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                                onClick={() => setDetailLoan(loan)}>
-                                <CheckCircle className="mr-1 h-3 w-3" /> Approve
-                              </Button>
-                              <Button size="sm" variant="destructive" className="h-7 px-2 text-xs"
-                                onClick={() => setRejectDialog(loan)}>
-                                <XCircle className="mr-1 h-3 w-3" /> Reject
-                              </Button>
-                            </>
-                          )}
-                          {loan.status === 'approved' && (
-                            <Button size="sm" className="h-7 px-2 text-xs bg-blue-600 hover:bg-blue-700 text-white"
-                              onClick={() => { setDisburseReceipt(null); setDisburseError(''); setDisburseDialog(loan); }}>
-                              <Send className="mr-1 h-3 w-3" /> Disburse
-                            </Button>
-                          )}
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setDetailLoan(loan)}>
-                            <Eye className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </td>
+                      <td className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions><RowAction onSelect={() => setDetailLoan(loan)}><Eye/> Details</RowAction>{(loan.status === 'pending' || loan.status === 'under_review') && <><RowAction onSelect={() => runAiAssessment(loan)}><Sparkles/> AI Check</RowAction><RowAction onSelect={() => setDetailLoan(loan)}><CheckCircle/> Approve</RowAction><RowAction variant="destructive" onSelect={() => setRejectDialog(loan)}><XCircle/> Reject</RowAction></>}{loan.status === 'approved' && <RowAction onSelect={() => { setDisburseReceipt(null); setDisburseError(''); setDisburseDialog(loan); }}><Send/> Disburse</RowAction>}</RowActions>
+                          </td>
                     </tr>
                   ))}
                 </tbody>

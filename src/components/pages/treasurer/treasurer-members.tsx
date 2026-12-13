@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import { useState, useMemo } from 'react';
 import { useTreasurerStore } from '@/store/app-store';
 import { formatGHS, formatDate, getStatusColor, getInitials } from '@/lib/formatters';
@@ -263,7 +264,7 @@ export function TreasurerMembers() {
                     <TableHead className="text-xs hidden lg:table-cell">Total Contributed</TableHead>
                     <TableHead className="text-xs hidden lg:table-cell">Last Contribution</TableHead>
                     <TableHead className="text-xs">Status</TableHead>
-                    <TableHead className="text-xs">Actions</TableHead>
+                    <TableHead className="w-px whitespace-nowrap px-2 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -315,34 +316,9 @@ export function TreasurerMembers() {
                             {member.status === 'new' ? 'New' : member.status}
                           </Badge>
                         </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 min-h-[44px] px-2 text-xs touch-manipulation"
-                              onClick={() => setProfileDialogId(member.id)}
-                            >
-                              <Eye className="h-3 w-3" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 min-h-[44px] px-2 text-xs touch-manipulation"
-                              onClick={() => handleSendReminder(member.name)}
-                            >
-                              <Bell className="h-3 w-3" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 min-h-[44px] px-2 text-xs touch-manipulation"
-                              onClick={() => setHistoryDialogId(member.id)}
-                            >
-                              <History className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        </TableCell>
+                        <TableCell className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={member.name}><RowAction onSelect={() => setProfileDialogId(member.id)}><Eye/> View profile</RowAction><RowAction onSelect={() => handleSendReminder(member.name)}><Bell/> Send reminder</RowAction><RowAction onSelect={() => setHistoryDialogId(member.id)}><History/> Contribution history</RowAction></RowActions>
+                          </TableCell>
                       </TableRow>
                     ))
                   )}

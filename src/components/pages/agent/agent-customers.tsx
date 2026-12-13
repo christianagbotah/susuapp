@@ -1,5 +1,6 @@
 'use client';
 
+import { RowActions, RowAction } from '@/components/ui/row-actions';
 import { useState, useCallback } from 'react';
 import { useAgentStore } from '@/store/app-store';
 import { formatGHS, formatDate, formatDateTime, getStatusColor, getInitials } from '@/lib/formatters';
@@ -217,7 +218,7 @@ export function AgentCustomers() {
                   <TableHead>Location</TableHead>
                   <TableHead>Sample KYC level</TableHead>
                   <TableHead>Member Since</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="w-px whitespace-nowrap px-2 text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -248,41 +249,9 @@ export function AgentCustomers() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground">{formatDate(customer.memberSince)}</TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setSelectedCustomer(customer)}
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          {needsKycVerification(customer) && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20"
-                              onClick={() => handleOpenKycVerify(customer)}
-                            >
-                              <Shield className="h-4 w-4" />
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleCall(customer)}
-                          >
-                            <Phone className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleSendReminder(customer)}
-                          >
-                            <Bell className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
+                      <TableCell className="w-px whitespace-nowrap px-2 text-right">
+                            <RowActions label={customer.name}><RowAction onSelect={() => setSelectedCustomer(customer)}><Eye/> View profile</RowAction>{needsKycVerification(customer) && <RowAction onSelect={() => handleOpenKycVerify(customer)}><Shield/> Verify KYC</RowAction>}<RowAction onSelect={() => handleCall(customer)}><Phone/> Call</RowAction><RowAction onSelect={() => handleSendReminder(customer)}><Bell/> Send reminder</RowAction></RowActions>
+                          </TableCell>
                     </TableRow>
                   ))
                 )}
