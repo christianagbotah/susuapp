@@ -73,7 +73,9 @@ jobs:
           if-no-files-found: error
   postgres-domain:
     needs: [domain, web]
-    runs-on: ubuntu-latest
+    # PostgreSQL 16 client packages are part of the Ubuntu 24.04 distribution.
+    # Avoid runner-image drift to a newer Ubuntu default PostgreSQL major.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
