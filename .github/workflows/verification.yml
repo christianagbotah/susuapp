@@ -220,7 +220,14 @@ jobs:
       - name: Accept dedicated read-only backup role and complete synthetic restore
         env:
           ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
-        run: bash ../../scripts/test-pilot-backup-ci.sh
+        run: |
+          if ! test -x /usr/lib/postgresql/16/bin/pg_dump || ! test -x /usr/lib/postgresql/16/bin/pg_restore; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
+          fi
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
+          bash ../../scripts/test-pilot-backup-ci.sh
       - uses: actions/upload-artifact@v4
         with:
           name: isusu-postgres-api-runtime

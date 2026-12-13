@@ -46,13 +46,13 @@ mapfile -t backups < <(sudo find "$store" -mindepth 2 -maxdepth 2 -name BACKUP-V
 [[ ${#backups[@]} == 1 ]]
 out=${backups[0]}
 sudo test -s "$out/database.dump"
+sudo python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["postgresMajor"] == 16' "$out/BACKUP-VERIFIED.json"
 sudo bash -c 'cd "$1" && sha256sum -c SHA256SUMS' bash "$out"
 psql_ci isusu_ci -c "CREATE DATABASE $restored TEMPLATE template0;"
 psql_ci isusu_ci -c "REVOKE ALL ON DATABASE $restored FROM PUBLIC;"
-# Use the same host client version that produced/decoded the archive.
-# The PostgreSQL 16 container client cannot read a newer host archive format.
-# Authentication here is exclusively the existing disposable CI superuser.
-sudo cat "$out/database.dump" | env -i PATH=/usr/bin:/bin PGPASSWORD=isusu_ci_ephemeral PGCONNECT_TIMEOUT=5 /usr/bin/pg_restore -w -h 127.0.0.1 -p 5432 -U isusu_ci -d "$restored" --exit-on-error --single-transaction --no-owner --no-privileges
+# The actual backup runner now requires the same major as the server.
+# Restore using the matching PostgreSQL 16 container client.
+sudo cat "$out/database.dump" | docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" pg_restore -U isusu_ci -d "$restored" --exit-on-error --single-transaction --no-owner --no-privileges
 python3 "$root/scripts/verify-postgres-ci-restore.py" --pilot-backup
 # A read grant missing or a mutation grant introduced must fail closed.
 psql_ci "$db" -c "REVOKE SELECT ON public._prisma_migrations FROM $role;"
