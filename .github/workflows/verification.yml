@@ -73,7 +73,9 @@ jobs:
           if-no-files-found: error
   postgres-domain:
     needs: [domain, web]
-    runs-on: ubuntu-latest
+    # PostgreSQL 16 client packages are part of the Ubuntu 24.04 distribution.
+    # Avoid runner-image drift to a newer Ubuntu default PostgreSQL major.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -217,6 +219,17 @@ jobs:
         run: bash ../../scripts/test-packaged-tenant-runtime.sh
       - name: Accept actual systemd-managed isolated institutional runtimes
         run: bash ../../scripts/test-systemd-tenant-runtime.sh
+      - name: Accept dedicated read-only backup role and complete synthetic restore
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          if ! test -x /usr/lib/postgresql/16/bin/pg_dump || ! test -x /usr/lib/postgresql/16/bin/pg_restore; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
+          fi
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/pg_restore --version
+          bash ../../scripts/test-pilot-backup-ci.sh
       - uses: actions/upload-artifact@v4
         with:
           name: isusu-postgres-api-runtime
@@ -311,6 +324,7 @@ jobs:
           node --test control-plane/src/subscription-integrations.test.mjs control-plane/src/subscription-credentials.test.mjs control-plane/src/subscription-pilot.test.mjs control-plane/src/subscription-hubtel-direct.test.mjs control-plane/src/subscription-direct-callback.test.mjs control-plane/src/pilot-nginx.test.mjs control-plane/src/subscription-online.test.mjs control-plane/src/subscriber-access.test.mjs control-plane/src/subscriber-portal.test.mjs control-plane/src/subscription-renewal.test.mjs control-plane/src/subscriber-checkout-worker.test.mjs
           bash -n control-plane/admin/run-subscription-pilot.sh
           bash -n control-plane/admin/verify-control-plane-recovery.sh
+          bash -n control-plane/admin/backup-lightworld-pilot.sh
           node --check control-plane/src/subscription-pilot-cli.mjs
           node --check control-plane/src/subscription-pilot-store.mjs
           node --check control-plane/src/subscription-online-cli.mjs

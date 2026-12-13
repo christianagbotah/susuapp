@@ -20,8 +20,15 @@ def main() -> None:
     if os.environ.get('CI') != 'true' or not re.fullmatch(r'[0-9a-f]{12,64}', container):
         raise SystemExit('Requires an isolated CI PostgreSQL container')
 
+    if sys.argv[1:] == ['--pilot-backup'] and os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted':
+        source, restored = 'isusupro_lightworld_pilot', 'isusu_ci_pilot_backup_restore'
+    elif not sys.argv[1:]:
+        source, restored = 'isusu_ci', 'isusu_ci_restore'
+    else:
+        raise SystemExit('Unexpected fixture selection')
+
     def query(database: str, sql: str) -> str:
-        if database not in ('isusu_ci', 'isusu_ci_restore'):
+        if database not in (source, restored):
             raise ValueError('Unexpected fixture database')
         return subprocess.check_output([
             'docker', 'exec', container, 'psql', '-X', '-qAt', '-v',
@@ -29,7 +36,6 @@ def main() -> None:
         ], text=True).strip()
 
     tables_sql = "SELECT coalesce(json_agg(tablename ORDER BY tablename), '[]'::json) FROM pg_tables WHERE schemaname='public'"
-    source, restored = 'isusu_ci', 'isusu_ci_restore'
     tables = json.loads(query(source, tables_sql))
     if not tables or tables != json.loads(query(restored, tables_sql)):
         raise SystemExit('Restored table list mismatch')
