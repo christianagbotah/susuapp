@@ -1,8 +1,9 @@
 import {AdminPreferenceDto} from './dto/admin-preference.dto';
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import {boundSubscriptionStatus} from '../../common/guards/subscription-rehearsal-reader';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtPayload } from '../../data/types';
@@ -26,6 +27,12 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({summary:'Revoke the current authenticated session'})
   logout(@CurrentUser() user:JwtPayload) {return this.authService.logout(user);}
+
+  @Get('subscription-status') @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
+  subscriptionStatus(@CurrentUser() user:JwtPayload){
+    if(user.role!=='admin')throw new ForbiddenException('Administrator required');
+    return boundSubscriptionStatus();
+  }
 
   @Get('sessions') @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
   sessions(@CurrentUser() user:JwtPayload){return this.authService.sessions(user);}
