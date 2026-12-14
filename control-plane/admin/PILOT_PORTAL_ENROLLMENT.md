@@ -1,0 +1,9 @@
+# Internal pilot administrator enrollment
+
+This release provides an administrator portal workflow for the existing Lightworld internal pilot only. It remains disabled by default. Do not configure it for a commercial or subscribed tenant. The backend refuses bound entitlement mode until transactional commercial capacity enforcement is commissioned.
+
+After exact-release CI, verified deployment, and independent backup/restore, enable `ISUSU_PILOT_ENROLLMENT=1` in the dedicated pilot API and web service environments only, and install the reviewed exact-host Nginx candidate containing the single enrollment exception. Preserve the default read-only financial route policy. Verify the service environment and Nginx configuration privately; do not print secrets.
+
+An authenticated pilot administrator opens Users, Customers or Agents, selects Enroll account, verifies the recipient's identity and approved role in person, and has the recipient enter their chosen private PIN. The administrator enters their own PIN separately. No credentials should be recorded in tickets, screenshots or logs. The server uses the durable login attempt budget, verifies the active administrator session in the transaction, restricts the account to the approved branch, rejects duplicate phone/email and administrator elevation, and records the new identity and audit entry atomically. The internal cap is 20 accounts, not a paid subscription limit. KYC remains unverified and no wallet, loan or financial posting is created. Do not retry ambiguous outcomes without checking the directory.
+
+Acceptance: confirm the UI is hidden without the opt-in, customer/non-admin denial, bad PIN denial, duplicate denial, confirmed directory readback, recipient login and logout, and continued financial mutation denial. Disable the flag if any acceptance fails. Commercial onboarding and entitlement-controlled capacity remain separate.
