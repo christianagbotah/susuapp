@@ -5,10 +5,11 @@ const fs=require('node:fs'),cp=require('node:child_process'),assert=require('nod
 const {createRequire}=require('node:module');
 const roles=new Set(['customer','agent','treasurer','loan_officer','branch_manager','accountant','teller','field_supervisor','compliance_officer']);
 function parse(raw){
- const lines=raw.split('\n');if(lines.length!==6||lines[5]!==''||raw.length>1024)throw Error('Invalid enrollment input');
- const [name,email,phone,role,pin]=lines;
+ const lines=raw.split('\n');if(lines.length!==7||lines[6]!==''||raw.length>1024)throw Error('Invalid enrollment input');
+ const [name,email,phone,role,pin,adminPin]=lines;
  if(name.trim()!==name||name.length<2||name.length>100||/[\x00-\x1f\x7f]/.test(name)||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^0[2-5]\d{8}$/.test(phone)||!roles.has(role)||!/^\d{6}$/.test(pin)||/^(\d)\1{5}$/.test(pin)||['123456','654321','012345','543210','112233','121212','123123'].includes(pin))throw Error('Invalid enrollment input');
- return {name,email:email.toLowerCase(),phone,role,pin};
+ if(!/^\d{6}$/.test(adminPin)||adminPin===pin)throw Error('Independent administrator authorization required');
+ return {name,email:email.toLowerCase(),phone,role,pin,adminPin};
 }
 function privateRead(path){
  const fd=fs.openSync(path,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
@@ -36,9 +37,10 @@ async function main(){
   await db.$transaction(async tx=>{
    const proof=await tx.$queryRaw`SELECT current_database()::text AS db, current_user::text AS role, NOT(rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) AS restricted FROM pg_roles WHERE rolname=current_user`;
    assert.deepEqual(proof,[{db:'isusupro_lightworld_pilot',role:'isusupro_lightworld_pilot_app',restricted:true}]);
-   const admins=await tx.user.findMany({where:{role:'admin'},take:2,select:{id:true,name:true,branch:true}});
+   const admins=await tx.user.findMany({where:{role:'admin'},take:2,select:{id:true,name:true,branch:true,passwordHash:true}});
    if(admins.length!==1||!admins[0].branch)throw Error('Bootstrap administrator or branch unresolved');
    const actor=admins[0];
+   if(!await bcrypt.compare(member.adminPin,actor.passwordHash))throw Error('Administrator approval not authenticated');
    if(await tx.auditLog.count({where:{actorId:actor.id,entityId:actor.id,action:'institution.admin.bootstrap'}})!==1)throw Error('Administrator bootstrap evidence missing');
    // Internal pilot cap, not a substitute for a paid commercial entitlement.
    if(await tx.user.count()>=20)throw Error('Internal pilot account cap reached');
