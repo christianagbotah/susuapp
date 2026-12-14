@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {renderWorkspaceServices} from './workspace-systemd.mjs';
-import {apiLaunchEnvironment,parseApiLaunchArgs,packagedEngineName,readPrivateCredential,systemdCredentialMount} from './tenant-api-launch.mjs';
+import {apiLaunchEnvironment,boundSubscriptionEnvironment,parseApiLaunchArgs,packagedEngineName,readPrivateCredential,systemdCredentialMount} from './tenant-api-launch.mjs';
 import {mkdtempSync,writeFileSync,chmodSync,symlinkSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -72,4 +72,41 @@ test('enrollment opt-in survives the isolated launcher only for the exact intern
  assert.throws(()=>apiLaunchEnvironment('sample_one','21982',url,jwt,true));
  const defaultPlan=renderWorkspaceServices({...row,slug:'lightworld-pilot',apiPort:21982,webPort:21981});
  for(const unit of Object.values(defaultPlan.units)){assert.doesNotMatch(unit,/--pilot-enrollment|ISUSU_PILOT_ENROLLMENT/);}
+});
+
+test('bound subscription uses a separate exact tenant reader and explicit credential slot',()=>{
+ const tenant='12345678-1234-4234-8234-123456789abc',code='sample_one',dir='/run/credentials/isusupro-sample_one-api.service';
+ const config={tenant,hostname:'sample-one-isusu.lightworldtech.com',minimumRevision:1,readerUrl:'postgresql://lwsaas_product_'+tenant.replaceAll('-','')+':fixture@127.0.0.1:5432/lightworld_saas?schema=saas'};
+ const raw=JSON.stringify(config),url='postgresql://isusupro_sample_one_app:fixture@127.0.0.1:5432/isusupro_sample_one?schema=public',jwt='x'.repeat(32);
+ assert.equal(parseApiLaunchArgs([code,'21002',dir]).bound,false);
+ assert.equal(parseApiLaunchArgs([code,'21002',dir,'--bound-subscription']).bound,true);
+ const env=apiLaunchEnvironment(code,'21002',url,jwt,false,raw);
+ assert.deepEqual(boundSubscriptionEnvironment(code,raw),{ISUSU_SUBSCRIPTION_MODE:'bound_trial_rehearsal',ISUSU_SAAS_TENANT_ID:tenant,ISUSU_SAAS_HOSTNAME:config.hostname,ISUSU_SAAS_MIN_REVISION:'1',ISUSU_SAAS_READER_URL:config.readerUrl});
+ assert.equal(env.DATABASE_URL,url);assert.equal(env.ISUSU_PILOT_ENROLLMENT,undefined);
+ assert.equal(env.ISUSU_SAAS_READER_URL,config.readerUrl);
+ assert.equal(apiLaunchEnvironment(code,'21002',url,jwt).ISUSU_SUBSCRIPTION_MODE,undefined);
+ for(const bad of [
+  {...config,hostname:'sample-two-isusu.lightworldtech.com'},{...config,tenant:'00000000-0000-4000-8000-000000000001'},
+  {...config,minimumRevision:0},{...config,minimumRevision:'1'},{...config,minimumRevision:1000001},{...config,extra:true},
+  ...['localhost','192.0.2.1'].map(h=>({...config,readerUrl:config.readerUrl.replace('127.0.0.1',h)})),
+  ...['?schema=public','?schema=saas&schema=saas','?schema=saas&options=x','?schema=saas#other'].map(q=>({...config,readerUrl:config.readerUrl.split('?')[0]+q})),
+  {...config,readerUrl:config.readerUrl.replace('/lightworld_saas?','/isusupro_sample_one?')},
+  {...config,readerUrl:config.readerUrl.replace(':fixture@','@')}
+ ])assert.throws(()=>boundSubscriptionEnvironment(code,JSON.stringify(bad)),/Dedicated API launch configuration invalid/);
+ for(const bad of ['','null','[]','{',' '.repeat(4097)])assert.throws(()=>boundSubscriptionEnvironment(code,bad));
+ for(const c of ['lightworld_pilot','sample_two','sample__one','sample_one_','admin'])assert.throws(()=>boundSubscriptionEnvironment(c,raw));
+ for(const bad of [[code,'21002','/tmp','--bound-subscription'],[code,'21002','/run/credentials/isusupro-sample_two-api.service','--bound-subscription'],['lightworld_pilot','21982','/run/credentials/isusupro-lightworld_pilot-api.service','--bound-subscription'],[code,'21002',dir,'--bound-subscription','--pilot-enrollment']])assert.throws(()=>parseApiLaunchArgs(bad));
+ assert.throws(()=>apiLaunchEnvironment(code,'21002',url,jwt,true,raw));
+ const defaultPlan=renderWorkspaceServices(row);
+ for(const unit of Object.values(defaultPlan.units))assert.doesNotMatch(unit,/bound-subscription|ISUSU_SAAS_|ISUSU_SUBSCRIPTION_MODE/);
+});
+test('bound credential accepts only protected regular files and rejects symlinks',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'isu-bound-fixture-'));
+ try{
+  const path=join(dir,'bound-subscription');
+  writeFileSync(path,'fixture-only\n',{mode:0o600});
+  assert.equal(readPrivateCredential(dir,'bound-subscription','sample_one'),'fixture-only');
+  chmodSync(path,0o644);assert.throws(()=>readPrivateCredential(dir,'bound-subscription','sample_one'));
+  symlinkSync(path,join(dir,'db-url'));assert.throws(()=>readPrivateCredential(dir,'db-url','sample_one'));
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
