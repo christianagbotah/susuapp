@@ -1506,6 +1506,14 @@ for token in [ama_token,kwesi_token,gifty_token]:
 for bad in ['0','-1','201','1.5','1e2']:
     s,_=call('GET','/users/directory?limit='+bad,daniel_token);check('66f DIRECTORY-LIMIT-'+bad,s==400)
 s,_=call('GET','/users/directory');check('66g DIRECTORY-ANONYMOUS-DENIED',s==401)
+for role in ['customer','agent','accountant']:
+    s,r=call('GET','/users/directory?limit=1&role='+role,daniel_token)
+    check('66h DIRECTORY-ROLE-BEFORE-LIMIT-'+role,s==200 and r.get('role')==role and len(r.get('rows',[]))==1 and all(x['role']==role for x in r['rows']))
+for bad in ['unknown','Customer','customer&role=agent','']:
+    s,_=call('GET','/users/directory?role='+bad,daniel_token)
+    check('66i DIRECTORY-INVALID-ROLE',s==400)
+s,_=call('GET','/users/directory?role=customer',ama_token);check('66j SCOPED-DIRECTORY-NONADMIN-DENIED',s==403)
+
 
 # Read-only payment reconciliation before durable payment fixtures are seeded.
 s,r=call('GET','/integrations/payments/reconciliation-evidence',kwesi_token)
