@@ -25,6 +25,16 @@ export function contributionPeriod(date:Date, frequency:string):string {
 export class SusuController {
   constructor(private readonly store:DataStoreService,private readonly journal:JournalService) {}
 
+  @Get('admin-directory')
+  @ApiOperation({summary:'Bounded recorded group directory for the institution administrator'})
+  async adminDirectory(@CurrentUser() user:{sub:string;role:string}){
+    if(user.role!=='admin')throw new ForbiddenException('Administrator access required');
+    return prisma.$transaction(async tx=>{
+      const rows=await tx.susuGroup.findMany({orderBy:[{name:'asc'},{id:'asc'}],take:201,select:{id:true,name:true,contributionFrequency:true,contributionAmountP:true,memberCount:true,status:true}});
+      return {scope:'recorded_institution_group_directory_only',asOf:new Date().toISOString(),hasMore:rows.length>200,rows:rows.slice(0,200).map(({contributionAmountP,...g})=>({...g,contributionAmount:toGhs(contributionAmountP)}))};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }
+
   @Get('groups')
   @ApiOperation({summary:'List active memberships of the authenticated user'})
   async groups(@CurrentUser('sub') userId:string) {
