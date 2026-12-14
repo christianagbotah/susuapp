@@ -5,11 +5,12 @@ import {spawn} from 'node:child_process';
 const fail=()=>{throw Error('Dedicated API launch configuration invalid');};
 const codePattern=/^[a-z][a-z0-9_]{2,22}$/;
 // No ambient environment, secret-bearing arguments, or shell evaluation.
-export function apiLaunchEnvironment(code,port,dbUrl,jwt){
+export function apiLaunchEnvironment(code,port,dbUrl,jwt,enrollment=false){
+ if(typeof enrollment!=='boolean'||enrollment&&(code!=='lightworld_pilot'||port!=='21982'))return fail();
  if(!codePattern.test(code??'')||typeof port!=='string'||!/^2[0-9]{4}$/.test(port)||typeof dbUrl!=='string'||dbUrl.length>4096||/[\x00-\x20\x7f]/.test(dbUrl)||typeof jwt!=='string'||jwt.length<32||jwt.length>4096||/[\x00-\x20\x7f]/.test(jwt))return fail();
  const name='isusupro_'+code;
  let u;try{u=new URL(dbUrl);if(!['postgresql:','postgres:'].includes(u.protocol)||u.hostname!=='127.0.0.1'||!u.port||u.pathname!=='/'+name||decodeURIComponent(u.username)!==name+'_app'||!u.password||u.hash||u.searchParams.get('schema')!=='public'||[...u.searchParams.keys()].length!==1)return fail();}catch{return fail();}
- return {PATH:'/usr/bin:/bin',NODE_ENV:'production',API_BIND_HOST:'127.0.0.1',PORT:port,ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview',DATABASE_URL:dbUrl,JWT_SECRET:jwt};
+ return {PATH:'/usr/bin:/bin',NODE_ENV:'production',API_BIND_HOST:'127.0.0.1',PORT:port,ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview',DATABASE_URL:dbUrl,JWT_SECRET:jwt,...(enrollment?{ISUSU_PILOT_ENROLLMENT:'1'}:{})};
 }
 // Only the packaged x64 Linux/OpenSSL 3 engines are supported by this candidate.
 export function packagedEngineName(osRelease,platform,arch,openssl){
@@ -46,12 +47,21 @@ export function readPrivateCredential(directory,name,code){
   return value.replace(/\r?\n$/,'');
  }finally{closeSync(fd);}
 }
+// Only a root-managed service command may pass this non-secret opt-in.
+// No inherited environment, generic argument forwarding or customer tenant opt-in.
+export function parseApiLaunchArgs(args){
+ if(!Array.isArray(args)||![3,4].includes(args.length))return fail();
+ const [code,port,directory,flag]=args;
+ if(typeof directory!=='string'||!isAbsolute(directory))return fail();
+ const enrollment=args.length===4;
+ if(enrollment&&(flag!=='--pilot-enrollment'||code!=='lightworld_pilot'||port!=='21982'))return fail();
+ return {code,port,directory,enrollment};
+}
 function main(){
- const [code,port,directory]=process.argv.slice(2);
- if(process.argv.length!==5||typeof directory!=='string'||!isAbsolute(directory))return fail();
+ const {code,port,directory,enrollment}=parseApiLaunchArgs(process.argv.slice(2));
  let db,jwt,env,engine;
  try{db=readPrivateCredential(directory,'db-url',code);jwt=readPrivateCredential(directory,'jwt-secret',code);}catch{throw Error('credential_read');}
- try{env=apiLaunchEnvironment(code,port,db,jwt);}catch{throw Error('credential_identity');}
+ try{env=apiLaunchEnvironment(code,port,db,jwt,enrollment);}catch{throw Error('credential_identity');}
  const runtime=dirname(fileURLToPath(import.meta.url));
  try{engine=join(runtime,'node_modules/.prisma/client',packagedEngineName(readFileSync('/etc/os-release','utf8'),process.platform,process.arch,process.versions.openssl));if(!lstatSync(engine).isFile())return fail();}catch{throw Error('packaged_engine');}
  env.PRISMA_QUERY_ENGINE_LIBRARY=engine;

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {renderWorkspaceServices} from './workspace-systemd.mjs';
-import {apiLaunchEnvironment,packagedEngineName,readPrivateCredential,systemdCredentialMount} from './tenant-api-launch.mjs';
+import {apiLaunchEnvironment,parseApiLaunchArgs,packagedEngineName,readPrivateCredential,systemdCredentialMount} from './tenant-api-launch.mjs';
 import {mkdtempSync,writeFileSync,chmodSync,symlinkSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -57,4 +57,19 @@ test('ACL-backed credentials accepted only on the exact protected systemd mount'
   [dir,'sample_one',metadata,mount.replace('nodev,','')],
   [dir,'sample_one',metadata,mount+mount]
  ])assert.equal(systemdCredentialMount(...args),false);
+});
+
+test('enrollment opt-in survives the isolated launcher only for the exact internal pilot',()=>{
+ const dir='/run/credentials/isusupro-lightworld_pilot-api.service',args=['lightworld_pilot','21982',dir],jwt='x'.repeat(32);
+ const url='postgresql://isusupro_lightworld_pilot_app:fixture@127.0.0.1:5432/isusupro_lightworld_pilot?schema=public';
+ assert.equal(parseApiLaunchArgs(args).enrollment,false);
+ assert.equal(parseApiLaunchArgs([...args,'--pilot-enrollment']).enrollment,true);
+ assert.equal(apiLaunchEnvironment(...args.slice(0,2),url,jwt).ISUSU_PILOT_ENROLLMENT,undefined);
+ assert.equal(apiLaunchEnvironment(...args.slice(0,2),url,jwt,true).ISUSU_PILOT_ENROLLMENT,'1');
+ for(const bad of [[...args,'--unknown'],[...args,'--pilot-enrollment','extra'],['sample_one','21982',dir,'--pilot-enrollment'],['lightworld_pilot','21983',dir,'--pilot-enrollment']])assert.throws(()=>parseApiLaunchArgs(bad));
+ assert.throws(()=>apiLaunchEnvironment('lightworld_pilot','21983',url,jwt,true));
+ assert.throws(()=>apiLaunchEnvironment('lightworld_pilot','21982',url,jwt,'1'));
+ assert.throws(()=>apiLaunchEnvironment('sample_one','21982',url,jwt,true));
+ const defaultPlan=renderWorkspaceServices({...row,slug:'lightworld-pilot',apiPort:21982,webPort:21981});
+ for(const unit of Object.values(defaultPlan.units)){assert.doesNotMatch(unit,/--pilot-enrollment|ISUSU_PILOT_ENROLLMENT/);}
 });
