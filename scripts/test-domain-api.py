@@ -1627,5 +1627,32 @@ s,r=call('POST',payoff_path,ama_token,{'amount':354.99,'requestId':str(uuid4())}
 check('73k FRESH-PAYMENT-AFTER-REVERSAL',s==200 and r['receipt']['remainingP']==0 and r['receipt']['id']!=final_receipt['id'] and main_balance_for(ama_token)==rp_before)
 s,sch=call('GET',f'/loans/{loan_id}/schedule',ama_token)
 check('73l REPLAYED-HISTORY-RECONCILES',s==200 and sch['status']=='available' and sch['remainingP']==0 and len(sch['reversedReceipts'])==1 and len(sch['receipts'])==2)
+
+# Enrollment exercises disposable hosted fixtures only; no real identities.
+if os.environ.get('CI')=='true' and os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted':
+    s, r = call('GET','/users/pilot-enrollment',daniel_token)
+    check('74 ENROLLMENT-ENABLED-FIXTURE',s==200 and r=={'enabled':True,'scope':'internal_pilot_only','financialActivation':'disabled'})
+    identity=str(uuid4()).replace('-','')
+    number='025'+str(int(identity[:12],16)%10000000).zfill(7)
+    payload={'name':'Synthetic Enrollment QA','email':identity+'@example.invalid','phone':number,'role':'customer','pin':'739251','adminPin':'123456'}
+    for token,status in [(None,401),(ama_token,403),(kwesi_token,403)]:
+        s,_=call('POST','/users/pilot-enrollment',token,payload)
+        check('74a ENROLLMENT-ROLE-DENIAL',s==status)
+    s,_=call('POST','/users/pilot-enrollment',daniel_token,{**payload,'role':'admin'})
+    check('74b ENROLLMENT-NO-ADMIN-ELEVATION',s==400)
+    s,_=call('POST','/users/pilot-enrollment',daniel_token,{**payload,'adminPin':'000000'})
+    check('74c ENROLLMENT-REAUTHENTICATION',s==401)
+    s,r=call('POST','/users/pilot-enrollment',daniel_token,payload)
+    check('74d ENROLLMENT-CREATED',s==201 and r.get('state')=='enrolled' and r.get('financialActivation')=='disabled' and r.get('account',{}).get('kycLevel')=='none' and set(r.get('account',{}))=={'id','name','role','branch','memberSince','kycLevel'})
+    if s==201:
+        s,member=login(number,payload['pin'])
+        check('74e ENROLLED-MEMBER-LOGIN',s==200 and member.get('user',{}).get('id')==r['account']['id'] and member.get('user',{}).get('role')=='customer')
+        if s==200:
+            s,_=call('POST','/auth/logout',member['accessToken'],{})
+            check('74f ENROLLED-MEMBER-LOGOUT',s==200)
+        s,_=call('POST','/users/pilot-enrollment',daniel_token,payload)
+        check('74g ENROLLMENT-DUPLICATE-DENIED',s==409)
+        s,directory=call('GET','/users/directory?role=customer',daniel_token)
+        check('74h ENROLLMENT-DIRECTORY-READBACK',s==200 and any(x['id']==r['account']['id'] for x in directory.get('rows',[])))
 print(f'\nSUMMARY: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)
