@@ -109,6 +109,10 @@ daniel_token = daniel['accessToken']
 s, kwesi = login('0201110005')
 check('1f ACCOUNTANT-LOGIN', s == 200 and kwesi['user']['role'] == 'accountant', kwesi['user']['name'])
 kwesi_token = kwesi['accessToken']
+s,license_status=call('GET','/auth/subscription-status',daniel_token)
+check('1g UNBOUND-LICENSE-NOT-COMMISSIONED',s==200 and license_status=={'state':'not_commissioned','access':'not_assessed'})
+s,_=call('GET','/auth/subscription-status',ama_token);check('1h LICENSE-STATUS-NONADMIN-DENIED',s==403)
+s,_=call('GET','/auth/subscription-status');check('1i LICENSE-STATUS-ANONYMOUS-DENIED',s==401)
 
 # Quote preview uses the exact application calculation; no loan is created.
 s,preview=call('GET','/loans/quote-preview?productId=lp-001&amount=500&term=3',ama_token)

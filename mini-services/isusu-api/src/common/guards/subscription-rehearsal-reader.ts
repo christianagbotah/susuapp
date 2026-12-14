@@ -19,12 +19,9 @@ export function initializeSubscriptionRehearsal(boundary:Boundary,env:NodeJS.Pro
 /** Invoked AFTER authentication. Does not grant actions, roles or financial
  * authority. The public synthetic demo remains unchanged. Billing is a separate
  * authenticated control-plane surface and is not exposed by this guard. */
-export async function assertBoundSubscription(context:ExecutionContext):Promise<void>{
+async function readBoundSubscription(){
  if(!initialized)throw new ServiceUnavailableException('Subscription service not initialized');
- if(!bound)return;
- // A locked institution must still be able to revoke its current session.
- // Handler identity comes from Nest, never client URL or request headers.
- if(context.getClass().name==='AuthController'&&context.getHandler().name==='logout')return;
+ if(!bound)return null;
  const current=bound;
  const {tenant,hostname}=current.config;
  const startedAt=Date.now();
@@ -39,6 +36,26 @@ export async function assertBoundSubscription(context:ExecutionContext):Promise<
  }catch{throw new ServiceUnavailableException('Institution subscription could not be verified');}
  const result=evaluateSubscriptionRow(rows,{tenant,hostname,minimumRevision:current.highWater},startedAt,Date.now());
  if(result.revision!==undefined)current.highWater=Math.max(current.highWater,result.revision);
+ return {result,row:rows[0]};
+}
+
+/** Authenticated administrator readback only; does not grant access to any module. */
+export async function boundSubscriptionStatus(){
+ const evidence=await readBoundSubscription();
+ if(!evidence)return {state:'not_commissioned',access:'not_assessed'};
+ const {result,row}=evidence;
+ if(result.status===503)throw new ServiceUnavailableException('Institution subscription could not be verified');
+ if(result.status===403)return {state:'not_authorized',access:'blocked'};
+ return {state:result.status===402?'expired':row.state,access:result.status===402?'blocked':'eligible',package:row.package,revision:result.revision,paidUntil:row.paidUntil,graceUntil:row.graceUntil,userLimit:row.users,branchLimit:row.branches,modules:row.modules};
+}
+
+export async function assertBoundSubscription(context:ExecutionContext):Promise<void>{
+ if(!initialized)throw new ServiceUnavailableException('Subscription service not initialized');
+ // Exact guarded session termination and administrator status readback only.
+ if(context.getClass().name==='AuthController'&&['logout','subscriptionStatus'].includes(context.getHandler().name))return;
+ const evidence=await readBoundSubscription();
+ if(!evidence)return;
+ const {result,row}=evidence;
  if(result.status===402)throw new HttpException('Institution subscription required',402);
  if(result.status===503)throw new ServiceUnavailableException('Institution subscription could not be verified');
  if(result.status!==200)throw new ForbiddenException('Institution subscription not authorized');
@@ -46,6 +63,6 @@ export async function assertBoundSubscription(context:ExecutionContext):Promise<
  const root=normalize(Reflect.getMetadata(PATH_METADATA,context.getClass()));
  const leaf=normalize(Reflect.getMetadata(PATH_METADATA,context.getHandler()));
  const method=Reflect.getMetadata(METHOD_METADATA,context.getHandler());
- if(!moduleAllows(rows[0].modules,rows[0].state,root,method,leaf))
+ if(!moduleAllows(row.modules,row.state,root,method,leaf))
    throw new ForbiddenException('Feature is not included in the current subscription');
 }

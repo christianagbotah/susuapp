@@ -11,8 +11,9 @@ import { InstitutionPortal } from './institution-portal';
 type Profile = { id:string; name:string; role:string; branch?:string };
 type Directory = { count:number; hasMore:boolean; asOf:string };
 type Review = { count:number; unknown:number; asOf:string };
-type Readings = { directory:Directory|null; review:Review|null; sessionCount:number|null };
-const blank:Readings={directory:null,review:null,sessionCount:null};
+type License={state:'not_commissioned'|'not_authorized'|'trial'|'paid'|'expired';access:'not_assessed'|'blocked'|'eligible';package?:string;graceUntil?:string};
+type Readings = { directory:Directory|null; review:Review|null; sessionCount:number|null; license:License|null };
+const blank:Readings={directory:null,review:null,sessionCount:null,license:null};
 const roleNames = new Set(['admin','customer','agent','treasurer','branch_manager','loan_officer','teller','field_supervisor','accountant','compliance_officer']);
 const validCount=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
 const validDate=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.parse(v));
@@ -47,6 +48,14 @@ function sessionCountOf(value:unknown):number{
   if(!v||!Array.isArray(v.sessions)||v.sessions.length>200||v.sessions.filter(s=>s&&s.current===true).length!==1||v.sessions.some(s=>!s||typeof s.id!=='string'||typeof s.current!=='boolean'))throw Error('Session evidence unverified');
   return v.sessions.length;
 }
+function licenseOf(value:unknown):License{
+ const v=value as Partial<License>|null;
+ if(!v||!['not_commissioned','not_authorized','trial','paid','expired'].includes(v.state??''))throw Error('Invalid subscription evidence');
+ const expected=v.state==='not_commissioned'?'not_assessed':v.state==='not_authorized'||v.state==='expired'?'blocked':'eligible';
+ if(v.access!==expected)throw Error('Invalid subscription access');
+ if(['trial','paid','expired'].includes(v.state!)&&(typeof v.package!=='string'||!validDate(v.graceUntil)))throw Error('Invalid subscription period');
+ return {state:v.state!,access:v.access,package:v.package,graceUntil:v.graceUntil};
+}
 const roleLabel=(role:string)=>role.replaceAll('_',' ');
 
 /** Dedicated pilot only. No sample stores, persisted bearer token, simulated
@@ -54,10 +63,11 @@ const roleLabel=(role:string)=>role.replaceAll('_',' ');
 export function InstitutionPilot(){
   const [phone,setPhone]=useState(''),[pin,setPin]=useState(''),[showPin,setShowPin]=useState(false);
   const [profile,setProfile]=useState<Profile|null>(null),[readings,setReadings]=useState<Readings>(blank);
+  const [blockedLicense,setBlockedLicense]=useState<License|null>(null);
   const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[loading,setLoading]=useState(false);
   const token=useRef<string|null>(null),generation=useRef(0),inFlight=useRef(false);
   useEffect(()=>()=>{generation.current++;token.current=null;},[]);
-  const clear=()=>{generation.current++;token.current=null;setProfile(null);setReadings(blank);setPin('');setShowPin(false);setLoading(false);};
+  const clear=()=>{generation.current++;token.current=null;setProfile(null);setBlockedLicense(null);setReadings(blank);setPin('');setShowPin(false);setLoading(false);};
   const refresh=async(p:Profile,key:string)=>{
     const g=++generation.current;
     setLoading(true);setReadings(blank);
@@ -68,10 +78,11 @@ export function InstitutionPilot(){
         p.role==='admin'?request('/users/directory?limit=200',key).then(directoryOf):Promise.resolve(null),
         p.role==='admin'?request('/audit/control-review-summary',key).then(reviewOf):Promise.resolve(null),
         request('/auth/sessions',key).then(sessionCountOf),
+        p.role==='admin'?request('/auth/subscription-status',key).then(licenseOf):Promise.resolve(null),
       ]);
       if(g!==generation.current||token.current!==key)return;
       if(settled.some(v=>v.status==='rejected'&&(v.reason as {status?:number})?.status===401)){clear();setMessage('Your session has expired. Please sign in again.');return;}
-      setReadings({directory:settled[0].status==='fulfilled'?settled[0].value:null,review:settled[1].status==='fulfilled'?settled[1].value:null,sessionCount:settled[2].status==='fulfilled'?settled[2].value:null});
+      setReadings({directory:settled[0].status==='fulfilled'?settled[0].value:null,review:settled[1].status==='fulfilled'?settled[1].value:null,sessionCount:settled[2].status==='fulfilled'?settled[2].value:null,license:settled[3].status==='fulfilled'?settled[3].value:null});
     }catch{if(g===generation.current&&token.current===key){clear();setMessage('Your session could not be verified. Please sign in again.');}}
     finally{if(g===generation.current)setLoading(false);}
   };
@@ -83,7 +94,14 @@ export function InstitutionPilot(){
     try{
       const result=await request('/auth/login',undefined,{phone:normalized,pin}) as {accessToken?:unknown;user?:unknown};
       if(typeof result?.accessToken!=='string'||result.accessToken.length<30||result.accessToken.length>8192)throw Error('Invalid session');
-      pending=result.accessToken;const advertised=profileOf(result.user),p=profileOf(await request('/auth/me',pending));
+      pending=result.accessToken;const advertised=profileOf(result.user);let p:Profile;
+      try{p=profileOf(await request('/auth/me',pending));}
+      catch(e){
+        if(advertised.role!=='admin'||![402,403].includes((e as {status?:number})?.status??0))throw e;
+        const status=licenseOf(await request('/auth/subscription-status',pending));
+        if(status.access!=='blocked')throw e;
+        token.current=pending;pending=undefined;setPin('');setShowPin(false);setBlockedLicense(status);return;
+      }
       if(p.id!==advertised.id||p.role!==advertised.role)throw Error('Session identity mismatch');
       token.current=pending;pending=undefined;setPin('');setShowPin(false);setProfile(p);await refresh(p,token.current);
     }catch(error){
@@ -99,6 +117,7 @@ export function InstitutionPilot(){
     finally{inFlight.current=false;setBusy(false);}
   };
   const info=(value:number|null)=>loading?'Loading…':value===null?'Unavailable':String(value);
+  if(blockedLicense)return <main className="mx-auto max-w-xl space-y-4 p-6"><Card><CardHeader><CardTitle>Institution subscription required</CardTitle></CardHeader><CardContent className="space-y-3"><p role="alert">Your institutional business modules are locked.</p><p>Status: {blockedLicense.state.replaceAll('_',' ')}</p>{blockedLicense.package&&<p>Package: {blockedLicense.package}</p>}{blockedLicense.graceUntil&&<p>Access ended: {new Date(blockedLicense.graceUntil).toLocaleString('en-GH',{timeZone:'Africa/Accra'})} GMT</p>}<p className="text-sm text-muted-foreground">Contact your subscription administrator. No payment or renewal has been assumed.</p><Button variant="outline" disabled={busy} onClick={signOut}>Sign out</Button></CardContent></Card>{message&&<p role="alert">{message}</p>}</main>;
   if(profile)return <InstitutionPortal profile={profile} busy={busy} onSignOut={signOut} mutate={async(path,body)=>{const key=token.current;if(!key||profile.role!=='admin'||path!=='/users/pilot-enrollment')throw Error('Enrollment not authorized');const data=await request(path,key,body);if(token.current!==key)throw Error('Session changed');return data;}} load={async(path)=>{const key=token.current;if(!key)throw Error('No session');try{const data=await request(path,key);if(token.current!==key)throw Error('Session changed');return data;}catch(e){if((e as {status?:number})?.status===401&&token.current===key){clear();setMessage('Your session has expired. Please sign in again.');}throw e;}}}>
           <Card><CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle role="heading" aria-level={2}>Authenticated workspace</CardTitle><p className="mt-1 text-sm text-muted-foreground">Signed in as {profile.name} · {roleLabel(profile.role)}</p>{profile.branch&&<p className="text-sm text-muted-foreground">{profile.branch}</p>}</div></CardHeader></Card>
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Recorded evidence</h2><Button variant="outline" disabled={loading||busy} onClick={()=>{if(token.current)void refresh(profile,token.current);}}><RefreshCw className="mr-2 h-4 w-4"/>Refresh evidence</Button></div>
@@ -106,6 +125,7 @@ export function InstitutionPilot(){
         <Card><CardHeader><CardTitle className="text-base">Active sessions</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold">{info(readings.sessionCount)}</p><p className="mt-2 text-xs text-muted-foreground">Verified sessions for this account only.</p></CardContent></Card>
         {profile.role==='admin'&&<><Card><CardHeader><CardTitle className="text-base">Accounts in directory</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold">{info(readings.directory?.count??null)}{readings.directory?.hasMore?'+':''}</p><p className="mt-2 text-xs text-muted-foreground">Loaded records, not a certified institution-wide total.</p></CardContent></Card><Card><CardHeader><CardTitle className="text-base">Operational review records</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold">{info(readings.review?.count??null)}</p><p className="mt-2 text-xs text-muted-foreground">{readings.review?readings.review.unknown+' unclassified records':'No verified review evidence loaded.'} Not a financial balance.</p></CardContent></Card></>}
       </div>
+      {profile.role==='admin'&&<Card><CardHeader><CardTitle className="text-base">Subscription and licensing</CardTitle></CardHeader><CardContent className="space-y-2 text-sm"><p>{loading?'Loading…':readings.license?readings.license.state.replaceAll('_',' '):'Verification unavailable'}</p>{readings.license?.package&&<p>Package: {readings.license.package}</p>}{readings.license?.graceUntil&&<p>Access until: {new Date(readings.license.graceUntil).toLocaleString('en-GH',{timeZone:'Africa/Accra'})} GMT</p>}<p className="text-muted-foreground">This reflects the bound subscription record only; it does not grant financial authority.</p></CardContent></Card>}
       <p className="text-sm text-muted-foreground">Only verified institutional records are displayed. Financial operations require separate authorization.</p>
 
   </InstitutionPortal>;
