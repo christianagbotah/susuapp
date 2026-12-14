@@ -16,7 +16,9 @@ read -rs -p 'Recipient private six-digit PIN: ' pin; printf '\n'
 read -rs -p 'Confirm PIN: ' second; printf '\n'
 [[ $pin == "$second" && $pin =~ ^[0-9]{6}$ ]] || exit 1
 unset second
+read -rs -p 'Existing administrator enters private PIN: ' admin_pin; printf '\n'
+[[ $admin_pin =~ ^[0-9]{6}$ && $admin_pin != "$pin" ]] || exit 1
 read -r -p 'Type ENROLL PILOT MEMBER to confirm: ' confirm
 [[ $confirm == 'ENROLL PILOT MEMBER' ]] || exit 1
-printf '%s\n' "$name" "$email" "$phone" "$role" "$pin" | /usr/bin/node "$root/control-plane/admin/enroll-lightworld-pilot-member.cjs"
-unset pin
+printf '%s\n' "$name" "$email" "$phone" "$role" "$pin" "$admin_pin" | /usr/bin/node "$root/control-plane/admin/enroll-lightworld-pilot-member.cjs"
+unset pin admin_pin
