@@ -1,6 +1,6 @@
 import { ensureBackend, isBackendUp } from '@/lib/backend-manager';
 import { backendBase, backendTarget } from '@/lib/backend-routing';
-import { deploymentView, allowsInstitutionRequest } from '@/lib/deployment-view';
+import { deploymentView, allowsInstitutionRequest,pilotEnrollmentEnabled } from '@/lib/deployment-view';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +12,8 @@ async function proxy(request: Request, ctx: Ctx): Promise<Response> {
   const { path } = await ctx.params;
   // Defense in depth: dedicated pilot restrictions also apply on loopback,
   // independent of the public Nginx configuration.
-  if (deploymentView(process.env)==='institution' && !allowsInstitutionRequest(request.method,path)) return Response.json({message:'Financial and other mutations are not enabled for this institutional pilot'},{status:405,headers:{'Cache-Control':'no-store'}});
+  if (deploymentView(process.env)==='institution' && !allowsInstitutionRequest(request.method,path,pilotEnrollmentEnabled(process.env))) return Response.json({message:'Financial and other mutations are not enabled for this institutional pilot'},{status:405,headers:{'Cache-Control':'no-store'}});
+  if(deploymentView(process.env)==='institution'&&request.method==='GET'&&path.length===2&&path[0]==='users'&&path[1]==='pilot-enrollment'&&!pilotEnrollmentEnabled(process.env))return Response.json({enabled:false,scope:'internal_pilot_only',financialActivation:'disabled'},{headers:{'Cache-Control':'no-store'}});
   const url = new URL(request.url);
   let base:string,target:string;
   try { base=backendBase(); } catch { return Response.json({message:'Backend configuration unavailable'},{status:503}); }
