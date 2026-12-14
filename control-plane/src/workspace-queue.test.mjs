@@ -15,3 +15,7 @@ test('invalid database projections fail closed, even on lookahead row',async()=>
  for(const bad of [row(2,{releaseSha:'b'.repeat(40)}),row(2,{activationAllowed:true}),row(2,{portCount:1}),row(2,{webPort:4000}),row(2,{hosting:'client'}),row(2,{verifiedStages:6}),row(2,{rehearsalStatus:'rehearsal_complete'}),row(2,{rehearsalStatus:'unknown'}),row(2,{workspaceId:id(101)}),row(1)])await assert.rejects(page([row(1),bad],{limit:1}));
  await assert.rejects(page([row(1)],{after:id(1)}));await assert.rejects(page([row(1),row(2),row(3)],{limit:1}));
 });
+
+test('duplicate hostname or port in lookahead blocks the entire page',async()=>{
+ for(const patch of [{slug:'sample-1'},{apiPort:20002},{webPort:20003}])await assert.rejects(page([row(1),row(2,patch)],{limit:1}),/allocation conflict/);
+});
