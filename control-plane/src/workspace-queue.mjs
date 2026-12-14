@@ -1,4 +1,4 @@
-import {workspaceManifest} from './workspace-manifest.mjs';
+import {workspaceManifest,assertUniqueManifests} from './workspace-manifest.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const sha=/^[a-f0-9]{40}$/;
 const queryText=`SELECT a.id::text AS "allocationId",a.workspace_request_id::text AS "workspaceId",w.slug,w.hosting,a.release_sha AS "releaseSha",
@@ -24,6 +24,8 @@ export async function workspaceQueuePage(query,{releaseSha,after=null,limit=50}=
   previous=row.allocationId;seen.add(row.workspaceId);
   rows.push(Object.freeze({allocationId:row.allocationId,workspaceId:manifest.workspaceId,slug:manifest.slug,hostname:manifest.hostname,releaseSha:manifest.releaseSha,webPort:manifest.webPort,apiPort:manifest.apiPort,verifiedStages:row.verifiedStages,state:row.rehearsalStatus,eligibleForSyntheticRehearsal:row.rehearsalStatus==='rehearsal_pending',activation:'disabled'}));
  }
+ // Verify every allocation, including the lookahead, before any worker dispatch.
+ assertUniqueManifests(response.rows);
  const page=rows.slice(0,limit);
  return Object.freeze({scope:'synthetic_provisioning_inventory',releaseSha,scanned:page.length,rows:Object.freeze(page),nextAfter:rows.length>limit?page.at(-1).allocationId:null,authority:'discovery_only',activation:'disabled'});
 }
