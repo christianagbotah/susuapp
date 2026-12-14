@@ -540,6 +540,12 @@ s,gs=call('GET','/susu/groups',ama_token)
 check('19 MEMBER-GROUPS',s==200 and {g['id'] for g in gs}=={'grp-001','grp-002','grp-cycle-qa','grp-payout-qa'} and all(g['myRole']=='member' for g in gs))
 s,gs=call('GET','/susu/groups',kt)
 check('19b NONMEMBER-GROUPS-HIDDEN',s==200 and {g['id'] for g in gs}=={'grp-cycle-qa','grp-payout-qa'})
+s,gd=call('GET','/susu/admin-directory',daniel_token)
+check('19c ADMIN-GROUP-DIRECTORY',s==200 and gd.get('scope')=='recorded_institution_group_directory_only' and gd.get('hasMore') is False and {'grp-001','grp-002','grp-cycle-qa','grp-payout-qa'}<={g['id'] for g in gd.get('rows',[])} and all(set(g)=={'id','name','contributionFrequency','contributionAmount','memberCount','status'} for g in gd['rows']))
+for denied in [ama_token,kt,pt,kwesi_token]:
+    s,_=call('GET','/susu/admin-directory',denied);check('19d GROUP-DIRECTORY-NONADMIN-DENIED',s==403)
+s,_=call('GET','/susu/admin-directory');check('19e GROUP-DIRECTORY-ANONYMOUS-DENIED',s==401)
+
 req={'groupId':'grp-001','amount':500,'requestId':str(uuid4())}
 a0,k0=main_balance_for(ama_token),main_balance_for(kt)
 s,_=call('POST','/susu/contribute',kt,req)
