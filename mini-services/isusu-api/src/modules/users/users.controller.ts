@@ -1,6 +1,10 @@
-import {BadRequestException,Controller,Get,Header,Query,UseGuards} from '@nestjs/common';
+import {BadRequestException,Body,Controller,Get,Header,Post,Query,UseGuards} from '@nestjs/common';
 import {ApiBearerAuth,ApiOperation,ApiTags} from '@nestjs/swagger';
 import {Prisma} from '@prisma/client';
+import {ConfigService} from '@nestjs/config';
+import {CurrentUser} from '../../common/decorators/current-user.decorator';
+import type {JwtPayload} from '../../data/types';
+import {enrollPilotMember,pilotEnrollmentMode} from './pilot-enrollment';
 import {prisma} from '../../data/persistence';
 import {JwtAuthGuard} from '../../common/guards/jwt-auth.guard';
 import {RolesGuard} from '../../common/guards/roles.guard';
@@ -9,6 +13,11 @@ const directoryRoles=new Set(['customer','agent','treasurer','admin','loan_offic
 const select={id:true,name:true,role:true,branch:true,memberSince:true,kycLevel:true} as const;
 @ApiTags('Users') @ApiBearerAuth() @UseGuards(JwtAuthGuard,RolesGuard) @Controller('users')
 export class UsersController {
+ constructor(private readonly config:ConfigService){}
+ @Get('pilot-enrollment') @Header('Cache-Control','no-store') @Roles('admin')
+ enrollmentStatus(){return {enabled:pilotEnrollmentMode(process.env)!==null,scope:'internal_pilot_only',financialActivation:'disabled'};}
+ @Post('pilot-enrollment') @Header('Cache-Control','no-store') @Roles('admin')
+ enroll(@CurrentUser() actor:JwtPayload,@Body() raw:unknown){return enrollPilotMember(actor,raw,this.config.get<string>('jwtSecret')??'');}
  @Get() @Header('Cache-Control','no-store') @Roles('admin')
  @ApiOperation({summary:'Bounded minimal account directory (administrator only); recorded KYC labels not certified'})
  async list(@Query('limit') raw?:string){
