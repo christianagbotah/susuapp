@@ -542,7 +542,7 @@ s,gs=call('GET','/susu/groups',kt)
 check('19b NONMEMBER-GROUPS-HIDDEN',s==200 and {g['id'] for g in gs}=={'grp-cycle-qa','grp-payout-qa'})
 s,gd=call('GET','/susu/admin-directory',daniel_token)
 check('19c ADMIN-GROUP-DIRECTORY',s==200 and gd.get('scope')=='recorded_institution_group_directory_only' and gd.get('hasMore') is False and {'grp-001','grp-002','grp-cycle-qa','grp-payout-qa'}<={g['id'] for g in gd.get('rows',[])} and all(set(g)=={'id','name','contributionFrequency','contributionAmount','memberCount','status'} for g in gd['rows']))
-for denied in [ama_token,kt,pt,kwesi_token]:
+for denied in [ama_token,kt,kwesi_token]:
     s,_=call('GET','/susu/admin-directory',denied);check('19d GROUP-DIRECTORY-NONADMIN-DENIED',s==403)
 s,_=call('GET','/susu/admin-directory');check('19e GROUP-DIRECTORY-ANONYMOUS-DENIED',s==401)
 
@@ -567,6 +567,7 @@ check('19h CONTRIBUTION-JOURNAL',s==200 and e.get('source')=='susu_contribution'
 s,treasurer=login('0246677889')
 assert s==200
 pt=treasurer['accessToken']
+s,_=call('GET','/susu/admin-directory',pt);check('19d GROUP-DIRECTORY-TREASURER-DENIED',s==403)
 from datetime import date, timedelta
 today=date.today(); monday=(today-timedelta(days=today.weekday())).isoformat()
 proposal={'groupId':'grp-002','beneficiaryId':'usr-001','periods':[monday]}
