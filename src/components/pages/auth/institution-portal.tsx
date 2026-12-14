@@ -20,11 +20,11 @@ const loans=[c('applicantName','Applicant'),c('type','Product'),c('amount','Prin
 const groups=[c('name','Group'),c('contributionFrequency','Frequency'),c('contributionAmount','Contribution','cedis'),c('memberCount','Recorded members'),c('status','Status')];
 const pages:PageSpec[]=[
  {id:'dashboard',label:'Dashboard',icon:LayoutDashboard,roles:['*']},
- {id:'customers',label:'Customers',icon:Users,roles:admin,path:'/users/directory?limit=200',shape:'directory',filter:'customer',columns:directory,note:'Recent bounded account directory; customer registration requires an approved enrollment workflow.'},
+ {id:'customers',label:'Customers',icon:Users,roles:admin,path:'/users/directory?limit=200&role=customer',shape:'directory',filter:'customer',columns:directory,note:'Recent bounded account directory; customer registration requires an approved enrollment workflow.'},
  {id:'users',label:'Users',icon:UsersRound,roles:admin,path:'/users/directory?limit=200',shape:'directory',columns:directory},
  {id:'loans',label:'Loans',icon:Landmark,roles:[...review,'customer'],path:'/loans',columns:loans,note:'Recorded applications and loans. Approval, disbursement and repayment remain separately controlled.'},
  {id:'pipeline',label:'Loan pipeline',icon:Landmark,roles:['loan_officer','branch_manager'],path:'/loans/pipeline',columns:[c('applicantName','Applicant'),c('productName','Product'),c('status','Status'),c('branch','Branch')]},
- {id:'agents',label:'Agents',icon:Briefcase,roles:admin,path:'/users/directory?limit=200',shape:'directory',filter:'agent',columns:directory},
+ {id:'agents',label:'Agents',icon:Briefcase,roles:admin,path:'/users/directory?limit=200&role=agent',shape:'directory',filter:'agent',columns:directory},
  {id:'susu',label:'Susu',icon:UsersRound,roles:admin,path:'/susu/admin-directory',shape:'groups',columns:groups},
  {id:'my-susu',label:'Susu',icon:UsersRound,roles:['customer','treasurer'],path:'/susu/groups',columns:groups,note:'Only your active memberships are included.'},
  {id:'payroll',label:'Payroll',icon:Wallet,roles:finance,path:'/payroll/runs',columns:[c('period','Period'),c('revision','Revision'),c('status','Status')],note:'Recorded draft runs; no salary payment authority.'},
@@ -32,7 +32,7 @@ const pages:PageSpec[]=[
  {id:'tax',label:'Tax & GRA',icon:Calculator,roles:finance,note:'Tax filing and payment integration require operational acceptance. No filing status is fabricated.'},
  {id:'accounting',label:'Accounting',icon:BookOpen,roles:review,path:'/journal?limit=200',columns:[c('entryNo','Reference'),c('date','Date'),c('source','Source'),c('memo','Narration')],note:'Recent recorded journal entries; not an approved financial statement.'},
  {id:'reports',label:'Reports',icon:BarChart3,roles:review,path:'/accounting/periods',shape:'records',columns:[c('period','Period'),c('revision','Revision'),c('status','Status')],note:'Recorded period reviews, not certified statements.'},
- {id:'kyc',label:'KYC Verification',icon:ShieldCheck,roles:admin,path:'/users/directory?limit=200',shape:'directory',filter:'customer',columns:directory,note:'Recorded KYC labels only, not a new verification decision.'},
+ {id:'kyc',label:'KYC Verification',icon:ShieldCheck,roles:admin,path:'/users/directory?limit=200&role=customer',shape:'directory',filter:'customer',columns:directory,note:'Recorded KYC labels only, not a new verification decision.'},
  {id:'compliance',label:'Compliance',icon:ShieldCheck,roles:['admin','compliance_officer'],path:'/audit?limit=100',columns:[c('action','Action'),c('entityType','Record type'),c('createdAt','Date')],note:'Recent recorded audit events, not complete audit coverage.'},
  {id:'transactions',label:'Transactions',icon:Wallet,roles:['customer'],path:'/transactions/recorded-history',shape:'history',columns:[c('reference','Reference'),c('date','Date'),c('type','Type'),c('amountP','Amount','pesewas'),c('status','Status')]},
  {id:'settings',label:'Settings',icon:Settings,roles:['*']},
@@ -46,7 +46,8 @@ function rowsOf(value:unknown, spec:PageSpec):{rows:RecordRow[];bounded:boolean}
  else if(spec.shape==='records'){if(!v||v.authorization!=='not_authorized')throw Error('Invalid review records');list=v.records;}
  if(!Array.isArray(list)||list.length>1000||list.some(x=>!x||typeof x!=='object'||Array.isArray(x)||typeof x.id!=='string'||!x.id))throw Error('Invalid record list');
  // Keep only explicitly displayed fields, never render arbitrary API payloads.
- const selected=list.filter((x:RecordRow)=>!spec.filter||x.role===spec.filter);
+ if(spec.filter&&(v?.role!==spec.filter||list.some((x:RecordRow)=>x.role!==spec.filter)))throw Error('Invalid role-scoped directory');
+ const selected=list;
  const rows=selected.map((x:RecordRow)=>Object.fromEntries([['id',x.id],...(spec.columns??[]).map(col=>{const v=x[col.key];return [col.key,typeof v==='string'||typeof v==='number'&&Number.isFinite(v)?v:null];})]));
  return {rows,bounded};
 }
