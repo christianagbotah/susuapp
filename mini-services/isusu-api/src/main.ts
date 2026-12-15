@@ -9,6 +9,7 @@ import {Prisma} from '@prisma/client';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import {initializeSubscriptionRehearsal} from './common/guards/subscription-rehearsal-reader';
+import {initializeMfaRuntime} from './modules/auth/mfa-runtime';
 import {auditRouteCoverage} from './common/guards/route-coverage-audit';
 
 async function bootstrap() {
@@ -22,6 +23,7 @@ async function bootstrap() {
     }catch{throw new Error('Institution database boundary not verified');}
   }
   initializeSubscriptionRehearsal(boundary,process.env);
+  initializeMfaRuntime(boundary,process.env);
   const app = await NestFactory.create(AppModule, { cors: process.env.NODE_ENV !== 'production' });
 
   const coverage=auditRouteCoverage(app);
