@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {registrationTransaction} from '../src/registration-transaction.mjs';
 const db=new PGlite(),root=new URL('../migrations/',import.meta.url);
 const files=readdirSync(root).filter(n=>n.endsWith('.sql')).sort();
-const evidence=files.map((n,i)=>({path:'control-plane/migrations/'+n,sha256:'a'.repeat(64),sourceCommit:i<8?'46d7888b47b9d337968831935f41c7af9eb32f47':i<14?'20c8ccf401f08e5c29edb2d3a7beae40badbb9a3':'eb8329367c20050dd402bb62ead7449d4798e879'}));
+const evidence=files.map((n,i)=>({path:'control-plane/migrations/'+n,sha256:'a'.repeat(64),sourceCommit:i<8?'46d7888b47b9d337968831935f41c7af9eb32f47':i<14?'20c8ccf401f08e5c29edb2d3a7beae40badbb9a3':i===14?'eb8329367c20050dd402bb62ead7449d4798e879':'2d39d457f660e58c72d16f99d91e01768524320d'}));
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const input={workspaceId:id(1),proposalId:id(2),dnsIntentId:id(3),allocationId:id(4),slug:'pilot-operator-fixture',planId:'starter',branches:3,releaseSha:'b'.repeat(40),webPort:21101,apiPort:21102};
 try{
@@ -22,8 +22,8 @@ try{
  assert.equal(await count(),1);
  const next={...input,workspaceId:id(5),proposalId:id(6),dnsIntentId:id(7),allocationId:id(8),slug:'pilot-operator-other'};
  await assert.rejects(db.exec(adapt(registrationTransaction(next,evidence))));await db.exec('ROLLBACK');assert.equal(await count(),1);
- await db.query('UPDATE control_plane_migration_evidence SET sha256=$1 WHERE path=$2',['c'.repeat(64),evidence[14].path]);
+ await db.query('UPDATE control_plane_migration_evidence SET sha256=$1 WHERE path=$2',['c'.repeat(64),evidence[15].path]);
  await assert.rejects(db.exec(adapt(registrationTransaction({...next,webPort:21103,apiPort:21104},evidence))));await db.exec('ROLLBACK');assert.equal(await count(),1);
- assert.throws(()=>registrationTransaction(input,evidence.slice(0,14)));assert.throws(()=>registrationTransaction({...input,slug:"bad';drop"},evidence));
+ assert.throws(()=>registrationTransaction(input,evidence.slice(0,15)));assert.throws(()=>registrationTransaction({...input,slug:"bad';drop"},evidence));
  console.log('PASS operator registration transaction, complete provenance guard, exact replay and conflict rollback');
 }finally{await db.close();}
