@@ -1,3 +1,4 @@
+import {MfaBeginDto,MfaConfirmDto} from './dto/mfa.dto';
 import {AdminPreferenceDto} from './dto/admin-preference.dto';
 import { Body, Controller, ForbiddenException, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -33,6 +34,13 @@ export class AuthController {
     if(user.role!=='admin')throw new ForbiddenException('Administrator required');
     return boundSubscriptionStatus();
   }
+
+  @Get('mfa/status') @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
+  mfaStatus(@CurrentUser() user:JwtPayload){return this.authService.mfaStatus(user);}
+  @Post('mfa/begin') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
+  mfaBegin(@CurrentUser() user:JwtPayload,@Body() dto:MfaBeginDto){return this.authService.mfaBegin(user,dto);}
+  @Post('mfa/confirm') @HttpCode(200) @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
+  mfaConfirm(@CurrentUser() user:JwtPayload,@Body() dto:MfaConfirmDto){return this.authService.mfaConfirm(user,dto);}
 
   @Get('sessions') @Header('Cache-Control','no-store') @UseGuards(JwtAuthGuard)
   sessions(@CurrentUser() user:JwtPayload){return this.authService.sessions(user);}
