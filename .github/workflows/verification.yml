@@ -116,6 +116,13 @@ jobs:
           npx prisma migrate deploy --schema prisma/postgresql/schema.postgresql.ci.prisma
           npx prisma migrate status --schema prisma/postgresql/schema.postgresql.ci.prisma
           npx prisma migrate diff --from-schema-datasource prisma/postgresql/schema.postgresql.ci.prisma --to-schema-datamodel prisma/postgresql/schema.postgresql.ci.prisma --exit-code
+      - name: Verify guarded MFA storage in disposable PostgreSQL
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          test "$CI" = true
+          test -n "$ISUSU_POSTGRES_CI_CONTAINER"
+          docker exec -i "$ISUSU_POSTGRES_CI_CONTAINER" psql -X -w -U isusu_ci -d isusu_ci -v ON_ERROR_STOP=1 < ../../scripts/test-mfa-storage-ci.sql
       - name: Load synthetic fixtures
         run: npx ts-node --transpile-only src/data/seed-db.ts
       - name: Seed historical journal cutoff test evidence (disposable PostgreSQL)
