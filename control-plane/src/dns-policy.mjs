@@ -1,6 +1,6 @@
 /** DNS planning only. No credentials, network access or mutation. */
 const zone='lightworldtech.com';
-const reserved=new Set(['www','api','admin','demo','billing','support','mail','auth','login','app','apps','status','portal','assets','static','cdn','plans','localhost','isusupro','lightworld','root','postgres','system','test','staging']);
+const reserved=new Set(['www','api','admin','demo','billing','support','mail','auth','login','app','apps','status','portal','assets','static','cdn','plans','localhost','isusupro','lightworld','root','postgres','system','test','staging','origin','saas','ci','dist']);
 export function managedHostname(slug){
  if(typeof slug!=='string'||!/^[a-z][a-z0-9-]{1,21}[a-z0-9]$/.test(slug)||slug.includes('--')||reserved.has(slug))throw new Error('Invalid institution slug');
  return `${slug}-isusu.${zone}`;
