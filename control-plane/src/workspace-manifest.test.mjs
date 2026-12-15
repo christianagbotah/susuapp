@@ -21,3 +21,5 @@ test('runtime plan fixes the dedicated API target and never inherits caller envi
  assert.throws(()=>workspaceRuntimePlan({...a,apiPort:4000}));
  assert.throws(()=>workspaceRuntimePlan({...a,apiPort:a.webPort}));
 });
+
+test('manifest requires canonical lower-case string identity and rejects infrastructure slugs',()=>{for(const patch of [{workspaceId:'abcdefAB-0000-4000-8000-000000000001'},{workspaceId:[a.workspaceId]},{releaseSha:[a.releaseSha]},{releaseSha:{toString:()=>a.releaseSha}},...['origin','saas','ci','dist'].map(slug=>({slug}))])assert.throws(()=>workspaceManifest({...a,...patch}));});
