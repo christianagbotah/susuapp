@@ -49,9 +49,7 @@ export function cloudflareReader({token,zoneId,transport=cloudflareIpv4Transport
   if(fresh.action!=='create_proposal'||JSON.stringify(fresh.record)!==JSON.stringify(before.record))return result('review','CLAIM_INVENTORY_CHANGED');
   // The durable worker reserves dispatch in its own committed transaction.
   // A failed or duplicate reservation must never send a provider request.
-  if(reserveDispatch!==undefined){
-   try{if(typeof reserveDispatch!=='function'||await reserveDispatch({attemptId:claim.attemptId,termsSha})!==true)return result('review','DISPATCH_NOT_RESERVED');}catch{return result('review','DISPATCH_NOT_RESERVED');}
-  }
+  try{if(typeof reserveDispatch!=='function'||await reserveDispatch({attemptId:claim.attemptId,termsSha})!==true)return result('review','DISPATCH_NOT_RESERVED');}catch{return result('review','DISPATCH_NOT_RESERVED');}
   // Exactly one attempt, no blind retry, no update or delete. Provider response is not settlement evidence.
   try{await transport(new URL(endpoint+`/zones/${zoneId}/dns_records`),{method:'POST',headers:{Authorization:`Bearer ${token}`,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(fresh.record),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});}catch{/* Ambiguous outcome: independently re-read below. */}
   try{const after=dnsPlan({...input,records:await exactRecords(name)});if(after.action==='already_matches')return result('verified_record','OWNED_RECORD_MATCH',after.recordId);}catch{/* Do not retry or disclose provider response. */}
