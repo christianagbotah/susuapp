@@ -101,3 +101,29 @@ test('confirmation and proof consumption are revision-fenced; activated factor c
  await assert.rejects(consumeMfaProof(f.tx,i.instance,i.userId,{kind:'recovery',code:recovery.recoveryCodes[1]},keys,new Date(begin+30003)));
  assert.equal(JSON.parse(f.row().recoveryDigestsJson).length,9);
 });
+
+import {mfaRuntimeConfig,sessionMfaAllowed} from './mfa-runtime';
+test('MFA keyring is explicitly scoped to a dedicated verified institutional runtime',()=>{
+ const b={kind:'postgres_preview',database:'isusupro_fixture_one',role:'isusupro_fixture_one_app'} as const;
+ const env={NODE_ENV:'production',ISUSU_INSTANCE_CODE:i.instance,ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:JSON.stringify({active:material.id,keys:[{id:material.id,key:material.bytes.toString('base64url')}]})};
+ assert.equal(mfaRuntimeConfig(b,{}),null);
+ assert.deepEqual(mfaRuntimeConfig(b,env)?.active,material);
+ for(const patch of [{ISUSU_MFA_MODE:'live'},{ISUSU_INSTANCE_CODE:'other_one'},{NODE_ENV:'development'},{ISUSU_MFA_KEYRING:'{}'},{ISUSU_MFA_KEYRING:JSON.stringify({active:'missing',keys:[{id:material.id,key:material.bytes.toString('base64url')}]})}])
+  assert.throws(()=>mfaRuntimeConfig(b,{...env,...patch}));
+ assert.throws(()=>mfaRuntimeConfig({kind:'sqlite_preview'},env));
+ assert.throws(()=>mfaRuntimeConfig(b,{ISUSU_MFA_KEYRING:env.ISUSU_MFA_KEYRING}));
+});
+test('active credential denies PIN-only, foreign-factor and unconfigured sessions',()=>{
+ const blank={mfaEnrollmentId:null,mfaMethod:null};
+ const active={state:'active',enrollmentId:i.enrollmentId};
+ const proof={mfaEnrollmentId:i.enrollmentId,mfaMethod:'totp'};
+ assert.equal(sessionMfaAllowed(null,blank,false),true);
+ assert.equal(sessionMfaAllowed({...active,state:'pending'},blank,true),true);
+ assert.equal(sessionMfaAllowed(active,blank,true),false);
+ assert.equal(sessionMfaAllowed(active,proof,true),true);
+ assert.equal(sessionMfaAllowed(active,{...proof,mfaMethod:'recovery'},true),true);
+ assert.equal(sessionMfaAllowed(active,proof,false),false);
+ assert.equal(sessionMfaAllowed(active,{...proof,mfaEnrollmentId:'foreign'},true),false);
+ assert.equal(sessionMfaAllowed(active,{...proof,mfaMethod:'pin'},true),false);
+ assert.equal(sessionMfaAllowed(null,proof,true),false);
+});
