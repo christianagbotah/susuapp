@@ -32,6 +32,7 @@ model User {
   createdAt    DateTime @default(now())
 
   authSessions AuthSession[]
+  mfaCredential MfaCredential?
   adminNotificationPreference AdminNotificationPreference?
   susuMemberships SusuMembership[]
   wallets    Wallet[]
@@ -1248,4 +1249,21 @@ model PaymentRefundSettlement {
  review PaymentRefundReview @relation(fields:[reviewId],references:[id],onDelete:NoAction,onUpdate:NoAction)
  @@unique([provider,providerRefundReference])
  @@index([paymentIntentId])
+}
+
+ // Authenticator credentials are kept separate from profile responses. Only
+ // encrypted seed material and one-time recovery digests are persisted.
+model MfaCredential {
+  userId String @id
+  enrollmentId String @unique
+  state String
+  seedEnvelope String
+  recoveryDigestsJson String
+  revision Int @default(1)
+  pendingExpiresAt DateTime?
+  activatedAt DateTime?
+  lastAcceptedStep Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 }
