@@ -8,7 +8,7 @@ const codePattern=/^[a-z][a-z0-9_]{2,22}$/;
 // The independently commissioned central registry is never a product database.
 const tenantPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const slugPattern=/^[a-z][a-z0-9-]{1,21}[a-z0-9]$/;
-const reservedSlugs=new Set(['www','api','admin','demo','billing','support','mail','auth','login','app','apps','status','portal','assets','static','cdn','plans','localhost','isusupro','lightworld','root','postgres','system','test','staging']);
+const reservedSlugs=new Set(['www','api','admin','demo','billing','support','mail','auth','login','app','apps','status','portal','assets','static','cdn','plans','localhost','isusupro','lightworld','root','postgres','system','test','staging','origin','saas','ci','dist']);
 export function boundSubscriptionEnvironment(code,raw){
  if(typeof code!=='string'||!codePattern.test(code)||code==='lightworld_pilot'||typeof raw!=='string'||Buffer.byteLength(raw)>4096)return fail();
  const slug=code.replaceAll('_','-');
