@@ -347,6 +347,8 @@ model LoanRepayment {
 model AuthSession {
   id String @id
   userId String
+  mfaEnrollmentId String?
+  mfaMethod String?
   createdAt DateTime @default(now())
   expiresAt DateTime
   revokedAt DateTime?
