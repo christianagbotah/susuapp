@@ -33,7 +33,8 @@ export function MfaSettings({load,mutate,onActivated}:{load:(path:string)=>Promi
    }else{
     const v=await mutate('/auth/mfa/confirm',{pin,enrollmentId:setup.enrollmentId,code}) as {enrollmentId?:unknown;requiresSignIn?:unknown;recoveryCodes?:unknown};
     if(v?.requiresSignIn!==true||v.enrollmentId!==setup.enrollmentId||!Array.isArray(v.recoveryCodes)||v.recoveryCodes.length!==10||new Set(v.recoveryCodes).size!==10||v.recoveryCodes.some(c=>typeof c!=='string'||!/^[A-Za-z0-9_-]{22}$/.test(c)))throw Error('Unverified confirmation');
-    if(mounted.current){setSetup(null);onActivated(v.recoveryCodes);}
+    if(mounted.current)setSetup(null);
+    onActivated(v.recoveryCodes);
    }
   }catch{if(mounted.current)setMessage('Authenticator operation not confirmed. Check the account status before retrying. If confirmation succeeded but the response was lost, sign in with your authenticator and contact your institution administrator about recovery codes.');}
   finally{inFlight.current=false;if(mounted.current){setPin('');setCode('');setBusy(false);}}
