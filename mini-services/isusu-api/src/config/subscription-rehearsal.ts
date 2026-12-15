@@ -3,7 +3,7 @@ import {verifiedPackageModules} from './subscription-features';
 
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const slugPattern=/^[a-z][a-z0-9-]{1,21}[a-z0-9]$/;
-const reserved=new Set(['www','api','admin','demo','billing','support','mail','auth','login','app','apps','status','portal','assets','static','cdn','plans','localhost','isusupro','lightworld','root','postgres','system','test','staging']);
+const reserved=new Set(['www','api','admin','demo','billing','support','mail','auth','login','app','apps','status','portal','assets','static','cdn','plans','localhost','isusupro','lightworld','root','postgres','system','test','staging','origin','saas','ci','dist']);
 const day=86400000;
 const duration=15*day;
 const fail=():never=>{throw new Error('Subscription rehearsal configuration not verified');};
@@ -63,4 +63,21 @@ export function evaluateSubscriptionRow(rows:unknown,identity:Pick<BoundReaderCo
  if(r.state==='trial'&&(+r.paidUntil-+r.startsAt!==duration||+r.graceUntil!==+r.paidUntil))return {status:403};
  if(r.state==='paid'&&+r.paidUntil-+r.startsAt>367*day)return {status:403};
  return {status:now>=+r.graceUntil?402:200,revision:rev};
+}
+
+export type ReaderPrivilegeProof={
+ database:string;role:string;sessionRole:string;canLogin:boolean;
+ superuser:boolean;createRole:boolean;createDb:boolean;replication:boolean;bypassRls:boolean;
+ exactReaderMembership:boolean;unsafeMembership:boolean;unsafeReaderGroup:boolean;
+ databaseCreateOrTemp:boolean;schemaCreate:boolean;domainConnect:boolean;
+ relationAccess:boolean;sequenceAccess:boolean;boundFunction:boolean;otherFunction:boolean;
+};
+export function verifyReaderPrivilegeProof(tenant:string,rows:unknown):void{
+ if(!uuid.test(tenant)||!Array.isArray(rows)||rows.length!==1||!rows[0])return fail();
+ const r=rows[0] as ReaderPrivilegeProof;
+ const role='lwsaas_product_'+tenant.replaceAll('-','');
+ if(r.database!=='lightworld_saas'||r.role!==role||r.sessionRole!==role||
+    r.canLogin!==true||r.exactReaderMembership!==true||r.boundFunction!==true)return fail();
+ for(const key of ['superuser','createRole','createDb','replication','bypassRls','unsafeMembership','unsafeReaderGroup','databaseCreateOrTemp','schemaCreate','domainConnect','relationAccess','sequenceAccess','otherFunction'] as const)
+  if(r[key]!==false)return fail();
 }

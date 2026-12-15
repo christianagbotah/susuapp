@@ -3,7 +3,7 @@ import {PrismaClient} from '@prisma/client';
 import {METHOD_METADATA,PATH_METADATA} from '@nestjs/common/constants';
 import {moduleAllows} from '../../config/subscription-features';
 import type {Boundary} from '../../config/institution-boundary';
-import {subscriptionRehearsalConfig,evaluateSubscriptionRow,type BoundReaderConfig,type EntitlementRow} from '../../config/subscription-rehearsal';
+import {subscriptionRehearsalConfig,evaluateSubscriptionRow,verifyReaderPrivilegeProof,type ReaderPrivilegeProof,type BoundReaderConfig,type EntitlementRow} from '../../config/subscription-rehearsal';
 
 let bound:{config:BoundReaderConfig;db:PrismaClient;highWater:number}|null=null;
 let initialized=false;
@@ -27,12 +27,47 @@ async function readBoundSubscription(){
  const startedAt=Date.now();
  let rows:EntitlementRow[];
  try{
-   rows=await current.db.$transaction(async tx=>tx.$queryRaw<EntitlementRow[]>`
+   rows=await current.db.$transaction(async tx=>{
+     // Prove the actual session's scope before consuming a registry row. No
+     // entitlement read or authorization is accepted from an overprivileged login.
+     const proof=await tx.$queryRaw<ReaderPrivilegeProof[]>`
+       SELECT current_database()::text AS database,current_user::text AS role,session_user::text AS "sessionRole",
+       r.rolcanlogin AS "canLogin",r.rolsuper AS superuser,r.rolcreaterole AS "createRole",
+       r.rolcreatedb AS "createDb",r.rolreplication AS replication,r.rolbypassrls AS "bypassRls",
+       EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles g ON g.oid=m.roleid
+         WHERE m.member=r.oid AND g.rolname='lwsaas_product_reader' AND NOT m.admin_option
+         AND pg_has_role(r.oid,g.oid,'USAGE')) AS "exactReaderMembership",
+       EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles g ON g.oid=m.roleid
+         WHERE m.member=r.oid AND (g.rolname<>'lwsaas_product_reader' OR m.admin_option)) AS "unsafeMembership",
+       NOT EXISTS(SELECT 1 FROM pg_roles g WHERE g.rolname='lwsaas_product_reader'
+         AND NOT(g.rolcanlogin OR g.rolsuper OR g.rolcreaterole OR g.rolcreatedb OR g.rolreplication OR g.rolbypassrls)
+         AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=g.oid)) AS "unsafeReaderGroup",
+       has_database_privilege(current_user,current_database(),'CREATE,TEMP') AS "databaseCreateOrTemp",
+       EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema'
+         AND has_schema_privilege(current_user,n.oid,'CREATE')) AS "schemaCreate",
+       EXISTS(SELECT 1 FROM pg_database d WHERE left(d.datname,9)='isusupro_'
+         AND has_database_privilege(current_user,d.oid,'CONNECT')) AS "domainConnect",
+       EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+         WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND c.relkind IN ('r','p','v','m','f')
+         AND (c.relowner=r.oid OR has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          OR has_any_column_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))) AS "relationAccess",
+       EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+         WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname<>'information_schema' AND c.relkind='S'
+         AND (c.relowner=r.oid OR has_sequence_privilege(current_user,c.oid,'SELECT,USAGE,UPDATE'))) AS "sequenceAccess",
+       coalesce(has_function_privilege(current_user,to_regprocedure('saas.read_bound_entitlement(text,uuid,text)'),'EXECUTE'),false) AS "boundFunction",
+       EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+         WHERE n.nspname='saas' AND p.oid IS DISTINCT FROM to_regprocedure('saas.read_bound_entitlement(text,uuid,text)')
+         AND has_function_privilege(current_user,p.oid,'EXECUTE')) AS "otherFunction"
+       FROM pg_roles r WHERE r.rolname=current_user
+     `;
+     verifyReaderPrivilegeProof(tenant,proof);
+     return tx.$queryRaw<EntitlementRow[]>`
        SELECT product,tenant_id::text AS tenant,hostname,package,revision,state,
               starts_at AS "startsAt",paid_until AS "paidUntil",grace_until AS "graceUntil",
               modules,user_limit AS users,branch_limit AS branches
        FROM saas.read_bound_entitlement('isusupro',${tenant}::uuid,${hostname})
-     `,{maxWait:2000,timeout:4000});
+     `;
+   },{maxWait:2000,timeout:4000});
  }catch{throw new ServiceUnavailableException('Institution subscription could not be verified');}
  const result=evaluateSubscriptionRow(rows,{tenant,hostname,minimumRevision:current.highWater},startedAt,Date.now());
  if(result.revision!==undefined)current.highWater=Math.max(current.highWater,result.revision);
