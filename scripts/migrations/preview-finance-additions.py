@@ -14,6 +14,7 @@ with sqlite3.connect(str(target)) as db, sqlite3.connect(f'file:{fixture}?mode=r
     before=names(db)
     counts={t:db.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0] for t in before}
     additions={'Loan':['quoteJson'],'Contribution':['requestId','periodKey','transactionRef','journalEntryNo']}
+    if 'AuthSession' in before and 'AuthSession' in names(ref):additions['AuthSession']=['mfaEnrollmentId','mfaMethod']
     if 'Tier3Scheme' in before and 'Tier3Scheme' in names(ref):additions['Tier3Scheme']=['recordedBy']
     for table,cols in additions.items():
         assert columns(ref,table)-columns(db,table)<=set(cols)
