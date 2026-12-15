@@ -79,19 +79,33 @@ async function main(){
  await call('/auth/me',200,recovery);
  assert.equal((await call('/auth/mfa/status',200,recovery)).state,'active');
  await call('/auth/login',401,null,{phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[0]});
+ // Competing requests must not both admit a session with one recovery code.
+ const raceBody={phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[1]};
+ const attempts=await Promise.all([1,2].map(()=>fetch(host+'/auth/login',{
+   method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},
+   body:JSON.stringify(raceBody),signal:AbortSignal.timeout(10000)
+ })));
+ assert.equal(attempts.filter(r=>r.status===200).length,1,'Exactly one competing recovery request may succeed');
+ assert.ok(attempts.every(r=>[200,401,503].includes(r.status)),'Unexpected concurrent admission response');
+ const winner=(await attempts.find(r=>r.status===200).json()).accessToken;
+ await call('/auth/me',200,winner);
+ await call('/auth/login',401,null,raceBody);
+ const concurrentState=await db.mfaCredential.findUnique({where:{userId:user.id}});
+ assert.equal(JSON.parse(concurrentState.recoveryDigestsJson).length,8);
+ console.log('PASS concurrent one-time recovery admission; exactly one winning session');
  const next=Math.max(confirmStep+1,Math.floor(Date.now()/30000)),fresh=totpAtStep(seed,next);
  const second=(await call('/auth/login',200,null,{phone,pin,factorKind:'totp',factorCode:fresh})).accessToken;
  await call('/auth/login',401,null,{phone,pin,factorKind:'totp',factorCode:fresh});
  const row=await db.mfaCredential.findUnique({where:{userId:user.id}});
- assert.ok(row.state==='active'&&row.lastAcceptedStep===next&&JSON.parse(row.recoveryDigestsJson).length===9);
+ assert.ok(row.state==='active'&&row.lastAcceptedStep===next&&JSON.parse(row.recoveryDigestsJson).length===8);
  assert.ok(!row.seedEnvelope.includes(e.secretBase32)&&!row.recoveryDigestsJson.includes(result.recoveryCodes[0]));
  const sessions=await db.authSession.findMany({where:{userId:user.id,revokedAt:null}});
- assert.ok(sessions.length===2&&sessions.every(s=>s.mfaEnrollmentId===e.enrollmentId&&['totp','recovery'].includes(s.mfaMethod)));
+ assert.ok(sessions.length===3&&sessions.every(s=>s.mfaEnrollmentId===e.enrollmentId&&['totp','recovery'].includes(s.mfaMethod)));
  assert.equal(await db.txn.count(),0);
  console.log('PASS actual API enrollment, wrong PIN/code denial, session revocation, PIN-only denial, one-time recovery and TOTP replay prevention');
  await stop();await start(false);
  await call('/auth/me',401,second);
- await call('/auth/login',503,null,{phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[1]});
+ await call('/auth/login',503,null,{phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[2]});
  console.log('PASS missing keyring fails closed for active credential and existing session');
  seed.fill(0);
 }
