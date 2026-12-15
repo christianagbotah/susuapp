@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {registrationTransaction} from '../src/registration-transaction.mjs';
 const db=new PGlite(),root=new URL('../migrations/',import.meta.url);
 const files=readdirSync(root).filter(n=>n.endsWith('.sql')).sort();
-const evidence=files.map((n,i)=>({path:'control-plane/migrations/'+n,sha256:'a'.repeat(64),sourceCommit:i<8?'46d7888b47b9d337968831935f41c7af9eb32f47':i<14?'20c8ccf401f08e5c29edb2d3a7beae40badbb9a3':i===14?'eb8329367c20050dd402bb62ead7449d4798e879':'2d39d457f660e58c72d16f99d91e01768524320d'}));
+const evidence=files.map((n,i)=>({path:'control-plane/migrations/'+n,sha256:'a'.repeat(64),sourceCommit:i<8?'46d7888b47b9d337968831935f41c7af9eb32f47':i<14?'20c8ccf401f08e5c29edb2d3a7beae40badbb9a3':i===14?'eb8329367c20050dd402bb62ead7449d4798e879':'e4dfffa3963f7b13d55195aa2881ec32c014664d'}));
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const input={workspaceId:id(1),proposalId:id(2),dnsIntentId:id(3),allocationId:id(4),slug:'pilot-operator-fixture',planId:'starter',branches:3,releaseSha:'b'.repeat(40),webPort:21101,apiPort:21102};
 try{
