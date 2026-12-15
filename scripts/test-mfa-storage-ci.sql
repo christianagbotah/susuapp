@@ -59,6 +59,12 @@ BEGIN
   TRUNCATE "MfaCredential";
   RAISE EXCEPTION 'unexpected truncate';
  EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO "AuthSession"(id,"userId","expiresAt","mfaMethod") VALUES('fixture-invalid','mfa-storage-fixture',t+interval '1 hour','totp');
+  RAISE EXCEPTION 'incomplete session factor proof accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ INSERT INTO "AuthSession"(id,"userId","expiresAt","mfaEnrollmentId","mfaMethod")
+ VALUES('fixture-valid','mfa-storage-fixture',t+interval '1 hour','12345678-1234-4234-8234-123456789abc','totp');
  IF NOT EXISTS(SELECT 1 FROM "MfaCredential" WHERE "userId"='mfa-storage-fixture' AND "revision"=4 AND "lastAcceptedStep"=101 AND jsonb_array_length("recoveryDigestsJson"::jsonb)=9) THEN
   RAISE EXCEPTION 'unexpected final proof state';
  END IF;
