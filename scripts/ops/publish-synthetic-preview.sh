@@ -3,7 +3,7 @@
 # No deployment, database seed, credential export or commercial authorization.
 set -euo pipefail
 umask 077
-[[ ${CI:-} == true && ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == christianagbotah/susuapp && ${GITHUB_REF:-} == refs/heads/main && ${GITHUB_EVENT_NAME:-} == workflow_dispatch && ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ && ${VERIFIED_RUN:-} =~ ^[0-9]{1,20}$ ]]
+[[ ${CI:-} == true && ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == christianagbotah/susuapp && ${GITHUB_REF:-} == refs/heads/main && ( ${GITHUB_EVENT_NAME:-} == workflow_dispatch || ${GITHUB_EVENT_NAME:-} == workflow_run ) && ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ && ${VERIFIED_RUN:-} =~ ^[0-9]{1,20}$ ]]
 [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
 repo=$GITHUB_REPOSITORY
 sha=$GITHUB_SHA
@@ -18,6 +18,7 @@ d="$RUNNER_TEMP/isusu-durable-$kind-$sha"
 assets=("$api_asset" isusu-web-runtime.tar.gz RUNTIME-SHA256SUMS.txt)
 if [[ $kind == postgres ]]; then assets+=(isusu-postgres-runtime-manifest.txt); fi
 check_ci(){
+  if [[ $GITHUB_EVENT_NAME == workflow_run ]]; then python3 scripts/ops/select-verified-runtime.py verify; fi
   # A PR run, another branch, or a historical commit is never publication authority.
   gh run view "$VERIFIED_RUN" -R "$repo" --json name,headSha,headBranch,event,conclusion,jobs |
     python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["name"]=="Release verification" and r["headSha"]==sys.argv[1] and r["headBranch"]=="main" and r["event"] in ("push","workflow_dispatch") and r["conclusion"]=="success"; j={x["name"]:x["conclusion"] for x in r["jobs"]}; assert set(j)=={"domain","postgres-domain","web","commercial-web"} and all(x=="success" for x in j.values())' "$sha"
