@@ -348,3 +348,18 @@ END $$;
 SQL
 [[ $(psql_control -At -c "SELECT has_function_privilege('$runtime','claim_workspace_dns_fixture(uuid,uuid,uuid,text,text,text,text,text)','EXECUTE') OR has_function_privilege('$runtime','finish_workspace_dns_fixture(uuid,text,text,text,text)','EXECUTE') OR has_function_privilege('$runtime','mark_workspace_dns_fixture_dispatch(uuid,text)','EXECUTE') OR has_table_privilege('$runtime','workspace_dns_rehearsal_dispatch','SELECT,INSERT') OR has_table_privilege('$runtime','workspace_dns_rehearsal_claim','SELECT,INSERT')") == f ]]
 echo 'Synthetic DNS durable claim, exact adoption, immutable receipts and runtime access denial verified'
+
+psql_control < "$root/control-plane/migrations/016_reserved_infrastructure_slugs.sql"
+psql_control <<'SQL'
+DO $$ DECLARE s text; BEGIN
+ FOREACH s IN ARRAY ARRAY['origin','saas','ci','dist'] LOOP
+  BEGIN
+   PERFORM record_workspace_proposal('00000000-0000-4000-8000-000000000120','00000000-0000-4000-8000-000000000121',s,'free',1,'managed');
+   RAISE EXCEPTION 'Reserved infrastructure slug accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+ END LOOP;
+ IF EXISTS(SELECT 1 FROM workspace_request WHERE slug IN ('origin','saas','ci','dist')) OR EXISTS(SELECT 1 FROM subscription_proposal WHERE id='00000000-0000-4000-8000-000000000121') THEN RAISE EXCEPTION 'Rejected request persisted'; END IF;
+END $$;
+SQL
+echo 'Durable proposal registry rejects reserved infrastructure names atomically'
