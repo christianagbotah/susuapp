@@ -71,3 +71,11 @@ CREATE TRIGGER guard_mfa_credential_transition BEFORE UPDATE OR DELETE ON "MfaCr
 FOR EACH ROW EXECUTE FUNCTION guard_mfa_credential_transition();
 CREATE TRIGGER guard_mfa_credential_truncate BEFORE TRUNCATE ON "MfaCredential"
 FOR EACH STATEMENT EXECUTE FUNCTION guard_mfa_credential_transition();
+
+ALTER TABLE "AuthSession" ADD COLUMN "mfaEnrollmentId" TEXT,
+ ADD COLUMN "mfaMethod" TEXT,
+ ADD CONSTRAINT mfa_session_proof_shape CHECK (
+  ("mfaEnrollmentId" IS NULL AND "mfaMethod" IS NULL)
+  OR ("mfaEnrollmentId" IS NOT NULL AND "mfaEnrollmentId" ~ '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
+   AND "mfaMethod" IS NOT NULL AND "mfaMethod" IN ('totp','recovery'))
+ );
