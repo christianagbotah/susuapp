@@ -9,8 +9,8 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 SHA = "a" * 40
 
-def run(name, number=1, **patch):
-    return dict(name=m.WORKFLOWS[name], path=".github/workflows/" + name,
+def run(workflow, number=1, **patch):
+    return dict(name=m.WORKFLOWS[workflow], path=".github/workflows/" + workflow,
                 head_sha=SHA, head_branch="main", event="push",
                 head_repository={"full_name": m.REPO},
                 repository={"full_name": m.REPO},
