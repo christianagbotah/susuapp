@@ -5,7 +5,7 @@ test('actual database identity and least-privilege role proof must match; cross-
 
 test('schema proof requires exact migrated domain tables, runtime DML and no migration metadata access',()=>{const yes={canRead:true,canInsert:true,canUpdate:true,canDelete:true},no={canRead:false,canInsert:false,canUpdate:false,canDelete:false};const rows=[{name:'User',...yes},{name:'Wallet',...yes},{name:'_prisma_migrations',...no}];assert.doesNotThrow(()=>verifySchemaBoundary(['User','Wallet'],rows));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.slice(1)));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],[...rows,{name:'Unexpected',...yes}]));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.map(r=>r.name==='Wallet'?{...r,canUpdate:false}:r)));assert.throws(()=>verifySchemaBoundary(['User','Wallet'],rows.map(r=>r.name==='_prisma_migrations'?{...r,canRead:true}:r)));});
 
-import {subscriptionRehearsalConfig,evaluateSubscriptionRow} from './subscription-rehearsal';
+import {subscriptionRehearsalConfig,evaluateSubscriptionRow,verifyReaderPrivilegeProof,type ReaderPrivilegeProof} from './subscription-rehearsal';
 import {trialFeatures,verifiedSoftwareModules,verifiedPackageModules,moduleAllows,capacityReview} from './subscription-features';
 const tenant='12345678-1234-4234-8234-123456789abc',hostname='qa-one-isusu.lightworldtech.com';
 const trialEnv={...env,ISUSU_SUBSCRIPTION_MODE:'bound_trial_rehearsal',ISUSU_SAAS_TENANT_ID:tenant,ISUSU_SAAS_HOSTNAME:hostname,
@@ -106,4 +106,16 @@ test('exact package catalog, trial override and paid branch caps deny over-entit
  assert.equal(verifiedPackageModules('unrecognized','trial',[...trialFeatures],30),false);
  assert.equal(verifiedPackageModules('toString','paid',starter,3),false);
  assert.equal(verifiedPackageModules('starter','paid',starter,'3'),false);
+});
+
+test('central reader must prove exact identity and no direct or inherited excess authority',()=>{
+ const role='lwsaas_product_'+tenant.replaceAll('-','');
+ const proof:ReaderPrivilegeProof={database:'lightworld_saas',role,sessionRole:role,canLogin:true,superuser:false,createRole:false,createDb:false,replication:false,bypassRls:false,exactReaderMembership:true,unsafeMembership:false,unsafeReaderGroup:false,databaseCreateOrTemp:false,schemaCreate:false,domainConnect:false,relationAccess:false,sequenceAccess:false,boundFunction:true,otherFunction:false};
+ assert.doesNotThrow(()=>verifyReaderPrivilegeProof(tenant,[proof]));
+ for(const [key,value] of Object.entries(proof)) {
+  if(typeof value==='boolean')assert.throws(()=>verifyReaderPrivilegeProof(tenant,[{...proof,[key]:!value}]),key);
+  else assert.throws(()=>verifyReaderPrivilegeProof(tenant,[{...proof,[key]:'foreign'}]),key);
+ }
+ for(const rows of [null,[],[proof,proof],[{}],[{...proof,relationAccess:null}]])assert.throws(()=>verifyReaderPrivilegeProof(tenant,rows));
+ assert.throws(()=>verifyReaderPrivilegeProof('23456789-1234-4234-8234-123456789abc',[proof]));
 });
