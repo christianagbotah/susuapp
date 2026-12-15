@@ -36,7 +36,7 @@ PY
 # Reuse the exact encrypted attempt after interruption. Never replace an
 # ambiguous attempt; an incomplete intent requires independent review.
 helper="$(dirname "$(realpath "$0")")/offsite-replica-evidence.py"
-[[ -f $helper && ! -L $helper && $(stat -c '%u:%g:%h' "$helper") == 0:0:1 ]]
+[[ -f $helper && ! -L $helper && $(stat -c '%u:%g:%h' "$helper") == 0:0:1 && ( $(stat -c '%a' "$helper") == 600 || $(stat -c '%a' "$helper") == 700 ) ]]
 out="$b/offsite-pending"
 trap 'echo "Private ciphertext staging retained for review: $out" >&2' ERR
 if [[ ! -e $out && ! -L $out ]]; then
