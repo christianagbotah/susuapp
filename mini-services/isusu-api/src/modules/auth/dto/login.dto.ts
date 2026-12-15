@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, MinLength, MaxLength, Matches } from 'class-validator';
+import { IsString, MinLength, MaxLength, Matches, IsOptional, IsIn } from 'class-validator';
 
 export class LoginDto {
   @ApiProperty({ example: '0241234567', description: 'Ghana phone number (10 digits, local format)' })
@@ -13,4 +13,10 @@ export class LoginDto {
   @MaxLength(6)
   @Matches(/^\d{4,6}$/)
   pin: string;
+
+  @IsOptional() @IsIn(['totp','recovery'])
+  factorKind?:'totp'|'recovery';
+
+  @IsOptional() @IsString() @Matches(/^(?:\d{6}|[A-Za-z0-9_-]{22})$/)
+  factorCode?:string;
 }
