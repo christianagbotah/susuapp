@@ -2,7 +2,7 @@ import {managedRegistration} from './register-managed-workspace.mjs';
 const initial='46d7888b47b9d337968831935f41c7af9eb32f47';
 const upgrade='20c8ccf401f08e5c29edb2d3a7beae40badbb9a3';
 const dns='eb8329367c20050dd402bb62ead7449d4798e879';
-const reserved='2d39d457f660e58c72d16f99d91e01768524320d';
+const reserved='e4dfffa3963f7b13d55195aa2881ec32c014664d';
 // Exact source hashes are independently computed from the trusted git objects
 // by the operator wrapper, not read from the database being audited.
 function literal(s){if(typeof s!=='string'||!/^[a-zA-Z0-9_./-]+$/.test(s))throw Error('Invalid SQL literal');return "'"+s+"'";}
