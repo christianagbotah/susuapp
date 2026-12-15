@@ -13,11 +13,11 @@ export type MfaKey={id:string;bytes:Buffer};
 type Envelope={v:1;kid:string;nonce:string;ciphertext:string;tag:string};
 
 function identity(i:MfaIdentity){
- if(!i||!instancePattern.test(i.instance)||!userPattern.test(i.userId)||!uuid.test(i.enrollmentId))return fail();
+ if(!i||typeof i.instance!=='string'||typeof i.userId!=='string'||typeof i.enrollmentId!=='string'||!instancePattern.test(i.instance)||!userPattern.test(i.userId)||!uuid.test(i.enrollmentId))return fail();
  return [i.instance,i.userId,i.enrollmentId];
 }
 function key(k:MfaKey){
- if(!k||!keyIdPattern.test(k.id)||!Buffer.isBuffer(k.bytes)||k.bytes.length!==32)return fail();
+ if(!k||typeof k.id!=='string'||!keyIdPattern.test(k.id)||!Buffer.isBuffer(k.bytes)||k.bytes.length!==32)return fail();
  return k;
 }
 function canonicalBase64(value:unknown,length:number){
@@ -58,7 +58,7 @@ export function decryptMfaSeed(raw:unknown,i:MfaIdentity,keys:ReadonlyMap<string
  if(typeof raw!=='string'||Buffer.byteLength(raw)>512)return fail();
  try{
   const r=JSON.parse(raw) as Envelope;
-  if(!r||Object.keys(r).sort().join(',')!=='ciphertext,kid,nonce,tag,v'||r.v!==1||!keyIdPattern.test(r.kid))return fail();
+  if(!r||Object.keys(r).sort().join(',')!=='ciphertext,kid,nonce,tag,v'||r.v!==1||typeof r.kid!=='string'||!keyIdPattern.test(r.kid))return fail();
   const k=key(keys.get(r.kid)!);
   if(k.id!==r.kid)return fail();
   const decipher=createDecipheriv('aes-256-gcm',k.bytes,canonicalBase64(r.nonce,12),{authTagLength:16});
@@ -107,7 +107,7 @@ export function generateRecoveryCodes(i:MfaIdentity){
  return {codes,digests};
 }
 export function validRecoveryDigests(values:unknown):values is string[]{
- return Array.isArray(values)&&values.length<=RECOVERY_CODE_COUNT&&values.every(x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x))&&new Set(values).size===values.length;
+ return Array.isArray(values)&&values.length<=RECOVERY_CODE_COUNT&&[...values].every(x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x))&&new Set(values).size===values.length;
 }
 /** Consume a one-time recovery proof. Store only the resulting digests.
  * Must be committed with session issuance under a serializable transaction. */
