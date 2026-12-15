@@ -21,7 +21,7 @@ CREATE TABLE "MfaCredential" (
  CONSTRAINT "MfaCredential_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
  CONSTRAINT mfa_revision_positive CHECK ("revision">0),
  CONSTRAINT mfa_enrollment_identity CHECK ("enrollmentId" ~ '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'),
- CONSTRAINT mfa_envelope_bounded CHECK (length("seedEnvelope") BETWEEN 1 AND 512 AND jsonb_typeof("seedEnvelope"::jsonb)='object'
+ CONSTRAINT mfa_envelope_bounded CHECK (length("seedEnvelope") >= 1 AND length("seedEnvelope") <= 512 AND jsonb_typeof("seedEnvelope"::jsonb)='object'
   AND "seedEnvelope"::jsonb ?& ARRAY['v','kid','nonce','ciphertext','tag']
   AND ("seedEnvelope"::jsonb - ARRAY['v','kid','nonce','ciphertext','tag'])='{}'::jsonb
   AND ("seedEnvelope"::jsonb->'v')='1'::jsonb
