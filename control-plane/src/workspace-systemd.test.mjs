@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {renderWorkspaceServices} from './workspace-systemd.mjs';
-import {apiLaunchEnvironment,boundSubscriptionEnvironment,parseApiLaunchArgs,packagedEngineName,readPrivateCredential,systemdCredentialMount} from './tenant-api-launch.mjs';
+import {apiLaunchEnvironment,boundSubscriptionEnvironment,mfaLaunchEnvironment,parseApiLaunchArgs,packagedEngineName,readPrivateCredential,systemdCredentialMount} from './tenant-api-launch.mjs';
 import {mkdtempSync,writeFileSync,chmodSync,symlinkSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -109,4 +109,18 @@ test('bound credential accepts only protected regular files and rejects symlinks
   chmodSync(path,0o644);assert.throws(()=>readPrivateCredential(dir,'bound-subscription','sample_one'));
   symlinkSync(path,join(dir,'db-url'));assert.throws(()=>readPrivateCredential(dir,'db-url','sample_one'));
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('MFA keyring only enters the dedicated explicitly opted-in API service',()=>{
+ const code='sample_one',port='21002',dir='/run/credentials/isusupro-sample_one-api.service',jwt='x'.repeat(32);
+ const url='postgresql://isusupro_sample_one_app:fixture@127.0.0.1:5432/isusupro_sample_one?schema=public';
+ const k={id:'fixture_v1',key:Buffer.alloc(32,5).toString('base64url')};
+ const ring=JSON.stringify({active:k.id,keys:[k]});
+ assert.deepEqual(mfaLaunchEnvironment(ring),{ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:ring});
+ assert.equal(apiLaunchEnvironment(code,port,url,jwt).ISUSU_MFA_KEYRING,undefined);
+ assert.equal(apiLaunchEnvironment(code,port,url,jwt,false,null,ring).ISUSU_MFA_KEYRING,ring);
+ assert.equal(parseApiLaunchArgs([code,port,dir,'--mfa-rehearsal']).mfa,true);
+ assert.equal(parseApiLaunchArgs([code,port,dir,'--bound-subscription','--mfa-rehearsal']).mfa,true);
+ for(const a of [[code,port,'/tmp','--mfa-rehearsal'],[code,port,dir,'--mfa-rehearsal','--bound-subscription'],[code,port,dir,'--mfa-rehearsal','--mfa-rehearsal']])assert.throws(()=>parseApiLaunchArgs(a));
+ for(const raw of ['{}',JSON.stringify({active:'other',keys:[k]}),JSON.stringify({active:k.id,keys:[k,k]}),JSON.stringify({active:k.id,keys:[{...k,key:'short'}]})])assert.throws(()=>mfaLaunchEnvironment(raw));
 });
