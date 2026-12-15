@@ -1,9 +1,9 @@
 import {managedHostname} from './dns-policy.mjs';
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const sha=/^[a-f0-9]{40}$/;
 /** Derive a dedicated deployment plan from a trusted registry row; no side effects. */
 export function workspaceManifest({workspaceId,slug,hosting,releaseSha,webPort,apiPort}){
- if(!uuid.test(workspaceId)||hosting!=='managed'||!sha.test(releaseSha))throw new Error('Invalid deployment identity');
+ if(typeof workspaceId!=='string'||!uuid.test(workspaceId)||hosting!=='managed'||typeof releaseSha!=='string'||!sha.test(releaseSha))throw new Error('Invalid deployment identity');
  const hostname=managedHostname(slug),code=slug.replaceAll('-','_'),database=`isusupro_${code}`;
  if(![webPort,apiPort].every(p=>Number.isSafeInteger(p)&&p>=20000&&p<=29999)||webPort===apiPort)throw new Error('Dedicated port allocation required');
  return Object.freeze({workspaceId,slug,hostname,releaseSha,database,runtimeRole:`${database}_app`,migrationRole:`${database}_migration`,webPort,apiPort,webBind:'127.0.0.1',apiBind:'127.0.0.1',deploymentClass:'synthetic_preview',activation:'disabled',stateDirectory:`/var/lib/isusupro-instances/${code}`,configDirectory:`/etc/isusupro-instances/${code}`,runtimeDirectory:`/opt/isusupro-instances/${code}`});
