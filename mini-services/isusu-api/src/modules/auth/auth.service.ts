@@ -5,10 +5,10 @@ import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {normalizeGhanaPhone} from './login-policy';
-import {reserveLogin,clearSuccessfulLogin} from './durable-login-throttle';
+import {reserveLogin} from './durable-login-throttle';
 import {prisma,type Tx} from '../../data/persistence';
 import {Prisma} from '@prisma/client';
-import {activeSessionEvidence} from './session-evidence';
+import {activeSessionEvidence,MAX_ACTIVE_SESSIONS,sessionAdmission} from './session-evidence';
 import { DataStoreService } from '../../data/data-store.service';
 import { LoginDto } from './dto/login.dto';
 import { DurationString, JwtPayload, Role } from '../../data/types';
@@ -39,7 +39,6 @@ export class AuthService {
     const user=await this.store.findUserByPhone(phone);
     const valid=await bcrypt.compare(dto.pin,user?.passwordHash||this.dummyHash);
     if(!user||!user.passwordHash||!valid) throw new UnauthorizedException('Invalid phone number or PIN');
-    try{await clearSuccessfulLogin(reservation);}catch{throw new HttpException('Login temporarily unavailable',HttpStatus.SERVICE_UNAVAILABLE);}
 
     const payload: JwtPayload = { sub: user.id, phone: user.phone, role: user.role, name: user.name, jti:randomUUID() };
     const expiresIn = (this.config.get<string>('jwtExpiresIn') || '12h') as DurationString;
@@ -47,7 +46,25 @@ export class AuthService {
 
     const claims=await this.jwtService.verifyAsync<JwtPayload & {exp:number}>(accessToken);
     if(!claims.jti||!Number.isSafeInteger(claims.exp))throw new UnauthorizedException('Session creation failed');
-    await prisma.authSession.create({data:{id:claims.jti,userId:user.id,expiresAt:new Date(claims.exp*1000)}});
+    // Only return a signed token after durable admission. Recheck the exact
+    // verified credential and identity under the same serializable transaction.
+    try{
+      await prisma.$transaction(async tx=>{
+        const now=new Date(),expiresAt=new Date(claims.exp*1000);
+        const current=await tx.user.findUnique({where:{id:user.id},select:{id:true,phone:true,role:true,passwordHash:true}});
+        const activeCount=await tx.authSession.count({where:{userId:user.id,revokedAt:null,expiresAt:{gt:now}}});
+        const admission=sessionAdmission({id:user.id,phone:user.phone,role:user.role,passwordHash:user.passwordHash??null},current,activeCount,expiresAt,now);
+        if(admission==='identity_changed')throw new UnauthorizedException('Invalid phone number or PIN');
+        if(admission==='capacity')throw new HttpException('Active session limit reached. Sign out another session first.',HttpStatus.TOO_MANY_REQUESTS);
+        if(admission!=='allowed')throw new HttpException('Login temporarily unavailable',HttpStatus.SERVICE_UNAVAILABLE);
+        await tx.authSession.create({data:{id:claims.jti!,userId:user.id,expiresAt}});
+        // Clear only this successful reservation; concurrent later attempts survive.
+        await tx.loginAttemptBucket.deleteMany({where:reservation});
+      },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:5000});
+    }catch(e){
+      if(e instanceof HttpException)throw e;
+      throw new HttpException('Login temporarily unavailable',HttpStatus.SERVICE_UNAVAILABLE);
+    }
     return {
       accessToken,
       tokenType: 'Bearer',
@@ -66,7 +83,7 @@ export class AuthService {
   async sessions(user:JwtPayload){
     return prisma.$transaction(async tx=>{
       const now=new Date();await this.sessionActor(tx,user,now);
-      const rows=await tx.authSession.findMany({where:{userId:user.sub,revokedAt:null,expiresAt:{gt:now}},orderBy:[{createdAt:'desc'},{id:'asc'}],take:201});
+      const rows=await tx.authSession.findMany({where:{userId:user.sub,revokedAt:null,expiresAt:{gt:now}},orderBy:[{createdAt:'desc'},{id:'asc'}],take:MAX_ACTIVE_SESSIONS+1});
       try{return {sessions:activeSessionEvidence(rows,user.sub,user.jti!,now),asOf:now.toISOString()};}catch{throw new BadRequestException('Complete active session evidence unavailable');}
     },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
   }
@@ -89,7 +106,7 @@ export class AuthService {
   async revokeOtherSessions(user:JwtPayload){
     try{return await prisma.$transaction(async tx=>{
       const now=new Date(),actor=await this.sessionActor(tx,user,now);
-      const rows=await tx.authSession.findMany({where:{userId:actor.id,revokedAt:null,expiresAt:{gt:now}},orderBy:{id:'asc'},take:201});
+      const rows=await tx.authSession.findMany({where:{userId:actor.id,revokedAt:null,expiresAt:{gt:now}},orderBy:{id:'asc'},take:MAX_ACTIVE_SESSIONS+1});
       let active:ReturnType<typeof activeSessionEvidence>;
       try{active=activeSessionEvidence(rows,actor.id,user.jti!,now);}catch{throw new ConflictException('Complete active session evidence unavailable');}
       const ids=active.filter(s=>!s.current).map(s=>s.id);
