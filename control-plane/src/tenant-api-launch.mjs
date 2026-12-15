@@ -24,13 +24,27 @@ export function boundSubscriptionEnvironment(code,raw){
  }catch{return fail();}
  return {ISUSU_SUBSCRIPTION_MODE:'bound_trial_rehearsal',ISUSU_SAAS_TENANT_ID:tenant,ISUSU_SAAS_HOSTNAME:hostname,ISUSU_SAAS_MIN_REVISION:String(minimumRevision),ISUSU_SAAS_READER_URL:readerUrl};
 }
-export function apiLaunchEnvironment(code,port,dbUrl,jwt,enrollment=false,boundCredential=null){
+export function mfaLaunchEnvironment(raw){
+ if(typeof raw!=='string'||Buffer.byteLength(raw)>2048)return fail();
+ try{
+  const r=JSON.parse(raw);
+  if(!r||Object.keys(r).sort().join(',')!=='active,keys'||typeof r.active!=='string'||!Array.isArray(r.keys)||r.keys.length<1||r.keys.length>4)return fail();
+  const ids=new Set();
+  for(const k of r.keys){
+   if(!k||Object.keys(k).sort().join(',')!=='id,key'||typeof k.id!=='string'||!/^[a-z][a-z0-9_-]{0,31}$/.test(k.id)||typeof k.key!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(k.key)||Buffer.from(k.key,'base64url').length!==32||Buffer.from(k.key,'base64url').toString('base64url')!==k.key||ids.has(k.id))return fail();
+   ids.add(k.id);
+  }
+  if(!ids.has(r.active))return fail();
+  return {ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:raw};
+ }catch{return fail();}
+}
+export function apiLaunchEnvironment(code,port,dbUrl,jwt,enrollment=false,boundCredential=null,mfaCredential=null){
  if(boundCredential!==null&&enrollment)return fail();
  if(typeof enrollment!=='boolean'||enrollment&&(code!=='lightworld_pilot'||port!=='21982'))return fail();
  if(!codePattern.test(code??'')||typeof port!=='string'||!/^2[0-9]{4}$/.test(port)||typeof dbUrl!=='string'||dbUrl.length>4096||/[\x00-\x20\x7f]/.test(dbUrl)||typeof jwt!=='string'||jwt.length<32||jwt.length>4096||/[\x00-\x20\x7f]/.test(jwt))return fail();
  const name='isusupro_'+code;
  let u;try{u=new URL(dbUrl);if(!['postgresql:','postgres:'].includes(u.protocol)||u.hostname!=='127.0.0.1'||!u.port||u.pathname!=='/'+name||decodeURIComponent(u.username)!==name+'_app'||!u.password||u.hash||u.searchParams.get('schema')!=='public'||[...u.searchParams.keys()].length!==1)return fail();}catch{return fail();}
- return {PATH:'/usr/bin:/bin',NODE_ENV:'production',API_BIND_HOST:'127.0.0.1',PORT:port,ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview',DATABASE_URL:dbUrl,JWT_SECRET:jwt,...(enrollment?{ISUSU_PILOT_ENROLLMENT:'1'}:{}),...(boundCredential===null?{}:boundSubscriptionEnvironment(code,boundCredential))};
+ return {PATH:'/usr/bin:/bin',NODE_ENV:'production',API_BIND_HOST:'127.0.0.1',PORT:port,ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview',DATABASE_URL:dbUrl,JWT_SECRET:jwt,...(enrollment?{ISUSU_PILOT_ENROLLMENT:'1'}:{}),...(boundCredential===null?{}:boundSubscriptionEnvironment(code,boundCredential)),...(mfaCredential===null?{}:mfaLaunchEnvironment(mfaCredential))};
 }
 // Only the packaged x64 Linux/OpenSSL 3 engines are supported by this candidate.
 export function packagedEngineName(osRelease,platform,arch,openssl){
@@ -53,7 +67,7 @@ export function systemdCredentialMount(directory,code,metadata,mountInfo){
  return sep>5&&['tmpfs','ramfs'].includes(fields[sep+1])&&['ro','nosuid','nodev','noexec'].every(x=>options.has(x));
 }
 export function readPrivateCredential(directory,name,code){
- if(!['db-url','jwt-secret','bound-subscription'].includes(name))return fail();
+ if(!['db-url','jwt-secret','bound-subscription','mfa-keyring'].includes(name))return fail();
  const fd=openSync(join(directory,name),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
  try{
   const s=fstatSync(fd);
@@ -70,20 +84,21 @@ export function readPrivateCredential(directory,name,code){
 // Only a root-managed service command may pass this non-secret opt-in.
 // No inherited environment or generic argument forwarding. Bound trial mode is separate from pilot enrollment.
 export function parseApiLaunchArgs(args){
- if(!Array.isArray(args)||![3,4].includes(args.length))return fail();
- const [code,port,directory,flag]=args;
+ if(!Array.isArray(args)||![3,4,5].includes(args.length))return fail();
+ const [code,port,directory,...flags]=args;
  if(typeof directory!=='string'||!isAbsolute(directory))return fail();
- const enrollment=flag==='--pilot-enrollment',bound=flag==='--bound-subscription';
- if(args.length===4&&!enrollment&&!bound)return fail();
+ const enrollment=flags.includes('--pilot-enrollment'),bound=flags.includes('--bound-subscription'),mfa=flags.includes('--mfa-rehearsal');
+ if(flags.some(f=>!['--pilot-enrollment','--bound-subscription','--mfa-rehearsal'].includes(f))||new Set(flags).size!==flags.length||enrollment&&bound||mfa&&flags.at(-1)!=='--mfa-rehearsal')return fail();
  if(enrollment&&(code!=='lightworld_pilot'||port!=='21982'))return fail();
  if(bound&&(!codePattern.test(code??'')||code==='lightworld_pilot'||directory!=='/run/credentials/isusupro-'+code+'-api.service'))return fail();
- return {code,port,directory,enrollment,bound};
+ if(mfa&&(!codePattern.test(code??'')||directory!=='/run/credentials/isusupro-'+code+'-api.service'))return fail();
+ return {code,port,directory,enrollment,bound,mfa};
 }
 function main(){
- const {code,port,directory,enrollment,bound}=parseApiLaunchArgs(process.argv.slice(2));
- let db,jwt,env,engine,credential=null;
- try{db=readPrivateCredential(directory,'db-url',code);jwt=readPrivateCredential(directory,'jwt-secret',code);if(bound)credential=readPrivateCredential(directory,'bound-subscription',code);}catch{throw Error('credential_read');}
- try{env=apiLaunchEnvironment(code,port,db,jwt,enrollment,credential);}catch{throw Error('credential_identity');}
+ const {code,port,directory,enrollment,bound,mfa}=parseApiLaunchArgs(process.argv.slice(2));
+ let db,jwt,env,engine,credential=null,mfaCredential=null;
+ try{db=readPrivateCredential(directory,'db-url',code);jwt=readPrivateCredential(directory,'jwt-secret',code);if(bound)credential=readPrivateCredential(directory,'bound-subscription',code);if(mfa)mfaCredential=readPrivateCredential(directory,'mfa-keyring',code);}catch{throw Error('credential_read');}
+ try{env=apiLaunchEnvironment(code,port,db,jwt,enrollment,credential,mfaCredential);}catch{throw Error('credential_identity');}
  const runtime=dirname(fileURLToPath(import.meta.url));
  try{engine=join(runtime,'node_modules/.prisma/client',packagedEngineName(readFileSync('/etc/os-release','utf8'),process.platform,process.arch,process.versions.openssl));if(!lstatSync(engine).isFile())return fail();}catch{throw Error('packaged_engine');}
  env.PRISMA_QUERY_ENGINE_LIBRARY=engine;

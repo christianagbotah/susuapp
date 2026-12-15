@@ -11,6 +11,9 @@ import {Prisma} from '@prisma/client';
 import {activeSessionEvidence,MAX_ACTIVE_SESSIONS,sessionAdmission} from './session-evidence';
 import { DataStoreService } from '../../data/data-store.service';
 import { LoginDto } from './dto/login.dto';
+import {mfaRuntime,sessionMfaAllowed,type MfaRuntime} from './mfa-runtime';
+import {beginMfaEnrollment,confirmMfaEnrollment,consumeMfaProof} from './mfa-credential-store';
+import {MfaBeginDto,MfaConfirmDto} from './dto/mfa.dto';
 import { DurationString, JwtPayload, Role } from '../../data/types';
 
 export interface AuthResult {
@@ -57,7 +60,21 @@ export class AuthService {
         if(admission==='identity_changed')throw new UnauthorizedException('Invalid phone number or PIN');
         if(admission==='capacity')throw new HttpException('Active session limit reached. Sign out another session first.',HttpStatus.TOO_MANY_REQUESTS);
         if(admission!=='allowed')throw new HttpException('Login temporarily unavailable',HttpStatus.SERVICE_UNAVAILABLE);
-        await tx.authSession.create({data:{id:claims.jti!,userId:user.id,expiresAt}});
+        const credential=await tx.mfaCredential.findUnique({where:{userId:user.id},select:{state:true,enrollmentId:true}});
+        let factor:{mfaEnrollmentId:string|null;mfaMethod:string|null}={mfaEnrollmentId:null,mfaMethod:null};
+        if(credential?.state==='active'){
+          const cfg=mfaRuntime();
+          if(!cfg)throw new HttpException('Authenticator verification unavailable',HttpStatus.SERVICE_UNAVAILABLE);
+          if(!dto.factorKind||!dto.factorCode)throw new UnauthorizedException('Authenticator or recovery code required');
+          try{
+            const proof=await consumeMfaProof(tx,cfg.instance,user.id,{kind:dto.factorKind,code:dto.factorCode},cfg.keys,now);
+            factor={mfaEnrollmentId:proof.enrollmentId,mfaMethod:proof.method};
+          }catch{throw new UnauthorizedException('Invalid authenticator or recovery code');}
+        }else if(dto.factorKind!==undefined||dto.factorCode!==undefined){
+          throw new UnauthorizedException('Invalid authenticator or recovery code');
+        }
+        if(!sessionMfaAllowed(credential,factor,mfaRuntime()!==null))throw new UnauthorizedException('Session factor not verified');
+        await tx.authSession.create({data:{id:claims.jti!,userId:user.id,expiresAt,...factor}});
         // Clear only this successful reservation; concurrent later attempts survive.
         await tx.loginAttemptBucket.deleteMany({where:reservation});
       },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:5000});
@@ -78,7 +95,59 @@ export class AuthService {
     const current=await tx.authSession.findFirst({where:{id:user.jti,userId:user.sub,revokedAt:null,expiresAt:{gt:now}}});
     const actor=await tx.user.findUnique({where:{id:user.sub},select:{id:true,name:true,phone:true,role:true}});
     if(!current||!actor||actor.role!==user.role||actor.phone!==user.phone)throw new UnauthorizedException('Inactive session');
+    const credential=await tx.mfaCredential.findUnique({where:{userId:actor.id},select:{state:true,enrollmentId:true}});
+    if(!sessionMfaAllowed(credential,current,mfaRuntime()!==null))throw new UnauthorizedException('Session factor not verified');
     return actor;
+  }
+  async mfaStatus(user:JwtPayload){
+    return prisma.$transaction(async tx=>{
+      const now=new Date(),actor=await this.sessionActor(tx,user,now);
+      const row=await tx.mfaCredential.findUnique({where:{userId:actor.id},select:{state:true,pendingExpiresAt:true}});
+      if(!mfaRuntime())return {enabled:false,state:'not_configured'};
+      if(!row||row.state==='pending'&&row.pendingExpiresAt&&row.pendingExpiresAt<=now)return {enabled:true,state:'not_enrolled'};
+      if(row.state==='active')return {enabled:true,state:'active'};
+      if(row.state==='pending'&&row.pendingExpiresAt&&row.pendingExpiresAt>now)return {enabled:true,state:'pending',expiresAt:row.pendingExpiresAt.toISOString()};
+      throw new HttpException('Authenticator status unavailable',HttpStatus.SERVICE_UNAVAILABLE);
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }
+  private async mfaAction<T>(user:JwtPayload,pin:string,operation:(tx:Tx,cfg:MfaRuntime,actor:{id:string;name:string;role:string},now:Date)=>Promise<T>){
+    const cfg=mfaRuntime();
+    if(!cfg)throw new ForbiddenException('Authenticator enrollment not commissioned');
+    let reservation:Awaited<ReturnType<typeof reserveLogin>>;
+    try{reservation=await reserveLogin(user.phone,this.config.get<string>('jwtSecret')??'');}
+    catch{throw new HttpException('Authenticator verification unavailable',HttpStatus.SERVICE_UNAVAILABLE);}
+    if(!reservation)throw new HttpException('Too many attempts. Try again later.',HttpStatus.TOO_MANY_REQUESTS);
+    const verified=await prisma.user.findUnique({where:{id:user.sub},select:{id:true,phone:true,role:true,passwordHash:true}});
+    if(!verified||verified.phone!==user.phone||verified.role!==user.role||!await bcrypt.compare(pin,verified.passwordHash))
+      throw new UnauthorizedException('Invalid current credential');
+    try{
+      return await prisma.$transaction(async tx=>{
+        const now=new Date(),actor=await this.sessionActor(tx,user,now);
+        const current=await tx.user.findUnique({where:{id:actor.id},select:{phone:true,role:true,passwordHash:true}});
+        if(!current||current.passwordHash!==verified.passwordHash||current.phone!==verified.phone||current.role!==verified.role)
+          throw new UnauthorizedException('Invalid current credential');
+        const result=await operation(tx,cfg,actor,now);
+        await tx.loginAttemptBucket.deleteMany({where:reservation!});
+        return result;
+      },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:1000,timeout:5000});
+    }catch(e){
+      if(e instanceof HttpException)throw e;
+      throw new ConflictException('Authenticator operation not verified. Check your account status before retrying.');
+    }
+  }
+  async mfaBegin(user:JwtPayload,dto:MfaBeginDto){
+    return this.mfaAction(user,dto.pin,async(tx,cfg,actor,now)=>{
+      const result=await beginMfaEnrollment(tx,cfg.instance,actor.id,cfg.active,now);
+      await tx.auditLog.create({data:{actorId:actor.id,actorName:actor.name,actorRole:actor.role,action:'auth.mfa.begin',entityType:'mfa_credential',entityId:result.enrollmentId,detail:'Owner initiated authenticator enrollment'}});
+      return result;
+    });
+  }
+  async mfaConfirm(user:JwtPayload,dto:MfaConfirmDto){
+    return this.mfaAction(user,dto.pin,async(tx,cfg,actor,now)=>{
+      const result=await confirmMfaEnrollment(tx,cfg.instance,actor.id,dto.enrollmentId,dto.code,cfg.keys,now);
+      await tx.auditLog.create({data:{actorId:actor.id,actorName:actor.name,actorRole:actor.role,action:'auth.mfa.confirm',entityType:'mfa_credential',entityId:result.enrollmentId,detail:'Owner confirmed authenticator; earlier sessions revoked'}});
+      return {...result,requiresSignIn:true};
+    });
   }
   async sessions(user:JwtPayload){
     return prisma.$transaction(async tx=>{

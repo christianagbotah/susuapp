@@ -43,6 +43,9 @@ def main() -> None:
         "SELECT coalesce(json_agg(x ORDER BY table_name, ordinal_position),'[]'::json) FROM (SELECT table_name,column_name,ordinal_position,data_type,udt_name,is_nullable,column_default FROM information_schema.columns WHERE table_schema='public') x",
         "SELECT coalesce(json_agg(x ORDER BY rel,conname),'[]'::json) FROM (SELECT c.relname AS rel, k.conname, k.contype, pg_get_constraintdef(k.oid) AS definition FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public') x",
         "SELECT coalesce(json_agg(x ORDER BY tablename,indexname),'[]'::json) FROM (SELECT tablename,indexname,indexdef FROM pg_indexes WHERE schemaname='public') x",
+        # Security-critical SQL behavior must survive recovery as well as rows.
+        "SELECT coalesce(json_agg(x ORDER BY name,args),'[]'::json) FROM (SELECT p.proname AS name,pg_get_function_identity_arguments(p.oid) AS args,pg_get_functiondef(p.oid) AS definition FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind IN ('f','p','w')) x",
+        "SELECT coalesce(json_agg(x ORDER BY rel,name),'[]'::json) FROM (SELECT c.relname AS rel,t.tgname AS name,t.tgenabled AS enabled,pg_get_triggerdef(t.oid) AS definition FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) x",
     ]
     for i, sql in enumerate(metadata_queries, 1):
         if fingerprint(query(source, sql)) != fingerprint(query(restored, sql)):
@@ -57,7 +60,7 @@ def main() -> None:
         if fingerprint(query(source, sql)) != fingerprint(query(restored, sql)):
             raise SystemExit(f'Restored rows differ in table {table}')
         total += int(query(source, f'SELECT count(*) FROM public."{table}"'))
-    print(f'PostgreSQL restore verified: {len(tables)} tables, {total} rows, matching column, constraint and index definitions')
+    print(f'PostgreSQL restore verified: {len(tables)} tables, {total} rows, matching column, constraint, index, function and trigger definitions')
 
 
 if __name__ == '__main__':
