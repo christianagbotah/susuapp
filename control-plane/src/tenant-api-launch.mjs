@@ -5,12 +5,32 @@ import {spawn} from 'node:child_process';
 const fail=()=>{throw Error('Dedicated API launch configuration invalid');};
 const codePattern=/^[a-z][a-z0-9_]{2,22}$/;
 // No ambient environment, secret-bearing arguments, or shell evaluation.
-export function apiLaunchEnvironment(code,port,dbUrl,jwt,enrollment=false){
+// The independently commissioned central registry is never a product database.
+const tenantPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const slugPattern=/^[a-z][a-z0-9-]{1,21}[a-z0-9]$/;
+const reservedSlugs=new Set(['www','api','admin','demo','billing','support','mail','auth','login','app','apps','status','portal','assets','static','cdn','plans','localhost','isusupro','lightworld','root','postgres','system','test','staging']);
+export function boundSubscriptionEnvironment(code,raw){
+ if(typeof code!=='string'||!codePattern.test(code)||code==='lightworld_pilot'||typeof raw!=='string'||Buffer.byteLength(raw)>4096)return fail();
+ const slug=code.replaceAll('_','-');
+ if(!slugPattern.test(slug)||slug.includes('--')||reservedSlugs.has(slug))return fail();
+ let config;try{config=JSON.parse(raw);}catch{return fail();}
+ const keys=['tenant','hostname','minimumRevision','readerUrl'];
+ if(!config||Array.isArray(config)||typeof config!=='object'||Object.keys(config).length!==keys.length||!keys.every(k=>Object.hasOwn(config,k)))return fail();
+ const {tenant,hostname,minimumRevision,readerUrl}=config;
+ if(typeof tenant!=='string'||!tenantPattern.test(tenant)||hostname!==slug+'-isusu.lightworldtech.com'||!Number.isSafeInteger(minimumRevision)||minimumRevision<1||minimumRevision>1000000||typeof readerUrl!=='string'||/[\x00-\x20\x7f]/.test(readerUrl))return fail();
+ try{
+  const u=new URL(readerUrl);
+  if(!['postgresql:','postgres:'].includes(u.protocol)||u.hostname!=='127.0.0.1'||!u.port||u.pathname!=='/lightworld_saas'||decodeURIComponent(u.username)!=='lwsaas_product_'+tenant.replaceAll('-','')||!u.password||u.hash||u.searchParams.getAll('schema').length!==1||u.searchParams.get('schema')!=='saas'||[...u.searchParams.keys()].length!==1)return fail();
+ }catch{return fail();}
+ return {ISUSU_SUBSCRIPTION_MODE:'bound_trial_rehearsal',ISUSU_SAAS_TENANT_ID:tenant,ISUSU_SAAS_HOSTNAME:hostname,ISUSU_SAAS_MIN_REVISION:String(minimumRevision),ISUSU_SAAS_READER_URL:readerUrl};
+}
+export function apiLaunchEnvironment(code,port,dbUrl,jwt,enrollment=false,boundCredential=null){
+ if(boundCredential!==null&&enrollment)return fail();
  if(typeof enrollment!=='boolean'||enrollment&&(code!=='lightworld_pilot'||port!=='21982'))return fail();
  if(!codePattern.test(code??'')||typeof port!=='string'||!/^2[0-9]{4}$/.test(port)||typeof dbUrl!=='string'||dbUrl.length>4096||/[\x00-\x20\x7f]/.test(dbUrl)||typeof jwt!=='string'||jwt.length<32||jwt.length>4096||/[\x00-\x20\x7f]/.test(jwt))return fail();
  const name='isusupro_'+code;
  let u;try{u=new URL(dbUrl);if(!['postgresql:','postgres:'].includes(u.protocol)||u.hostname!=='127.0.0.1'||!u.port||u.pathname!=='/'+name||decodeURIComponent(u.username)!==name+'_app'||!u.password||u.hash||u.searchParams.get('schema')!=='public'||[...u.searchParams.keys()].length!==1)return fail();}catch{return fail();}
- return {PATH:'/usr/bin:/bin',NODE_ENV:'production',API_BIND_HOST:'127.0.0.1',PORT:port,ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview',DATABASE_URL:dbUrl,JWT_SECRET:jwt,...(enrollment?{ISUSU_PILOT_ENROLLMENT:'1'}:{})};
+ return {PATH:'/usr/bin:/bin',NODE_ENV:'production',API_BIND_HOST:'127.0.0.1',PORT:port,ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview',DATABASE_URL:dbUrl,JWT_SECRET:jwt,...(enrollment?{ISUSU_PILOT_ENROLLMENT:'1'}:{}),...(boundCredential===null?{}:boundSubscriptionEnvironment(code,boundCredential))};
 }
 // Only the packaged x64 Linux/OpenSSL 3 engines are supported by this candidate.
 export function packagedEngineName(osRelease,platform,arch,openssl){
@@ -33,7 +53,7 @@ export function systemdCredentialMount(directory,code,metadata,mountInfo){
  return sep>5&&['tmpfs','ramfs'].includes(fields[sep+1])&&['ro','nosuid','nodev','noexec'].every(x=>options.has(x));
 }
 export function readPrivateCredential(directory,name,code){
- if(!['db-url','jwt-secret'].includes(name))return fail();
+ if(!['db-url','jwt-secret','bound-subscription'].includes(name))return fail();
  const fd=openSync(join(directory,name),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
  try{
   const s=fstatSync(fd);
@@ -48,20 +68,22 @@ export function readPrivateCredential(directory,name,code){
  }finally{closeSync(fd);}
 }
 // Only a root-managed service command may pass this non-secret opt-in.
-// No inherited environment, generic argument forwarding or customer tenant opt-in.
+// No inherited environment or generic argument forwarding. Bound trial mode is separate from pilot enrollment.
 export function parseApiLaunchArgs(args){
  if(!Array.isArray(args)||![3,4].includes(args.length))return fail();
  const [code,port,directory,flag]=args;
  if(typeof directory!=='string'||!isAbsolute(directory))return fail();
- const enrollment=args.length===4;
- if(enrollment&&(flag!=='--pilot-enrollment'||code!=='lightworld_pilot'||port!=='21982'))return fail();
- return {code,port,directory,enrollment};
+ const enrollment=flag==='--pilot-enrollment',bound=flag==='--bound-subscription';
+ if(args.length===4&&!enrollment&&!bound)return fail();
+ if(enrollment&&(code!=='lightworld_pilot'||port!=='21982'))return fail();
+ if(bound&&(!codePattern.test(code??'')||code==='lightworld_pilot'||directory!=='/run/credentials/isusupro-'+code+'-api.service'))return fail();
+ return {code,port,directory,enrollment,bound};
 }
 function main(){
- const {code,port,directory,enrollment}=parseApiLaunchArgs(process.argv.slice(2));
- let db,jwt,env,engine;
- try{db=readPrivateCredential(directory,'db-url',code);jwt=readPrivateCredential(directory,'jwt-secret',code);}catch{throw Error('credential_read');}
- try{env=apiLaunchEnvironment(code,port,db,jwt,enrollment);}catch{throw Error('credential_identity');}
+ const {code,port,directory,enrollment,bound}=parseApiLaunchArgs(process.argv.slice(2));
+ let db,jwt,env,engine,credential=null;
+ try{db=readPrivateCredential(directory,'db-url',code);jwt=readPrivateCredential(directory,'jwt-secret',code);if(bound)credential=readPrivateCredential(directory,'bound-subscription',code);}catch{throw Error('credential_read');}
+ try{env=apiLaunchEnvironment(code,port,db,jwt,enrollment,credential);}catch{throw Error('credential_identity');}
  const runtime=dirname(fileURLToPath(import.meta.url));
  try{engine=join(runtime,'node_modules/.prisma/client',packagedEngineName(readFileSync('/etc/os-release','utf8'),process.platform,process.arch,process.versions.openssl));if(!lstatSync(engine).isFile())return fail();}catch{throw Error('packaged_engine');}
  env.PRISMA_QUERY_ENGINE_LIBRARY=engine;
