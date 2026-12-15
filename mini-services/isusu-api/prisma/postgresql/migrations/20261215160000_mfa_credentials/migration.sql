@@ -1,7 +1,7 @@
 -- Additive isolated MFA storage foundation. No credential or session is
 -- created by migration. No existing user or financial record is rewritten.
 CREATE FUNCTION mfa_valid_recovery_digests(value text) RETURNS boolean
-LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $
+LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
  SELECT CASE WHEN jsonb_typeof(value::jsonb)<>'array' THEN false ELSE
   (SELECT count(*)<=10 AND count(*)=count(DISTINCT x)
    AND coalesce(bool_and(jsonb_typeof(x)='string' AND (x#>>'{}') ~ '^[a-f0-9]{64}
@@ -67,7 +67,7 @@ CREATE TRIGGER guard_mfa_credential_transition BEFORE UPDATE OR DELETE ON "MfaCr
 FOR EACH ROW EXECUTE FUNCTION guard_mfa_credential_transition();
 ),true)
    FROM jsonb_array_elements(value::jsonb) x) END
-$;
+$$;
 CREATE TABLE "MfaCredential" (
  "userId" TEXT NOT NULL PRIMARY KEY,
  "enrollmentId" TEXT NOT NULL UNIQUE,
