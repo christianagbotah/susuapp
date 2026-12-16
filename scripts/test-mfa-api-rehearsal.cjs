@@ -9,8 +9,10 @@ const {setTimeout:delay}=require('node:timers/promises');
 const code='mfa_fixture',database='isusupro_mfa_fixture',role=database+'_app';
 const raw=process.env.DATABASE_URL||'';
 const u=new URL(raw);
-assert.equal(process.env.ISUSU_MFA_FIXTURE,'isolated_disposable');
-assert.equal(u.hostname,'127.0.0.1');assert.equal(u.port,'55432');
+const hosted=process.env.ISUSU_MFA_FIXTURE==='github_hosted_disposable';
+if(hosted){assert.equal(process.env.CI,'true');assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(raw,'postgresql://isusupro_mfa_fixture_app:ci-only-mfa-fixture@127.0.0.1:5432/isusupro_mfa_fixture?schema=public');}
+else assert.equal(process.env.ISUSU_MFA_FIXTURE,'isolated_disposable');
+assert.equal(u.hostname,'127.0.0.1');assert.equal(u.port,hosted?'5432':'55432');
 assert.equal(u.pathname,'/'+database);assert.equal(u.username,role);
 const requireApi=createRequire(join(process.cwd(),'package.json'));
 const {PrismaClient}=requireApi('@prisma/client'),bcrypt=requireApi('bcryptjs');
@@ -24,7 +26,8 @@ const secrets=[key,pin];let child,log;
 async function start(enabled){
  log=join(process.env.FIXTURE_TEMP,enabled?'mfa-api.log':'mfa-disabled.log');
  const fd=openSync(log,'wx',0o600);
- const env={PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',DATABASE_URL:raw,JWT_SECRET:jwt,API_BIND_HOST:'127.0.0.1',PORT:'21002',ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview',PRISMA_QUERY_ENGINE_LIBRARY:process.env.PRISMA_QUERY_ENGINE_LIBRARY};
+ const env={PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',DATABASE_URL:raw,JWT_SECRET:jwt,API_BIND_HOST:'127.0.0.1',PORT:'21002',ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview'};
+ if(process.env.PRISMA_QUERY_ENGINE_LIBRARY)env.PRISMA_QUERY_ENGINE_LIBRARY=process.env.PRISMA_QUERY_ENGINE_LIBRARY;
  if(enabled)Object.assign(env,{ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:ring});
  child=spawn(process.execPath,['dist/main.js'],{env,stdio:['ignore',fd,fd]});
  closeSync(fd);
