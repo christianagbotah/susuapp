@@ -20,6 +20,21 @@ BEGIN
   VALUES('mfa-storage-fixture','12345678-1234-4234-8234-123456789abc','pending','{"plaintext":"invalid"}','[]',t+interval '10 minutes',t,t);
   RAISE EXCEPTION 'unprotected seed accepted';
  EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO "MfaCredential"("userId","enrollmentId","state","seedEnvelope","recoveryDigestsJson","activatedAt","lastAcceptedStep","createdAt","updatedAt")
+  VALUES('mfa-storage-fixture','12345678-1234-4234-8234-123456789abc','active',envelope,proofs,t,100,t,t);
+  RAISE EXCEPTION 'direct active insertion accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO "MfaCredential"("userId","enrollmentId","state","seedEnvelope","recoveryDigestsJson","revision","pendingExpiresAt","createdAt","updatedAt")
+  VALUES('mfa-storage-fixture','12345678-1234-4234-8234-123456789abc','pending',envelope,'[]',2,t+interval '10 minutes',t,t);
+  RAISE EXCEPTION 'noninitial reservation revision accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO "MfaCredential"("userId","enrollmentId","state","seedEnvelope","recoveryDigestsJson","pendingExpiresAt","createdAt","updatedAt")
+  VALUES('mfa-storage-fixture','12345678-1234-4234-8234-123456789abc','pending',envelope,'[]',t+interval '11 minutes',t,t);
+  RAISE EXCEPTION 'invalid reservation window accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
  INSERT INTO "MfaCredential"("userId","enrollmentId","state","seedEnvelope","recoveryDigestsJson","pendingExpiresAt","createdAt","updatedAt")
  VALUES('mfa-storage-fixture','12345678-1234-4234-8234-123456789abc','pending',envelope,'[]',t+interval '10 minutes',t,t);
  BEGIN
@@ -30,6 +45,18 @@ BEGIN
  "recoveryDigestsJson"=proofs WHERE "userId"='mfa-storage-fixture';
  UPDATE "MfaCredential" SET "revision"=3,"lastAcceptedStep"=101,"updatedAt"=t+interval '2 minutes' WHERE "userId"='mfa-storage-fixture';
  UPDATE "MfaCredential" SET "revision"=4,"recoveryDigestsJson"=("recoveryDigestsJson"::jsonb-0)::text,"updatedAt"=t+interval '3 minutes' WHERE "userId"='mfa-storage-fixture';
+ BEGIN
+  UPDATE "MfaCredential" SET "revision"=5 WHERE "userId"='mfa-storage-fixture';
+  RAISE EXCEPTION 'proof-free revision accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  UPDATE "MfaCredential" SET "revision"=5,"recoveryDigestsJson"=("recoveryDigestsJson"::jsonb-0-0)::text WHERE "userId"='mfa-storage-fixture';
+  RAISE EXCEPTION 'multiple recovery proof removals accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  UPDATE "MfaCredential" SET "revision"=5,"lastAcceptedStep"=102,"recoveryDigestsJson"=("recoveryDigestsJson"::jsonb-0)::text WHERE "userId"='mfa-storage-fixture';
+  RAISE EXCEPTION 'simultaneous proof transitions accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
  BEGIN
   UPDATE "MfaCredential" SET "revision"=5,"lastAcceptedStep"=100 WHERE "userId"='mfa-storage-fixture';
   RAISE EXCEPTION 'unexpected replay rollback';
@@ -70,4 +97,4 @@ BEGIN
  END IF;
 END $$;
 ROLLBACK;
-\echo PASS MFA storage invariants, protected envelope, replay/reset/delete/truncate denial
+\echo PASS MFA storage invariants, protected envelope, replay/reset/delete/truncate denial and exact single-proof transitions
