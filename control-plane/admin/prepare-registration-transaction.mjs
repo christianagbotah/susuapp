@@ -20,10 +20,11 @@ try{
  for(const port of [m.webPort,m.apiPort])if(execFileSync('/usr/sbin/ss',['-H','-ltn','sport = :'+port],{encoding:'utf8',timeout:5000}).trim())throw Error();
  const dns=await cloudflareReader(readCloudflareCredentials()).inspectWorkspace({slug:m.slug,workspaceId:m.workspaceId});
  if(dns.decision!=='create_proposal')throw Error('DNS record conflict');
- const commits=['46d7888b47b9d337968831935f41c7af9eb32f47','20c8ccf401f08e5c29edb2d3a7beae40badbb9a3','eb8329367c20050dd402bb62ead7449d4798e879'];
+ const commits=['46d7888b47b9d337968831935f41c7af9eb32f47','20c8ccf401f08e5c29edb2d3a7beae40badbb9a3','eb8329367c20050dd402bb62ead7449d4798e879','e4dfffa3963f7b13d55195aa2881ec32c014664d'];
  const git=(...args)=>execFileSync('git',['-C',root,...args],{timeout:10000,maxBuffer:1048576});
- const paths=git('ls-tree','-r','--name-only',commits[2],'control-plane/migrations').toString().trim().split('\n').filter(x=>/^control-plane\/migrations\/[0-9]{3}_[a-z_]+\.sql$/.test(x)).sort();
- const evidence=paths.map((path,i)=>{const sourceCommit=commits[i<8?0:i<14?1:2],bytes=git('show',sourceCommit+':'+path);if(!bytes.equals(git('show',sha+':'+path)))throw Error('Migration source mismatch');return {path,sourceCommit,sha256:createHash('sha256').update(bytes).digest('hex')};});
+ for(const commit of commits)git('merge-base','--is-ancestor',commit,sha);
+ const paths=git('ls-tree','-r','--name-only',commits[3],'control-plane/migrations').toString().trim().split('\n').filter(x=>/^control-plane\/migrations\/[0-9]{3}_[a-z_]+\.sql$/.test(x)).sort();
+ const evidence=paths.map((path,i)=>{const sourceCommit=commits[i<8?0:i<14?1:i===14?2:3],bytes=git('show',sourceCommit+':'+path);if(!bytes.equals(git('show',sha+':'+path)))throw Error('Migration source mismatch');return {path,sourceCommit,sha256:createHash('sha256').update(bytes).digest('hex')};});
  const sql=registrationTransaction(input,evidence);writeFileSync(output,sql,{mode:0o600,flag:'wx'});
  console.log(JSON.stringify({workspaceId:m.workspaceId,allocationId:m.allocationId,hostname:m.hostname,planId:m.planId,branches:m.branches,ports:[m.webPort,m.apiPort],releaseSha:sha,dns:'name_absent',activation:'disabled'},null,2));
 }catch{console.error('Registration preparation rejected. No database or DNS mutation performed.');process.exitCode=1;}

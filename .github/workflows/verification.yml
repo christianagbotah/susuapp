@@ -201,6 +201,10 @@ jobs:
           done
           curl -fsS http://localhost:4000/api/v1/health
           python3 ../../scripts/test-domain-api.py
+      - name: Accept MFA enrollment and concurrent one-time recovery on PostgreSQL
+        env:
+          ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash ../../scripts/test-mfa-api-ci.sh
       - name: Verify dedicated PostgreSQL institution boundary in isolated CI
         env:
           ISUSU_POSTGRES_CI_CONTAINER: ${{ job.services.postgres.id }}

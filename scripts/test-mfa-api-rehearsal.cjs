@@ -9,8 +9,10 @@ const {setTimeout:delay}=require('node:timers/promises');
 const code='mfa_fixture',database='isusupro_mfa_fixture',role=database+'_app';
 const raw=process.env.DATABASE_URL||'';
 const u=new URL(raw);
-assert.equal(process.env.ISUSU_MFA_FIXTURE,'isolated_disposable');
-assert.equal(u.hostname,'127.0.0.1');assert.equal(u.port,'55432');
+const hosted=process.env.ISUSU_MFA_FIXTURE==='github_hosted_disposable';
+if(hosted){assert.equal(process.env.CI,'true');assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(raw,'postgresql://isusupro_mfa_fixture_app:ci-only-mfa-fixture@127.0.0.1:5432/isusupro_mfa_fixture?schema=public');}
+else assert.equal(process.env.ISUSU_MFA_FIXTURE,'isolated_disposable');
+assert.equal(u.hostname,'127.0.0.1');assert.equal(u.port,hosted?'5432':'55432');
 assert.equal(u.pathname,'/'+database);assert.equal(u.username,role);
 const requireApi=createRequire(join(process.cwd(),'package.json'));
 const {PrismaClient}=requireApi('@prisma/client'),bcrypt=requireApi('bcryptjs');
@@ -21,11 +23,12 @@ const ring=JSON.stringify({active:'fixture_v1',keys:[{id:'fixture_v1',key}]});
 const jwt=randomBytes(32).toString('hex'),pin=String(randomInt(100000,1000000)),phone='0240000097';
 const host='http://127.0.0.1:21002/api/v1';
 const secrets=[key,pin];let child,log;
-async function start(enabled){
- log=join(process.env.FIXTURE_TEMP,enabled?'mfa-api.log':'mfa-disabled.log');
+async function start(enabled,wrong=false){
+ log=join(process.env.FIXTURE_TEMP,wrong?'mfa-wrong-key.log':enabled?'mfa-api.log':'mfa-disabled.log');
  const fd=openSync(log,'wx',0o600);
- const env={PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',DATABASE_URL:raw,JWT_SECRET:jwt,API_BIND_HOST:'127.0.0.1',PORT:'21002',ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview',PRISMA_QUERY_ENGINE_LIBRARY:process.env.PRISMA_QUERY_ENGINE_LIBRARY};
- if(enabled)Object.assign(env,{ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:ring});
+ const env={PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',DATABASE_URL:raw,JWT_SECRET:jwt,API_BIND_HOST:'127.0.0.1',PORT:'21002',ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview'};
+ if(process.env.PRISMA_QUERY_ENGINE_LIBRARY)env.PRISMA_QUERY_ENGINE_LIBRARY=process.env.PRISMA_QUERY_ENGINE_LIBRARY;
+ if(enabled)Object.assign(env,{ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:wrong?JSON.stringify({active:'fixture_v1',keys:[{id:'fixture_v1',key:randomBytes(32).toString('base64url')}]}):ring});
  child=spawn(process.execPath,['dist/main.js'],{env,stdio:['ignore',fd,fd]});
  closeSync(fd);
  for(let n=0;n<50;n++){
@@ -79,19 +82,39 @@ async function main(){
  await call('/auth/me',200,recovery);
  assert.equal((await call('/auth/mfa/status',200,recovery)).state,'active');
  await call('/auth/login',401,null,{phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[0]});
+ // Competing requests must not both admit a session with one recovery code.
+ const raceBody={phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[1]};
+ const attempts=await Promise.all([1,2].map(()=>fetch(host+'/auth/login',{
+   method:'POST',headers:{Accept:'application/json','Content-Type':'application/json'},
+   body:JSON.stringify(raceBody),signal:AbortSignal.timeout(10000)
+ })));
+ assert.equal(attempts.filter(r=>r.status===200).length,1,'Exactly one competing recovery request may succeed');
+ assert.ok(attempts.every(r=>[200,401,503].includes(r.status)),'Unexpected concurrent admission response');
+ const winner=(await attempts.find(r=>r.status===200).json()).accessToken;
+ await call('/auth/me',200,winner);
+ await call('/auth/login',401,null,raceBody);
+ const concurrentState=await db.mfaCredential.findUnique({where:{userId:user.id}});
+ assert.equal(JSON.parse(concurrentState.recoveryDigestsJson).length,8);
+ console.log('PASS concurrent one-time recovery admission; exactly one winning session');
  const next=Math.max(confirmStep+1,Math.floor(Date.now()/30000)),fresh=totpAtStep(seed,next);
  const second=(await call('/auth/login',200,null,{phone,pin,factorKind:'totp',factorCode:fresh})).accessToken;
  await call('/auth/login',401,null,{phone,pin,factorKind:'totp',factorCode:fresh});
  const row=await db.mfaCredential.findUnique({where:{userId:user.id}});
- assert.ok(row.state==='active'&&row.lastAcceptedStep===next&&JSON.parse(row.recoveryDigestsJson).length===9);
+ assert.ok(row.state==='active'&&row.lastAcceptedStep===next&&JSON.parse(row.recoveryDigestsJson).length===8);
  assert.ok(!row.seedEnvelope.includes(e.secretBase32)&&!row.recoveryDigestsJson.includes(result.recoveryCodes[0]));
  const sessions=await db.authSession.findMany({where:{userId:user.id,revokedAt:null}});
- assert.ok(sessions.length===2&&sessions.every(s=>s.mfaEnrollmentId===e.enrollmentId&&['totp','recovery'].includes(s.mfaMethod)));
+ assert.ok(sessions.length===3&&sessions.every(s=>s.mfaEnrollmentId===e.enrollmentId&&['totp','recovery'].includes(s.mfaMethod)));
  assert.equal(await db.txn.count(),0);
  console.log('PASS actual API enrollment, wrong PIN/code denial, session revocation, PIN-only denial, one-time recovery and TOTP replay prevention');
+ await stop();await start(true,true);
+ await call('/auth/me',401,second);
+ await call('/auth/login',401,null,{phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[2]});
+ const unchanged=await db.mfaCredential.findUnique({where:{userId:user.id}});
+ assert.equal(unchanged.revision,row.revision);assert.equal(unchanged.recoveryDigestsJson,row.recoveryDigestsJson);
+ console.log('PASS incorrect encryption key denies active sessions and recovery without consuming proof');
  await stop();await start(false);
  await call('/auth/me',401,second);
- await call('/auth/login',503,null,{phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[1]});
+ await call('/auth/login',503,null,{phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[2]});
  console.log('PASS missing keyring fails closed for active credential and existing session');
  seed.fill(0);
 }

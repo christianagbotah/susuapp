@@ -1,5 +1,5 @@
 import type {Boundary} from '../../config/institution-boundary';
-import {parseMfaKey,type MfaKey} from './mfa-credential';
+import {decryptMfaSeed,parseMfaKey,type MfaKey} from './mfa-credential';
 const fail=():never=>{throw Error('MFA runtime configuration not verified');};
 export type MfaRuntime={instance:string;active:MfaKey;keys:ReadonlyMap<string,MfaKey>};
 export function mfaRuntimeConfig(boundary:Boundary,env:NodeJS.ProcessEnv):MfaRuntime|null{
@@ -13,7 +13,7 @@ export function mfaRuntimeConfig(boundary:Boundary,env:NodeJS.ProcessEnv):MfaRun
   if(!raw||Object.keys(raw).sort().join(',')!=='active,keys'||typeof raw.active!=='string'||
      !Array.isArray(raw.keys)||raw.keys.length<1||raw.keys.length>4)return fail();
   const keys=new Map<string,MfaKey>();
-  for(const entry of raw.keys){const k=parseMfaKey(JSON.stringify(entry));if(keys.has(k.id))return fail();keys.set(k.id,k);}
+  for(const entry of raw.keys){const k=parseMfaKey(JSON.stringify(entry));if(keys.has(k.id)||[...keys.values()].some(v=>v.bytes.equals(k.bytes)))return fail();keys.set(k.id,k);}
   const active=keys.get(raw.active);
   if(!active)return fail();
   return {instance,active,keys};
@@ -37,4 +37,10 @@ export function sessionMfaAllowed(
  return credential.state==='active'&&configured===true&&
  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(credential.enrollmentId)&&
  session.mfaEnrollmentId===credential.enrollmentId&&['totp','recovery'].includes(session.mfaMethod??'');
+}
+
+/** Authenticate the exact stored envelope, not merely the existence of a keyring. */
+export function credentialKeyAvailable(credential:{state:string;enrollmentId:string;seedEnvelope:string}|null,userId:string,runtime:MfaRuntime|null):boolean{
+ if(credential?.state!=='active'||!runtime)return false;
+ try{const seed=decryptMfaSeed(credential.seedEnvelope,{instance:runtime.instance,userId,enrollmentId:credential.enrollmentId},runtime.keys);seed.fill(0);return true;}catch{return false;}
 }
