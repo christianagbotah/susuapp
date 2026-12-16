@@ -96,13 +96,18 @@ test('confirmation and proof consumption are revision-fenced; activated factor c
  assert.equal(f.row().lastAcceptedStep,step+1);
  await consumeMfaProof(f.tx,i.instance,i.userId,{kind:'recovery',code:recovery.recoveryCodes[0]},keys,new Date(begin+30001));
  assert.equal(JSON.parse(f.row().recoveryDigestsJson).length,9);
+ const priorRevision=f.row().revision;
+ const wrongKeys=new Map([[material.id,{id:material.id,bytes:randomBytes(32)}]]);
+ await assert.rejects(consumeMfaProof(f.tx,i.instance,i.userId,{kind:'recovery',code:recovery.recoveryCodes[1]},wrongKeys,new Date(begin+30002)));
+ assert.equal(f.row().revision,priorRevision);
+ assert.equal(JSON.parse(f.row().recoveryDigestsJson).length,9);
  await assert.rejects(consumeMfaProof(f.tx,i.instance,i.userId,{kind:'recovery',code:recovery.recoveryCodes[0]},keys,new Date(begin+30002)));
  f.conflict();
  await assert.rejects(consumeMfaProof(f.tx,i.instance,i.userId,{kind:'recovery',code:recovery.recoveryCodes[1]},keys,new Date(begin+30003)));
  assert.equal(JSON.parse(f.row().recoveryDigestsJson).length,9);
 });
 
-import {mfaRuntimeConfig,sessionMfaAllowed} from './mfa-runtime';
+import {credentialKeyAvailable,mfaRuntimeConfig,sessionMfaAllowed} from './mfa-runtime';
 test('MFA keyring is explicitly scoped to a dedicated verified institutional runtime',()=>{
  const b={kind:'postgres_preview',database:'isusupro_fixture_one',role:'isusupro_fixture_one_app'} as const;
  const env={NODE_ENV:'production',ISUSU_INSTANCE_CODE:i.instance,ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:JSON.stringify({active:material.id,keys:[{id:material.id,key:material.bytes.toString('base64url')}]})};
@@ -126,4 +131,21 @@ test('active credential denies PIN-only, foreign-factor and unconfigured session
  assert.equal(sessionMfaAllowed(active,{...proof,mfaEnrollmentId:'foreign'},true),false);
  assert.equal(sessionMfaAllowed(active,{...proof,mfaMethod:'pin'},true),false);
  assert.equal(sessionMfaAllowed(null,proof,true),false);
+});
+
+test('active session verifies the envelope against exact key bytes, institution and user',()=>{
+ const row={state:'active',enrollmentId:i.enrollmentId,seedEnvelope:encryptMfaSeed(seed,i,material)};
+ const runtime={instance:i.instance,active:material,keys};
+ assert.equal(credentialKeyAvailable(row,i.userId,runtime),true);
+ const wrong={id:material.id,bytes:randomBytes(32)};
+ assert.equal(credentialKeyAvailable(row,i.userId,{...runtime,keys:new Map([[wrong.id,wrong]])}),false);
+ assert.equal(credentialKeyAvailable(row,i.userId,{...runtime,keys:new Map()}),false);
+ assert.equal(credentialKeyAvailable(row,'another-user',runtime),false);
+ assert.equal(credentialKeyAvailable(row,i.userId,{...runtime,instance:'other_one'}),false);
+ assert.equal(credentialKeyAvailable(row,i.userId,null),false);
+ assert.equal(credentialKeyAvailable({...row,seedEnvelope:'{}'},i.userId,runtime),false);
+ assert.equal(credentialKeyAvailable(null,i.userId,runtime),false);
+ const b={kind:'postgres_preview',database:'isusupro_fixture_one',role:'isusupro_fixture_one_app'} as const;
+ const duplicate=material.bytes.toString('base64url');
+ assert.throws(()=>mfaRuntimeConfig(b,{NODE_ENV:'production',ISUSU_INSTANCE_CODE:i.instance,ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:JSON.stringify({active:material.id,keys:[{id:material.id,key:duplicate},{id:'duplicate_key',key:duplicate}]})}));
 });

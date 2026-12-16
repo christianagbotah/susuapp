@@ -91,6 +91,8 @@ export async function consumeMfaProof(tx:Tx,instance:string,userId:string,proof:
   if(step===null)return invalid();
   data={lastAcceptedStep:step};
  }else if(proof.kind==='recovery'){
+  // A recovery code replaces the user's authenticator, not missing or invalid server key material.
+  const seed=decryptMfaSeed(row.seedEnvelope,i,keys);seed.fill(0);
   const remaining=consumeRecoveryCode(values,proof.code,i);
   if(!remaining)return invalid();
   data={recoveryDigestsJson:JSON.stringify(remaining)};

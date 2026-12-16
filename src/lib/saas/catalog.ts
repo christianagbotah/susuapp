@@ -13,10 +13,10 @@ export const plans=[
  {id:'enterprise',name:'Enterprise',branches:null,monthlyP:null,features:[...pro,'custom_domain','client_hosting'] as Feature[]},
 ] as const;
 export const catalogVersion='proposal-2026-11-30-v1';
-const reserved=new Set(['www','api','admin','demo','billing','support','mail','auth','login','app','apps','status','portal','assets','static','cdn','plans','localhost','isusupro','lightworld','root','postgres','system','test','staging']);
+const reserved=new Set(['www','api','admin','demo','billing','support','mail','auth','login','app','apps','status','portal','assets','static','cdn','plans','localhost','isusupro','lightworld','root','postgres','system','test','staging','origin','saas','ci','dist']);
 export function planTenant(input:{slug:string;planId:string;branches:number;hosting:'managed'|'client'}){
  const slug=input.slug;
- if(!/^[a-z][a-z0-9-]{1,21}[a-z0-9]$/.test(slug)||slug.includes('--')||reserved.has(slug))throw new Error('Choose a unique-looking 3–23 character lower-case institution code; availability is not checked.');
+ if(typeof slug!=='string'||!/^[a-z][a-z0-9-]{1,21}[a-z0-9]$/.test(slug)||slug.includes('--')||reserved.has(slug))throw new Error('Choose a unique-looking 3–23 character lower-case institution code; availability is not checked.');
  const plan=plans.find(p=>p.id===input.planId);if(!plan)throw new Error('Unknown package');
  if(!Number.isSafeInteger(input.branches)||input.branches<1||input.branches>10000||(plan.branches!==null&&input.branches>plan.branches))throw new Error('Branch count exceeds the proposed package allowance');
  if(input.hosting!=='managed'&&input.hosting!=='client')throw new Error('Unknown hosting option');
