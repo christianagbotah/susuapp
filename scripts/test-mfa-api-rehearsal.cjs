@@ -23,12 +23,12 @@ const ring=JSON.stringify({active:'fixture_v1',keys:[{id:'fixture_v1',key}]});
 const jwt=randomBytes(32).toString('hex'),pin=String(randomInt(100000,1000000)),phone='0240000097';
 const host='http://127.0.0.1:21002/api/v1';
 const secrets=[key,pin];let child,log;
-async function start(enabled){
- log=join(process.env.FIXTURE_TEMP,enabled?'mfa-api.log':'mfa-disabled.log');
+async function start(enabled,wrong=false){
+ log=join(process.env.FIXTURE_TEMP,wrong?'mfa-wrong-key.log':enabled?'mfa-api.log':'mfa-disabled.log');
  const fd=openSync(log,'wx',0o600);
  const env={PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',DATABASE_URL:raw,JWT_SECRET:jwt,API_BIND_HOST:'127.0.0.1',PORT:'21002',ISUSU_INSTANCE_CODE:code,ISUSU_DEPLOYMENT_CLASS:'synthetic_preview'};
  if(process.env.PRISMA_QUERY_ENGINE_LIBRARY)env.PRISMA_QUERY_ENGINE_LIBRARY=process.env.PRISMA_QUERY_ENGINE_LIBRARY;
- if(enabled)Object.assign(env,{ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:ring});
+ if(enabled)Object.assign(env,{ISUSU_MFA_MODE:'isolated_rehearsal',ISUSU_MFA_KEYRING:wrong?JSON.stringify({active:'fixture_v1',keys:[{id:'fixture_v1',key:randomBytes(32).toString('base64url')}]}):ring});
  child=spawn(process.execPath,['dist/main.js'],{env,stdio:['ignore',fd,fd]});
  closeSync(fd);
  for(let n=0;n<50;n++){
@@ -106,6 +106,12 @@ async function main(){
  assert.ok(sessions.length===3&&sessions.every(s=>s.mfaEnrollmentId===e.enrollmentId&&['totp','recovery'].includes(s.mfaMethod)));
  assert.equal(await db.txn.count(),0);
  console.log('PASS actual API enrollment, wrong PIN/code denial, session revocation, PIN-only denial, one-time recovery and TOTP replay prevention');
+ await stop();await start(true,true);
+ await call('/auth/me',401,second);
+ await call('/auth/login',401,null,{phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[2]});
+ const unchanged=await db.mfaCredential.findUnique({where:{userId:user.id}});
+ assert.equal(unchanged.revision,row.revision);assert.equal(unchanged.recoveryDigestsJson,row.recoveryDigestsJson);
+ console.log('PASS incorrect encryption key denies active sessions and recovery without consuming proof');
  await stop();await start(false);
  await call('/auth/me',401,second);
  await call('/auth/login',503,null,{phone,pin,factorKind:'recovery',factorCode:result.recoveryCodes[2]});
