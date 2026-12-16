@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { JwtService } from '@nestjs/jwt';
 import { prisma } from '../../data/persistence';
 import { JwtPayload } from '../../data/types';
-import {mfaRuntime,sessionMfaAllowed} from '../../modules/auth/mfa-runtime';
+import {credentialKeyAvailable,mfaRuntime,sessionMfaAllowed} from '../../modules/auth/mfa-runtime';
 import {assertBoundSubscription} from './subscription-rehearsal-reader';
 
 /**
@@ -26,8 +26,8 @@ export class JwtAuthGuard implements CanActivate {
       if(!session||session.userId!==payload.sub||session.revokedAt||session.expiresAt<=new Date())throw new Error('Inactive session');
       const current=await prisma.user.findUnique({where:{id:payload.sub},select:{id:true,name:true,phone:true,role:true}});
       if(!current||current.role!==payload.role||current.phone!==payload.phone) throw new Error('Session identity changed');
-      const credential=await prisma.mfaCredential.findUnique({where:{userId:payload.sub},select:{state:true,enrollmentId:true}});
-      if(!sessionMfaAllowed(credential,session,mfaRuntime()!==null))throw new Error('Session factor not verified');
+      const credential=await prisma.mfaCredential.findUnique({where:{userId:payload.sub},select:{state:true,enrollmentId:true,seedEnvelope:true}});
+      if(!sessionMfaAllowed(credential,session,credentialKeyAvailable(credential,payload.sub,mfaRuntime())))throw new Error('Session factor not verified');
       request.user={...payload,sub:current.id,name:current.name,phone:current.phone,role:current.role};
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
