@@ -11,7 +11,7 @@ import {Prisma} from '@prisma/client';
 import {activeSessionEvidence,MAX_ACTIVE_SESSIONS,sessionAdmission} from './session-evidence';
 import { DataStoreService } from '../../data/data-store.service';
 import { LoginDto } from './dto/login.dto';
-import {mfaRuntime,sessionMfaAllowed,type MfaRuntime} from './mfa-runtime';
+import {credentialKeyAvailable,mfaRuntime,sessionMfaAllowed,type MfaRuntime} from './mfa-runtime';
 import {beginMfaEnrollment,confirmMfaEnrollment,consumeMfaProof} from './mfa-credential-store';
 import {MfaBeginDto,MfaConfirmDto} from './dto/mfa.dto';
 import { DurationString, JwtPayload, Role } from '../../data/types';
@@ -60,7 +60,7 @@ export class AuthService {
         if(admission==='identity_changed')throw new UnauthorizedException('Invalid phone number or PIN');
         if(admission==='capacity')throw new HttpException('Active session limit reached. Sign out another session first.',HttpStatus.TOO_MANY_REQUESTS);
         if(admission!=='allowed')throw new HttpException('Login temporarily unavailable',HttpStatus.SERVICE_UNAVAILABLE);
-        const credential=await tx.mfaCredential.findUnique({where:{userId:user.id},select:{state:true,enrollmentId:true}});
+        const credential=await tx.mfaCredential.findUnique({where:{userId:user.id},select:{state:true,enrollmentId:true,seedEnvelope:true}});
         let factor:{mfaEnrollmentId:string|null;mfaMethod:string|null}={mfaEnrollmentId:null,mfaMethod:null};
         if(credential?.state==='active'){
           const cfg=mfaRuntime();
@@ -73,7 +73,7 @@ export class AuthService {
         }else if(dto.factorKind!==undefined||dto.factorCode!==undefined){
           throw new UnauthorizedException('Invalid authenticator or recovery code');
         }
-        if(!sessionMfaAllowed(credential,factor,mfaRuntime()!==null))throw new UnauthorizedException('Session factor not verified');
+        if(!sessionMfaAllowed(credential,factor,credentialKeyAvailable(credential,user.id,mfaRuntime())))throw new UnauthorizedException('Session factor not verified');
         await tx.authSession.create({data:{id:claims.jti!,userId:user.id,expiresAt,...factor}});
         // Clear only this successful reservation; concurrent later attempts survive.
         await tx.loginAttemptBucket.deleteMany({where:reservation});
@@ -95,8 +95,8 @@ export class AuthService {
     const current=await tx.authSession.findFirst({where:{id:user.jti,userId:user.sub,revokedAt:null,expiresAt:{gt:now}}});
     const actor=await tx.user.findUnique({where:{id:user.sub},select:{id:true,name:true,phone:true,role:true}});
     if(!current||!actor||actor.role!==user.role||actor.phone!==user.phone)throw new UnauthorizedException('Inactive session');
-    const credential=await tx.mfaCredential.findUnique({where:{userId:actor.id},select:{state:true,enrollmentId:true}});
-    if(!sessionMfaAllowed(credential,current,mfaRuntime()!==null))throw new UnauthorizedException('Session factor not verified');
+    const credential=await tx.mfaCredential.findUnique({where:{userId:actor.id},select:{state:true,enrollmentId:true,seedEnvelope:true}});
+    if(!sessionMfaAllowed(credential,current,credentialKeyAvailable(credential,actor.id,mfaRuntime())))throw new UnauthorizedException('Session factor not verified');
     return actor;
   }
   async mfaStatus(user:JwtPayload){
